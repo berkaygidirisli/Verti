@@ -1,7 +1,10 @@
 import { applyTheme } from './themes.js';
 import * as bridge from './bridge.js';
 import { startClock } from './widgets/clock.js';
-import { renderCalendar, renderWeek } from './widgets/calendar.js';
+import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
+import { initEvents, loadEvents } from './events.js';
+import { openEventEditor } from './event-editor.js';
+import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
@@ -71,7 +74,6 @@ bridge.on('mode', ({ edit, attach }) => {
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
-  if (!edit) openSettings(false);
 });
 
 $('doneEditing').addEventListener('click', () => bridge.send('setEditMode', { edit: false }));
@@ -86,12 +88,15 @@ $('resetLayout').addEventListener('click', resetLayout);
 
 document.querySelectorAll('.card').forEach((card, i) => card.style.setProperty('--i', i));
 
+initEvents((items) => {
+  setEvents(items);
+  setDayEvents(items);
+});
+initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDay });
+
 tickClock = startClock({
   getName: () => state.userName,
-  onDayChange: (now) => {
-    renderCalendar(now);
-    renderWeek(now);
-  },
+  onDayChange: (now) => showToday(now),
 });
 
 initTodo();

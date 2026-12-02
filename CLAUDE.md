@@ -25,8 +25,8 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | Host | **Own program**, not a Wallpaper Engine / Lively web wallpaper | Full control over the hotkey edit mode, settings and startup |
 | Stack | **C# / .NET 10 WPF shell + WebView2**, UI in **HTML/CSS/JS modules** | Owner knows C# from Unity; Windows APIs (media session, LibreHardwareMonitor, Win32) are first-class in .NET; the web UI makes theming and responsive layout easy |
 | Backend | **No separate process**. The C# host pushes data to the UI over WebView2 messages | Simpler; one process |
-| Wallpaper mode | Window attached behind the desktop icons; **view-only** (the icon layer sits above it and takes the mouse) | That's how the desktop works |
-| Interaction | **Edit mode via global hotkey Win + Shift + D**: detaches into a normal topmost window to click and type, then goes back | Typing isn't possible as a wallpaper |
+| Wallpaper mode | Window attached behind the desktop icons, and **usable**: a low-level mouse hook (`Desktop/DesktopClickWatcher.cs`) spots a click on empty desktop over Verti, lifts Verti into a normal window and replays the click, so widgets can be clicked and typed in. When another app takes focus it re-attaches | Owner wants to use widgets without a hotkey. The icon layer takes all clicks on the wallpaper itself, so they have to be handed over |
+| Layout mode | **Global hotkey Win + Shift + D**: detaches into a topmost window to move, resize, hide and bring back cards, then goes back | Owner's split: using widgets ≠ arranging them |
 | Music | **Windows media session (SMTC)** first: `GlobalSystemMediaTransportControlsSessionManager` shows now-playing and play/pause/next for *any* player. Owner mostly uses **YouTube Music**. Spotify Web API is an optional add-on | YouTube Music has no official public API. Spotify dev mode needs Premium and was restricted in Feb 2026 |
 | Calendar | **Local store always**; **two-way sync with Google Calendar** once a Google account is added in Settings | Works offline; syncs when connected |
 | Home server | CasaOS box running **Glances** (REST API, default port 61208) | No custom agent needed |
@@ -89,13 +89,17 @@ Every message is `{ "type": string, "data": object }`.
 - `ready`: the host replies with `settings`, `mode` and `stats`
 - `saveSettings { theme?, animations?, userName? }`
 - `setEditMode { edit: bool }`
-- `saveLayout { items: [{ id, x, y, w, h }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `saveLayout { items: [{ id, x, y, w, h, hidden }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
+- `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
+- `deleteEvent { id }`
 - `quit`
 
 **Host → UI**
 - `settings { theme, animations, userName, monitorDevice }`
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`
+- `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
 
 Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).

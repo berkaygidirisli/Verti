@@ -11,9 +11,11 @@ using Verti.Services;
 namespace Verti;
 
 /// <summary>
-/// Hosts the web dashboard. Two modes:
-///  - Wallpaper mode: attached behind the desktop icons, view-only.
-///  - Edit mode (Win + Shift + D): a normal topmost window you can click and type in.
+/// Hosts the web dashboard. Three states:
+///  - Wallpaper: attached behind the desktop icons.
+///  - In use: a click on empty desktop over Verti lifts it into a normal window and replays the click,
+///    so widgets can be clicked and typed in. When another window takes focus, it goes back to wallpaper.
+///  - Layout mode (Win + Shift + D): a topmost window for moving, resizing, hiding and showing cards.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -23,12 +25,15 @@ public partial class MainWindow : Window
 
     private readonly AppSettings _settings;
     private readonly SystemStatsService _stats = new();
+    private readonly EventStore _events = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private IntPtr _hwnd;
     private Win32.RECT _monitor;
     private string _layoutPath = "";
     private bool _editMode;
+    private bool _inUse;
+    private DesktopClickWatcher? _clicks;
     private string _attachMethod = "none";
     // The attach strategy is shown in the edit banner in debug builds only.
 #if DEBUG
@@ -49,6 +54,7 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         Loaded += async (_, _) => await InitWebViewAsync();
         Closed += OnClosed;
+        Deactivated += OnDeactivated;
         _statsTimer.Tick += (_, _) => Post("stats", _stats.Sample());
     }
 
@@ -64,6 +70,7 @@ public partial class MainWindow : Window
         _monitor = monitor.Bounds;
         _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
         EnterWallpaperMode();
+        _clicks = new DesktopClickWatcher(OnDesktopClick);
     }
 
     private async Task InitWebViewAsync()
@@ -95,6 +102,8 @@ public partial class MainWindow : Window
     private void EnterWallpaperMode()
     {
         _editMode = false;
+        _inUse = false;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; // e.g. after Win + D
         if (!WallpaperHost.Attach(_hwnd, _monitor, out _attachMethod))
         {
             // Fallback: a normal window kept at the bottom of the z-order on the chosen monitor.
@@ -107,9 +116,46 @@ public partial class MainWindow : Window
     private void EnterEditMode()
     {
         _editMode = true;
-        WallpaperHost.Detach(_hwnd, _monitor);
+        _inUse = false;
+        WallpaperHost.Detach(_hwnd, _monitor, topmost: true);
         Activate();
         Post("mode", new { edit = true, attach = AttachForUi });
+    }
+
+    /// <summary>A click landed on empty desktop over Verti: lift it out of the wallpaper and replay the click on it.</summary>
+    private async void OnDesktopClick(Win32.POINT p)
+    {
+        if (_editMode || _inUse || p.X < _monitor.Left || p.X >= _monitor.Right || p.Y < _monitor.Top || p.Y >= _monitor.Bottom) return;
+        await Task.Delay(60); // let Explorer finish the click first: it selects an icon, or clears the selection
+        if (_editMode || _inUse || !WallpaperHost.IsEmptyDesktopAt(p)) return;
+        _inUse = true;
+        WallpaperHost.Detach(_hwnd, _monitor, topmost: false);
+        WallpaperHost.ClickAt(p);
+        // Usually the replayed click activates the window already; our injected input also allows taking focus explicitly.
+        Activate();
+        DebugLog.Write("lifted and replayed click");
+    }
+
+    /// <summary>Back to the wallpaper once focus moves to another app (not to Verti's own popups, like a date picker).</summary>
+    private async void OnDeactivated(object? sender, EventArgs e)
+    {
+        if (!_inUse) return;
+        await Task.Delay(150);
+        DebugLog.Write($"deactivated; active={IsActive} foreground={ForegroundProcess()}");
+        if (!_inUse || IsActive || IsOursForeground()) return;
+        EnterWallpaperMode();
+    }
+
+    private static string ForegroundProcess()
+    {
+        Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out var pid);
+        try { return System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return pid.ToString(); }
+    }
+
+    private bool IsOursForeground()
+    {
+        Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out var pid);
+        return pid == Environment.ProcessId || pid == Web.CoreWebView2?.BrowserProcessId;
     }
 
     // ---------- Messaging with the web UI ----------
@@ -139,6 +185,21 @@ public partial class MainWindow : Window
             case "saveLayout" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
                     LayoutStore.Save(_layoutPath, items);
+                break;
+
+            case "getEvents" when data.ValueKind == JsonValueKind.Object:
+                if (EventStore.TryParseRange(data, out var from, out var to))
+                    Post("events", new { from, to, items = _events.Range(from, to) });
+                break;
+
+            case "saveEvent" when data.ValueKind == JsonValueKind.Object:
+                if (EventStore.TryParse(data, out var ev)) _events.Save(ev);
+                else System.Diagnostics.Debug.WriteLine("Verti: rejected an invalid event from the UI");
+                break;
+
+            case "deleteEvent" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+                    _events.Delete(id.GetString()!);
                 break;
 
             case "saveSettings" when data.ValueKind == JsonValueKind.Object:
@@ -178,6 +239,8 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _statsTimer.Stop();
+        _clicks?.Dispose();
+        _events.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }

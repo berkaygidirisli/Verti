@@ -1,9 +1,11 @@
-// Widget grid. Each card has { id, x, y, w, h } in grid units (4 columns, 10px rows + 20px gap).
-// In edit mode: drag a card's header to move it, drag its corner handle to resize it.
+// Widget grid. Each card has { id, x, y, w, h, hidden? } in grid units (4 columns, 10px rows + 20px gap).
+// In layout mode (Win + Shift + D): drag a card's header to move it, drag its corner handle to resize it,
+// x hides it, and the banner lists hidden cards to bring back.
 // Cards always fall upward to fill gaps.
 
 const COLS = 4;
 const MIN_H = 4;
+const NAMES = { calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server' };
 
 // Matches the original two-column look.
 const DEFAULT = [
@@ -22,6 +24,7 @@ const grid = document.querySelector('.grid');
 const cards = new Map([...grid.querySelectorAll('.card')].map((c) => [c.dataset.widget, c]));
 const hint = Object.assign(document.createElement('div'), { className: 'drop-hint', hidden: true });
 grid.append(hint);
+const shelf = document.getElementById('hiddenWidgets');
 
 let items = [];
 let save = () => {};
@@ -32,7 +35,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 // Move every item up as far as it can go, top to bottom. `pinned` stays where it is.
 function compact(list, pinned) {
   const placed = pinned ? [pinned] : [];
-  for (const it of list.filter((i) => i !== pinned).sort((a, b) => a.y - b.y || a.x - b.x)) {
+  for (const it of list.filter((i) => i !== pinned && !i.hidden).sort((a, b) => a.y - b.y || a.x - b.x)) {
     it.y = 0;
     while (placed.some((p) => overlaps(it, p))) it.y++;
     placed.push(it);
@@ -48,7 +51,7 @@ function sanitize(saved) {
     const s = byId.get(d.id);
     if (!s) return { ...d, y: 1000 };
     const w = int(s.w, 1, COLS, d.w);
-    return { id: d.id, w, x: int(s.x, 0, COLS - w, d.x), y: int(s.y, 0, 1000, d.y), h: int(s.h, MIN_H, 200, d.h) };
+    return { id: d.id, w, x: int(s.x, 0, COLS - w, d.x), y: int(s.y, 0, 1000, d.y), h: int(s.h, MIN_H, 200, d.h), hidden: s.hidden === true };
   });
 }
 
@@ -57,7 +60,30 @@ function place(el, it) {
   el.style.gridRow = `${it.y + 1} / span ${it.h}`;
 }
 
-const render = () => items.forEach((it) => place(cards.get(it.id), it));
+function render() {
+  for (const it of items) {
+    const card = cards.get(it.id);
+    card.hidden = Boolean(it.hidden);
+    place(card, it);
+  }
+  const hidden = items.filter((i) => i.hidden);
+  shelf.hidden = !hidden.length;
+  shelf.replaceChildren('Hidden:', ...hidden.map((it) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[it.id]}` });
+    b.dataset.widget = it.id;
+    b.setAttribute('aria-label', `Show ${NAMES[it.id]}`);
+    return b;
+  }));
+}
+
+function setHidden(id, hidden) {
+  const it = items.find((i) => i.id === id);
+  it.hidden = hidden;
+  if (!hidden) it.y = 1000; // comes back at the bottom, then falls up into the first gap
+  compact(items);
+  render();
+  save(items);
+}
 
 export function setLayout(saved) {
   items = compact(Array.isArray(saved) && saved.length ? sanitize(saved) : DEFAULT.map((d) => ({ ...d })));
@@ -72,8 +98,17 @@ export function resetLayout() {
 export function initLayout(onSave) {
   save = onSave;
   for (const card of cards.values()) {
-    card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div>');
+    card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div>'
+      + `<button type="button" class="card-hide" aria-label="Hide ${NAMES[card.dataset.widget]}">×</button>`);
   }
+  grid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.card-hide');
+    if (btn) setHidden(btn.closest('.card').dataset.widget, true);
+  });
+  shelf.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) setHidden(btn.dataset.widget, false);
+  });
   setLayout(null);
 }
 
@@ -81,7 +116,7 @@ grid.addEventListener('pointerdown', (e) => {
   if (!document.body.classList.contains('editing') || e.button !== 0) return;
   const card = e.target.closest('.card');
   const resizing = Boolean(e.target.closest('.resize-handle'));
-  if (!card || (!resizing && !e.target.closest('.card-head'))) return;
+  if (!card || (!resizing && (!e.target.closest('.card-head') || e.target.closest('button, input')))) return;
   e.preventDefault();
 
   const it = items.find((i) => i.id === card.dataset.widget);

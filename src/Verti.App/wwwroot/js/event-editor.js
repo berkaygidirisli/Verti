@@ -1,0 +1,57 @@
+// Dialog to add, edit and delete an event.
+import { saveEvent, deleteEvent } from './events.js';
+
+const $ = (id) => document.getElementById(id);
+const dialog = $('eventDialog');
+const form = $('eventForm');
+const f = form.elements;
+let editing = null;
+
+const syncTimes = () => { $('eventTimes').hidden = f.allDay.checked; };
+
+/** Opens the editor for an existing event, or for a new one on `date` ('YYYY-MM-DD'). */
+export function openEventEditor(ev, date) {
+  editing = ev ?? null;
+  $('eventDialogTitle').textContent = ev ? 'Edit event' : 'New event';
+  f.title.value = ev?.title ?? '';
+  f.date.value = ev?.date ?? date;
+  f.allDay.checked = ev ? !ev.start : false;
+  f.start.value = ev?.start ?? '09:00';
+  f.end.value = ev ? ev.end ?? '' : '10:00';
+  f.note.value = ev?.note ?? '';
+  $('eventError').textContent = '';
+  $('deleteEvent').hidden = !ev;
+  syncTimes();
+  dialog.showModal();
+}
+
+function closeEventEditor() {
+  if (dialog.open) dialog.close();
+}
+
+f.allDay.addEventListener('change', syncTimes);
+$('cancelEvent').addEventListener('click', closeEventEditor);
+
+$('deleteEvent').addEventListener('click', () => {
+  if (!editing || !confirm(`Delete "${editing.title}"? This can't be undone.`)) return;
+  deleteEvent(editing.id);
+  closeEventEditor();
+});
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = f.title.value.trim();
+  const allDay = f.allDay.checked;
+  const start = allDay ? null : f.start.value || null;
+  const end = allDay ? null : f.end.value || null;
+  const error =
+    !title ? 'Give the event a title.' :
+    !f.date.value ? 'Pick a date.' :
+    !allDay && !start ? 'Pick a start time, or tick All day.' :
+    end && end <= start ? 'The end time has to be after the start time.' : '';
+  $('eventError').textContent = error;
+  if (error) return;
+
+  saveEvent({ id: editing?.id, title, date: f.date.value, start, end, note: f.note.value.trim() });
+  closeEventEditor();
+});

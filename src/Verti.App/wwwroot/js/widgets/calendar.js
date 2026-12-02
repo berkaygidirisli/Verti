@@ -1,9 +1,21 @@
-// Month grid and week strip. Weeks start on Monday.
-// TODO: events from the local store + Google Calendar sync.
+// Month grid, week strip and day agenda, with local events. Weeks start on Monday.
+// Click a day (month or week) to list its events in the agenda; double-click it, or "+ Add", to add and remove events.
+// TODO: Google Calendar sync.
 
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const mondayIndex = (d) => (d.getDay() + 6) % 7;
-const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const pad = (n) => String(n).padStart(2, '0');
+/** Local-date key 'YYYY-MM-DD' (not toISOString, which is UTC and can be a day off). */
+export const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromKey = (k) => new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
+
+const $ = (id) => document.getElementById(id);
+let today = new Date();
+let month = new Date(today.getFullYear(), today.getMonth(), 1);
+let selected = dayKey(today);
+let events = [];
+let opts = {};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -12,47 +24,163 @@ function el(tag, className, text) {
   return node;
 }
 
-export function renderCalendar(now) {
-  document.getElementById('calTitle').textContent =
-    now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+function eventButton(ev, className) {
+  const b = el('button', className);
+  b.type = 'button';
+  b.dataset.eventId = ev.id;
+  if (ev.start) b.append(el('span', 'event-time', ev.end ? `${ev.start}–${ev.end}` : ev.start), ' ');
+  b.append(el('span', 'event-title', ev.title));
+  b.title = ev.note ? `${ev.title}\n${ev.note}` : ev.title;
+  return b;
+}
 
-  const grid = document.getElementById('calGrid');
+const eventsOn = (key) => events.filter((e) => e.date === key);
+
+function monthGrid() {
+  const start = addDays(month, -mondayIndex(month));
+  const last = new Date(month.getFullYear(), month.getMonth() + 1, 0);
+  return { start, cells: Math.ceil((mondayIndex(month) + last.getDate()) / 7) * 7 };
+}
+
+const weekStart = () => addDays(today, -mondayIndex(today));
+
+/** Dates the month grid and the week strip show, for loading events. */
+export function visibleRange() {
+  const { start, cells } = monthGrid();
+  const monday = weekStart();
+  const end = addDays(start, cells - 1);
+  const sunday = addDays(monday, 6);
+  return { from: dayKey(start < monday ? start : monday), to: dayKey(end > sunday ? end : sunday) };
+}
+
+function renderMonth() {
+  $('calTitle').textContent = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  const { start, cells } = monthGrid();
+  const todayKey = dayKey(today);
+  const grid = $('calGrid');
   grid.replaceChildren(...DOW.map((d) => el('div', 'cal-dow', d)));
-
-  const first = new Date(now.getFullYear(), now.getMonth(), 1);
-  const start = new Date(first);
-  start.setDate(1 - mondayIndex(first));
-
-  const lastOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const cellsNeeded = Math.ceil((mondayIndex(first) + lastOfMonth.getDate()) / 7) * 7;
-
-  for (let i = 0; i < cellsNeeded; i++) {
-    const day = new Date(start);
-    day.setDate(start.getDate() + i);
-    const classes = ['cal-cell'];
-    if (day.getMonth() !== now.getMonth()) classes.push('out');
-    if (sameDay(day, now)) classes.push('today');
-    grid.append(el('div', classes.join(' '), String(day.getDate())));
+  for (let i = 0; i < cells; i++) {
+    const day = addDays(start, i);
+    const key = dayKey(day);
+    const count = eventsOn(key).length;
+    const cell = el('button', 'cal-cell');
+    cell.type = 'button';
+    cell.dataset.date = key;
+    cell.classList.toggle('out', day.getMonth() !== month.getMonth());
+    cell.classList.toggle('today', key === todayKey);
+    cell.classList.toggle('selected', key === selected && key !== todayKey);
+    cell.setAttribute('aria-pressed', String(key === selected));
+    cell.setAttribute('aria-label', day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+      + (count ? `, ${count} event${count > 1 ? 's' : ''}` : ''));
+    cell.append(el('span', '', String(day.getDate())));
+    if (count) cell.append(el('span', 'cal-dot'));
+    grid.append(cell);
   }
 }
 
-export function renderWeek(now) {
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - mondayIndex(now));
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-
+function renderWeek() {
+  const monday = weekStart();
+  const sunday = addDays(monday, 6);
   const fmt = { day: 'numeric', month: 'short' };
-  document.getElementById('weekRange').textContent =
-    `${monday.toLocaleDateString(undefined, fmt)} – ${sunday.toLocaleDateString(undefined, fmt)}`;
+  $('weekRange').textContent = `${monday.toLocaleDateString(undefined, fmt)} – ${sunday.toLocaleDateString(undefined, fmt)}`;
 
-  const week = document.getElementById('week');
-  week.replaceChildren();
-  for (let i = 0; i < 7; i++) {
-    const day = new Date(monday);
-    day.setDate(monday.getDate() + i);
-    const col = el('div', sameDay(day, now) ? 'week-day today' : 'week-day');
-    col.append(el('div', 'week-day-head', `${DOW[i]} ${day.getDate()}`), el('div', 'week-slot'));
-    week.append(col);
+  const todayKey = dayKey(today);
+  $('week').replaceChildren(...DOW.map((name, i) => {
+    const day = addDays(monday, i);
+    const key = dayKey(day);
+    const col = el('div', key === todayKey ? 'week-day today' : 'week-day');
+    const slot = el('div', key === selected ? 'week-slot selected' : 'week-slot');
+    slot.dataset.date = key;
+    slot.append(...eventsOn(key).map((ev) => eventButton(ev, 'event-chip')));
+    col.append(el('div', 'week-day-head', `${name} ${day.getDate()}`), slot);
+    return col;
+  }));
+}
+
+function renderAgenda() {
+  const isToday = selected === dayKey(today);
+  $('agendaTitle').textContent = isToday
+    ? 'Today'
+    : fromKey(selected).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('addEvent').setAttribute('aria-label', `Add an event on ${isToday ? 'today' : $('agendaTitle').textContent}`);
+  const list = eventsOn(selected);
+  $('agendaEmpty').hidden = list.length > 0;
+  $('agenda').replaceChildren(...list.map((ev) => {
+    const li = el('li');
+    li.append(eventButton(ev, 'agenda-item'));
+    return li;
+  }));
+}
+
+function render() {
+  renderMonth();
+  renderWeek();
+  renderAgenda();
+}
+
+/** Replaces the loaded events and redraws. */
+export function setEvents(items) {
+  events = [...items].sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? '').localeCompare(b.start ?? ''));
+  render();
+}
+
+/** Back to today's month and today's agenda (at start-up and midnight). */
+export function showToday(now = new Date()) {
+  const monthChanged = month.getFullYear() !== now.getFullYear() || month.getMonth() !== now.getMonth();
+  const dayChanged = dayKey(today) !== dayKey(now);
+  today = now;
+  month = new Date(now.getFullYear(), now.getMonth(), 1);
+  selected = dayKey(now);
+  render();
+  if (monthChanged || dayChanged) opts.onRangeChange(visibleRange());
+}
+
+/** opts: { onRangeChange({ from, to }), onEdit(event), onDay(dateKey) } */
+export function initCalendar(options) {
+  opts = options;
+  const findEvent = (target) => events.find((e) => e.id === target.closest('[data-event-id]')?.dataset.eventId);
+
+  const step = (n) => {
+    month = new Date(month.getFullYear(), month.getMonth() + n, 1);
+    // Keep the selected day inside the loaded range: today in this month, else the 1st.
+    const isThisMonth = month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
+    selected = dayKey(isThisMonth ? today : month);
+    render();
+    opts.onRangeChange(visibleRange());
+  };
+  $('calPrev').addEventListener('click', () => step(-1));
+  $('calNext').addEventListener('click', () => step(1));
+
+  // Click a day (month or week) to select it, double-click to add to it. Selecting only moves the outline,
+  // without redrawing, so the second click of a double-click lands on the same element.
+  const select = (key) => {
+    selected = key;
+    const todayKey = dayKey(today);
+    for (const cell of $('calGrid').querySelectorAll('.cal-cell')) {
+      cell.classList.toggle('selected', cell.dataset.date === key && key !== todayKey);
+      cell.setAttribute('aria-pressed', String(cell.dataset.date === key));
+    }
+    for (const slot of $('week').querySelectorAll('.week-slot')) slot.classList.toggle('selected', slot.dataset.date === key);
+    renderAgenda();
+  };
+  for (const id of ['calGrid', 'week']) {
+    $(id).addEventListener('click', (e) => {
+      const day = e.target.closest('[data-date]');
+      if (day) select(day.dataset.date); // week days are always inside the loaded range
+    });
+    $(id).addEventListener('dblclick', (e) => {
+      const day = e.target.closest('[data-date]');
+      if (day) opts.onDay(day.dataset.date);
+    });
   }
+
+  $('agenda').addEventListener('click', (e) => {
+    const ev = findEvent(e.target);
+    if (ev) opts.onEdit(ev);
+  });
+
+  $('addEvent').addEventListener('click', () => opts.onDay(selected));
+
+  render();
+  opts.onRangeChange(visibleRange());
 }

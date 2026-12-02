@@ -11,8 +11,9 @@
 <body>
 
 <div class="edit-banner" id="editBanner" hidden>
-  <span>Edit mode · press Win + Shift + D or</span>
+  <span>Layout · drag to move, corner to resize, × to hide · Win + Shift + D or</span>
   <button type="button" id="doneEditing">Done</button>
+  <span class="hidden-widgets" id="hiddenWidgets" hidden></span>
   <small id="attachInfo" hidden></small>
 </div>
 
@@ -31,13 +32,20 @@
 
   <section class="grid">
     <article class="card" data-widget="calendar">
-      <header class="card-head"><h2 id="calTitle">Calendar</h2><span class="muted">Local</span></header>
+      <header class="card-head">
+        <h2 id="calTitle">Calendar</h2>
+        <span class="month-nav">
+          <button type="button" class="icon-btn small" id="calPrev" aria-label="Previous month">‹</button>
+          <button type="button" class="icon-btn small" id="calNext" aria-label="Next month">›</button>
+        </span>
+      </header>
       <div class="cal-grid" id="calGrid"></div>
     </article>
 
     <article class="card" data-widget="today">
-      <header class="card-head"><h2>Today</h2></header>
-      <p class="empty">No events yet. Google Calendar sync comes in a later step.</p>
+      <header class="card-head"><h2 id="agendaTitle">Today</h2><button type="button" class="btn small" id="addEvent">+ Add</button></header>
+      <p class="empty" id="agendaEmpty">Nothing planned.</p>
+      <ul class="agenda" id="agenda"></ul>
     </article>
 
     <article class="card" data-widget="week">
@@ -112,6 +120,42 @@
     <button type="button" class="btn" id="quitApp">Quit Verti</button>
   </section>
 </aside>
+
+<dialog class="dialog" id="dayDialog" aria-labelledby="dayTitle">
+  <div class="dialog-body">
+    <h2 id="dayTitle">Day</h2>
+    <p class="empty" id="dayEmpty">Nothing planned.</p>
+    <ul class="day-events" id="dayEvents"></ul>
+    <form class="day-add" id="dayAddForm" novalidate>
+      <label class="field day-add-title">New event <input name="title" class="text-input" maxlength="200" autocomplete="off" placeholder="What are you planning?"></label>
+      <label class="field">Start <input name="start" type="time" class="text-input"></label>
+      <label class="field">End <input name="end" type="time" class="text-input"></label>
+      <button type="submit" class="btn primary">Add</button>
+    </form>
+    <p class="form-error" id="dayError" role="alert"></p>
+    <div class="dialog-actions"><button type="button" class="btn" id="closeDay">Close</button></div>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="eventDialog" aria-labelledby="eventDialogTitle">
+  <form id="eventForm" novalidate>
+    <h2 id="eventDialogTitle">New event</h2>
+    <label class="field">Title <input name="title" class="text-input" maxlength="200" autocomplete="off"></label>
+    <label class="field">Date <input name="date" type="date" class="text-input"></label>
+    <label class="setting-row">All day <input name="allDay" type="checkbox"></label>
+    <div class="field-row" id="eventTimes">
+      <label class="field">Start <input name="start" type="time" class="text-input"></label>
+      <label class="field">End <input name="end" type="time" class="text-input"></label>
+    </div>
+    <label class="field">Note <textarea name="note" class="text-input" rows="3" maxlength="2000"></textarea></label>
+    <p class="form-error" id="eventError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="deleteEvent">Delete</button>
+      <button type="button" class="btn" id="cancelEvent">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
 
 <script type="module" src="js/app.js"></script>
 </body>

@@ -1,4 +1,5 @@
-﻿using Verti.Native;
+﻿using System.Runtime.InteropServices;
+using Verti.Native;
 
 namespace Verti.Desktop;
 
@@ -60,12 +61,46 @@ internal static class WallpaperHost
         return true;
     }
 
-    /// <summary>Back to a normal top-level window, on top, for edit mode.</summary>
-    public static void Detach(IntPtr hwnd, Win32.RECT bounds)
+    /// <summary>Back to a normal top-level window: always on top for layout mode, else a plain window for using the widgets.</summary>
+    public static void Detach(IntPtr hwnd, Win32.RECT bounds, bool topmost)
     {
         Win32.SetParent(hwnd, IntPtr.Zero);
         SetChildStyle(hwnd, false);
-        PlaceOnScreen(hwnd, bounds, bottom: false);
+        if (topmost) PlaceOnScreen(hwnd, bounds, bottom: false);
+        else Win32.SetWindowPos(hwnd, Win32.HWND_NOTOPMOST, bounds.Left, bounds.Top, bounds.Width, bounds.Height,
+            Win32.SWP_SHOWWINDOW | Win32.SWP_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// True when a click at this point landed on empty desktop: the icon list view is under it and no icon is
+    /// selected (Explorer selects an icon on click and clears the selection on a click in empty space).
+    /// </summary>
+    public static bool IsEmptyDesktopAt(Win32.POINT p)
+    {
+        var hwnd = Win32.WindowFromPoint(p);
+        Services.DebugLog.Write($"click {p.X},{p.Y} class={ClassOf(hwnd)} parent={ClassOf(Win32.GetParent(hwnd))} selected={Win32.SendMessage(hwnd, Win32.LVM_GETSELECTEDCOUNT, IntPtr.Zero, IntPtr.Zero)}");
+        return ClassOf(hwnd) == "SysListView32"
+            && ClassOf(Win32.GetParent(hwnd)) == "SHELLDLL_DefView"
+            && Win32.SendMessage(hwnd, Win32.LVM_GETSELECTEDCOUNT, IntPtr.Zero, IntPtr.Zero) == IntPtr.Zero;
+    }
+
+    /// <summary>A real left click at the point. Windows activates the window under it, as for a user click.</summary>
+    public static void ClickAt(Win32.POINT p)
+    {
+        Win32.SetCursorPos(p.X, p.Y);
+        var inputs = new[]
+        {
+            new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_LEFTDOWN, extraInfo = DesktopClickWatcher.ReplayTag },
+            new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_LEFTUP, extraInfo = DesktopClickWatcher.ReplayTag },
+        };
+        Win32.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Win32.INPUT>());
+    }
+
+    private static string ClassOf(IntPtr hwnd)
+    {
+        var sb = new System.Text.StringBuilder(64);
+        Win32.GetClassName(hwnd, sb, sb.Capacity);
+        return sb.ToString();
     }
 
     public static void PlaceOnScreen(IntPtr hwnd, Win32.RECT b, bool bottom)

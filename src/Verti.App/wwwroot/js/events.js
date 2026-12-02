@@ -1,0 +1,36 @@
+// Calendar events. Stored in SQLite by the host; in a plain browser, in localStorage.
+// Event: { id, title, date: 'YYYY-MM-DD', start: 'HH:mm' | null (all day), end: 'HH:mm' | null, note }
+import * as bridge from './bridge.js';
+
+const KEY = 'verti.events';
+let range = null;
+let show = () => {};
+
+const local = () => {
+  try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; }
+};
+
+export function initEvents(onEvents) {
+  show = onEvents;
+  bridge.on('events', ({ items }) => show(items));
+}
+
+/** Loads events with from <= date <= to (both 'YYYY-MM-DD'). */
+export function loadEvents(r) {
+  range = r;
+  if (bridge.isHosted) bridge.send('getEvents', r);
+  else show(local().filter((e) => e.date >= r.from && e.date <= r.to));
+}
+
+// The host handles messages in order, so the reload after a change sees it.
+export function saveEvent(ev) {
+  if (bridge.isHosted) bridge.send('saveEvent', ev);
+  else localStorage.setItem(KEY, JSON.stringify([...local().filter((e) => e.id !== ev.id), { ...ev, id: ev.id ?? crypto.randomUUID() }]));
+  loadEvents(range);
+}
+
+export function deleteEvent(id) {
+  if (bridge.isHosted) bridge.send('deleteEvent', { id });
+  else localStorage.setItem(KEY, JSON.stringify(local().filter((e) => e.id !== id)));
+  loadEvents(range);
+}
