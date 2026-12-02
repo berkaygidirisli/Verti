@@ -1,19 +1,33 @@
-// To-do list stored in localStorage (persists inside WebView2's profile folder).
-// TODO: move storage to SQLite in the C# host so it can sync with Google Tasks.
+// To-do list. Hosted: stored in SQLite by the host. In a plain browser: localStorage.
+import * as bridge from '../bridge.js';
 
 const KEY = 'verti.todos';
 
-const load = () => {
-  try { return JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { return []; }
+const loadLocal = () => {
+  try {
+    const items = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    return Array.isArray(items)
+      ? items.filter((t) => typeof t?.id === 'string' && typeof t.text === 'string' && t.text.trim())
+      : [];
+  } catch { return []; }
 };
-const save = (todos) => localStorage.setItem(KEY, JSON.stringify(todos));
 
 export function initTodo() {
-  let todos = load();
+  let todos = [];
   const list = document.getElementById('todoList');
   const count = document.getElementById('todoCount');
   const form = document.getElementById('todoForm');
   const input = document.getElementById('todoInput');
+
+  const save = (t) => {
+    if (bridge.isHosted) bridge.send('saveTodo', { id: t.id, text: t.text, done: t.done });
+    else localStorage.setItem(KEY, JSON.stringify(todos));
+  };
+  const remove = (id) => {
+    todos = todos.filter((x) => x.id !== id);
+    if (bridge.isHosted) bridge.send('deleteTodo', { id });
+    else localStorage.setItem(KEY, JSON.stringify(todos));
+  };
 
   const render = (justDoneId) => {
     // Open items first, done items sink to the bottom.
@@ -28,23 +42,22 @@ export function initTodo() {
       box.checked = t.done;
       box.addEventListener('change', () => {
         t.done = box.checked;
-        save(todos);
+        save(t);
         render(t.done ? t.id : null);
       });
       label.append(box, document.createTextNode(t.text));
 
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'todo-remove';
-      remove.setAttribute('aria-label', `Remove "${t.text}"`);
-      remove.textContent = '×';
-      remove.addEventListener('click', () => {
-        todos = todos.filter((x) => x.id !== t.id);
-        save(todos);
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'todo-remove';
+      removeBtn.setAttribute('aria-label', `Remove "${t.text}"`);
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        remove(t.id);
         render();
       });
 
-      li.append(label, remove);
+      li.append(label, removeBtn);
       return li;
     }));
 
@@ -56,11 +69,27 @@ export function initTodo() {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
-    todos.push({ id: crypto.randomUUID(), text, done: false });
-    save(todos);
+    const t = { id: crypto.randomUUID(), text, done: false };
+    todos.push(t);
+    save(t);
     input.value = '';
     render();
   });
 
-  render();
+  if (!bridge.isHosted) {
+    todos = loadLocal();
+    render();
+    return;
+  }
+
+  // One-time move from localStorage: send the old items, and drop the old copy
+  // only once the host's list holds every one of them.
+  const old = loadLocal();
+  bridge.on('todos', ({ items }) => {
+    todos = items;
+    render();
+    if (old.length && old.every((o) => items.some((t) => t.id === o.id))) localStorage.removeItem(KEY);
+  });
+  for (const t of old) bridge.send('saveTodo', { id: t.id, text: t.text, done: t.done === true });
+  bridge.send('getTodos');
 }

@@ -93,6 +93,9 @@ Every message is `{ "type": string, "data": object }`.
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
 - `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
+- `getTodos`: the host replies with `todos`
+- `saveTodo { id, text, done }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`)
+- `deleteTodo { id }`
 - `quit`
 
 **Host → UI**
@@ -101,6 +104,7 @@ Every message is `{ "type": string, "data": object }`.
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
+- `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
 - `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
 
 Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).

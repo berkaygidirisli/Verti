@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly AppSettings _settings;
     private readonly SystemStatsService _stats = new();
     private readonly EventStore _events = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private IntPtr _hwnd;
@@ -223,6 +224,20 @@ public partial class MainWindow : Window
                 else System.Diagnostics.Debug.WriteLine("Verti: rejected an invalid event from the UI");
                 break;
 
+            case "getTodos":
+                Post("todos", new { items = _todos.All() });
+                break;
+
+            case "saveTodo" when data.ValueKind == JsonValueKind.Object:
+                if (TodoStore.TryParse(data, out var todo)) _todos.Save(todo);
+                else DebugLog.Write("rejected an invalid to-do from the UI");
+                break;
+
+            case "deleteTodo" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var todoId) && todoId.ValueKind == JsonValueKind.String)
+                    _todos.Delete(todoId.GetString()!);
+                break;
+
             case "deleteEvent" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
                     _events.Delete(id.GetString()!);
@@ -269,6 +284,7 @@ public partial class MainWindow : Window
         _clicks?.Dispose();
         _tray?.Dispose();
         _events.Dispose();
+        _todos.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }
