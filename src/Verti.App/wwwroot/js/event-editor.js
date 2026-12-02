@@ -20,7 +20,10 @@ export function openEventEditor(ev, date) {
   f.end.value = ev ? ev.end ?? '' : '10:00';
   f.note.value = ev?.note ?? '';
   $('eventError').textContent = '';
-  $('deleteEvent').hidden = !ev;
+  const del = $('deleteEvent');
+  del.hidden = !ev;
+  del.textContent = 'Delete';
+  delete del.dataset.armed;
   syncTimes();
   dialog.showModal();
 }
@@ -32,8 +35,14 @@ function closeEventEditor() {
 f.allDay.addEventListener('change', syncTimes);
 $('cancelEvent').addEventListener('click', closeEventEditor);
 
-$('deleteEvent').addEventListener('click', () => {
-  if (!editing || !confirm(`Delete "${editing.title}"? This can't be undone.`)) return;
+// Two clicks to delete, in the dialog itself (a confirm() box opens at the top of the screen).
+$('deleteEvent').addEventListener('click', (e) => {
+  const del = e.currentTarget;
+  if (!editing) return;
+  if (!del.dataset.armed) {
+    Object.assign(del, { textContent: 'Sure? Delete' }).dataset.armed = '1';
+    return;
+  }
   deleteEvent(editing.id);
   closeEventEditor();
 });

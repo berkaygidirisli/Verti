@@ -11,13 +11,13 @@ const NAMES = { calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 
 const DEFAULT = [
   { id: 'calendar', x: 0, y: 0, w: 2, h: 13 },
   { id: 'today', x: 2, y: 0, w: 2, h: 13 },
-  { id: 'week', x: 0, y: 13, w: 4, h: 7 },
-  { id: 'todo', x: 0, y: 20, w: 2, h: 6 },
-  { id: 'plans', x: 2, y: 20, w: 2, h: 6 },
-  { id: 'music', x: 0, y: 26, w: 2, h: 5 },
-  { id: 'photos', x: 2, y: 26, w: 2, h: 5 },
-  { id: 'pc', x: 0, y: 31, w: 2, h: 10 },
-  { id: 'server', x: 2, y: 31, w: 2, h: 10 },
+  { id: 'week', x: 0, y: 13, w: 4, h: 10 },
+  { id: 'todo', x: 0, y: 23, w: 2, h: 12 },
+  { id: 'plans', x: 2, y: 23, w: 2, h: 12 },
+  { id: 'music', x: 0, y: 35, w: 2, h: 5 },
+  { id: 'photos', x: 2, y: 35, w: 2, h: 5 },
+  { id: 'pc', x: 0, y: 40, w: 2, h: 10 },
+  { id: 'server', x: 2, y: 40, w: 2, h: 10 },
 ];
 
 const grid = document.querySelector('.grid');

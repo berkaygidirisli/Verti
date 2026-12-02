@@ -70,14 +70,27 @@ button, input { font: inherit; color: inherit; }
   border-radius: var(--radius);
   padding: 24px;
   position: relative;
-  /* shortcut: content taller than the card is clipped; scroll inside widgets once lists get long. */
   overflow: hidden;
+  /* Header and inputs keep their size; a long list scrolls inside the card (rule below). */
+  display: flex;
+  flex-direction: column;
   transition: background-color .4s ease, border-color .4s ease;
   animation: rise .5s ease both;
   animation-delay: calc(var(--i, 0) * 60ms);
 }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
 .card-head h2 { font: 600 22px var(--font-display); }
+
+/* Long lists inside a card scroll; everything else in the card keeps its size. */
+.card > * { flex-shrink: 0; }
+.card > .agenda, .card > .todo-list, .card > .plans {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
 
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
@@ -126,12 +139,15 @@ button, input { font: inherit; color: inherit; }
 .cal-cell { cursor: pointer; }
 .month-nav { display: flex; gap: 6px; }
 
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.week-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 8px; }
+.card > .week { flex: 1 1 auto; min-height: 0; } /* fills the card; days show what fits, then "+N more" */
+.week-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
 .week-day-head { font-size: 13px; font-weight: 600; color: var(--muted); }
 .week-day.today .week-day-head { color: var(--accent); }
 .week-slot { min-height: 56px; border-radius: 10px; background: var(--soft); padding: 4px; display: flex; flex-direction: column; gap: 4px; }
-.week-slot { cursor: pointer; }
+.week-slot { cursor: pointer; flex: 1 1 auto; overflow: hidden; }
+.week-slot > * { flex-shrink: 0; }
+.week-more { color: var(--muted); background: transparent; text-align: center; }
 .week-slot.selected { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* ---------- Events ---------- */
@@ -170,9 +186,9 @@ button, input { font: inherit; color: inherit; }
 /* ---------- Plans ---------- */
 
 .head-end { display: flex; align-items: baseline; gap: 10px; }
-.plans { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plans { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .plan-open {
-  width: 100%; padding: 8px 10px; margin: 0 -10px; box-sizing: content-box;
+  width: 100%; padding: 8px 10px; margin: 0; box-sizing: border-box;
   border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .plan-open:hover, .plan-open:focus-visible { background: var(--soft); }
@@ -212,6 +228,15 @@ button, input { font: inherit; color: inherit; }
 .setting-group h3 { font-size: 13px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; min-height: 40px; }
 .setting-row .text-input { max-width: 280px; }
+.account-card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.account-row { display: flex; align-items: center; gap: 14px; }
+.avatar { width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--soft); display: flex; align-items: center; justify-content: center; font: 600 17px var(--font-display); }
+.account-name { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+.account-status { font-size: 13px; color: var(--muted); }
+.account-others { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.account-others .btn { width: 100%; text-align: left; }
+.account-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .setting-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
 
 /* ---------- Dialog ---------- */

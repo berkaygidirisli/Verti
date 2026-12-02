@@ -99,6 +99,10 @@ Every message is `{ "type": string, "data": object }`.
 - `getPlans`: the host replies with `plans`
 - `savePlan { id, title, milestones: [{ id, text, done }] }`: saves the whole plan; its milestones are replaced by this list, in this order. Title 1–200 chars, up to 100 milestones of 1–500 chars (`Services/PlanStore.cs`)
 - `deletePlan { id }`
+- `googleAddAccount`: opens the browser to sign in; the new account becomes the active one
+- `getGoogle`: the host replies with `google` (sent when Settings opens)
+- `googleCancelSignIn`: stops waiting for the browser sign-in
+- `googleUseAccount { key }`, `googleSignOut { key }` (revokes at Google and deletes the token), `googleSync` (sync now)
 - `quit`
 
 **Host → UI**
@@ -109,9 +113,19 @@ Every message is `{ "type": string, "data": object }`.
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
 - `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)
+- `google { configured, accounts: [{ key, email }], active, busy, signingIn, status, lastSync }`: sent after `ready` and whenever it changes. `configured` = `%AppData%\Verti\google-client.json` exists
+- `eventsChanged {}`: Google sync changed events; the UI reloads its range. Synced to-dos arrive as a new `todos`
 - `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
 
 Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).
+
+## Google sync (`Services/GoogleAuth.cs`, `Services/GoogleSync.cs`)
+
+- **Client:** an OAuth client of type *Desktop app* from Google Cloud Console, saved as `%AppData%\Verti\google-client.json`. It is outside the repo on purpose.
+- **Scopes:** `openid email calendar.events tasks`. **Tokens:** `%AppData%\Verti\google\`, encrypted per Windows user with DPAPI.
+- **What syncs:** the active account's *primary* calendar (30 days back to 365 ahead, recurring events as single occurrences) and its *default* task list. Plans don't sync.
+- **How:** each run pushes local changes (`dirty` counter, `deleted` tombstones) and then pulls. A local edit not yet pushed wins. Rows carry the account email; rows of another account stay local until you switch back. It runs at start-up, every 5 minutes, 3 s after a local edit, and on Sync now.
+- **Limits:** Verti events are single-day. A Google event ending on another day loses its end time here, and a pushed event without an end gets one hour.
 
 ## Known risks / open questions
 

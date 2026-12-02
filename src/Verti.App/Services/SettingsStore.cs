@@ -23,6 +23,10 @@ public sealed class AppSettings
     public string UserName { get; set; } = "";
     /// <summary>Device name like \\.\DISPLAY2. Null = first portrait monitor.</summary>
     public string? MonitorDevice { get; set; }
+    /// <summary>Signed-in Google accounts; their tokens are in %AppData%\Verti\google, encrypted.</summary>
+    public List<GoogleAccount> GoogleAccounts { get; set; } = [];
+    /// <summary>Key of the account that syncs. Null = none.</summary>
+    public string? GoogleActive { get; set; }
 }
 
 /// <summary>Settings live in %AppData%\Verti\settings.json.</summary>

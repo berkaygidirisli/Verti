@@ -13,6 +13,8 @@ const local = () => {
 export function initEvents(onEvents) {
   show = onEvents;
   bridge.on('events', ({ items }) => show(items));
+  // Google sync changed something: reload what's on screen.
+  bridge.on('eventsChanged', () => range && loadEvents(range));
 }
 
 /** Loads events with from <= date <= to (both 'YYYY-MM-DD'). */

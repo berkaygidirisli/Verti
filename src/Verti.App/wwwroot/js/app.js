@@ -9,6 +9,7 @@ import { initTodo } from './widgets/todo.js';
 import { initPlans } from './widgets/plans.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
+import { initAccounts } from './accounts.js';
 
 const state = { theme: 'cream', animations: true, userName: '' };
 const $ = (id) => document.getElementById(id);
@@ -42,6 +43,7 @@ function syncSettingsUi() {
 function openSettings(open) {
   $('settings').hidden = !open;
   $('scrim').hidden = !open;
+  if (open) bridge.send('getGoogle'); // e.g. google-client.json was added since start-up
 }
 
 $('openSettings').addEventListener('click', () => openSettings(true));
@@ -70,6 +72,8 @@ $('userName').addEventListener('change', (e) => {
 $('startupRow').hidden = !bridge.isHosted;
 $('startupToggle').addEventListener('change', (e) => bridge.send('saveSettings', { startWithWindows: e.target.checked }));
 bridge.on('openSettings', () => openSettings(true));
+
+initAccounts();
 
 $('quitApp').hidden = !bridge.isHosted;
 $('quitApp').addEventListener('click', () => bridge.send('quit'));

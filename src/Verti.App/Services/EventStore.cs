@@ -7,6 +7,9 @@ namespace Verti.Services;
 /// <summary>A local calendar event. Date is yyyy-MM-dd, times are HH:mm local time; no Start = all day.</summary>
 public sealed record CalendarEvent(string Id, string Title, string Date, string? Start, string? End, string Note);
 
+/// <summary>A local change waiting to go to Google.</summary>
+public sealed record PendingEvent(CalendarEvent Event, string? GoogleId, long Dirty, bool Deleted);
+
 /// <summary>Local calendar events in %AppData%\Verti\verti.db.</summary>
 public sealed class EventStore : IDisposable
 {
@@ -27,6 +30,7 @@ public sealed class EventStore : IDisposable
             );
             CREATE INDEX IF NOT EXISTS events_date ON events(date);
             """);
+        SqliteSchema.AddSyncColumns(_db, "events");
     }
 
     public List<CalendarEvent> Range(string from, string to)
@@ -34,30 +38,108 @@ public sealed class EventStore : IDisposable
         using var cmd = _db.CreateCommand();
         cmd.CommandText = """
             SELECT id, title, date, start_time, end_time, note FROM events
-            WHERE date BETWEEN $from AND $to ORDER BY date, start_time
+            WHERE date BETWEEN $from AND $to AND deleted = 0 ORDER BY date, start_time
             """;
         cmd.Parameters.AddWithValue("$from", from);
         cmd.Parameters.AddWithValue("$to", to);
         using var r = cmd.ExecuteReader();
         var list = new List<CalendarEvent>();
-        while (r.Read())
-        {
-            list.Add(new(r.GetString(0), r.GetString(1), r.GetString(2),
-                r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5)));
-        }
+        while (r.Read()) list.Add(Read(r));
         return list;
     }
 
+    /// <summary>A change made here, in the UI.</summary>
     public void Save(CalendarEvent e) => Exec("""
-        INSERT INTO events (id, title, date, start_time, end_time, note)
-        VALUES ($id, $title, $date, $start, $end, $note)
+        INSERT INTO events (id, title, date, start_time, end_time, note, dirty)
+        VALUES ($id, $title, $date, $start, $end, $note, 1)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, date = excluded.date,
-          start_time = excluded.start_time, end_time = excluded.end_time, note = excluded.note
+          start_time = excluded.start_time, end_time = excluded.end_time, note = excluded.note, dirty = events.dirty + 1
         """, ("$id", e.Id), ("$title", e.Title), ("$date", e.Date), ("$start", e.Start), ("$end", e.End), ("$note", e.Note));
 
-    public void Delete(string id) => Exec("DELETE FROM events WHERE id = $id", ("$id", id));
+    /// <summary>A delete made here. An event Google has stays hidden until the delete is pushed.</summary>
+    public void Delete(string id)
+    {
+        Exec("DELETE FROM events WHERE id = $id AND google_id IS NULL", ("$id", id));
+        Exec("UPDATE events SET deleted = 1, dirty = dirty + 1 WHERE id = $id", ("$id", id));
+    }
 
     public void Dispose() => _db.Dispose();
+
+    // ---------- Sync with Google (see GoogleSync) ----------
+
+    /// <summary>Local changes for this account, or not yet tied to any account.</summary>
+    public List<PendingEvent> Pending(string account)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, title, date, start_time, end_time, note, google_id, dirty, deleted FROM events
+            WHERE dirty > 0 AND (account IS NULL OR account = $a)
+            """;
+        cmd.Parameters.AddWithValue("$a", account);
+        using var r = cmd.ExecuteReader();
+        var list = new List<PendingEvent>();
+        while (r.Read()) list.Add(new(Read(r), r.IsDBNull(6) ? null : r.GetString(6), r.GetInt64(7), r.GetInt64(8) != 0));
+        return list;
+    }
+
+    /// <summary>Pushed: takes off the edits that were sent, so an edit made during the push still goes next time.</summary>
+    public void MarkPushed(string id, string googleId, string account, long sent) => Exec(
+        "UPDATE events SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id",
+        ("$id", id), ("$g", googleId), ("$a", account), ("$sent", sent));
+
+    /// <summary>Google has the delete (or never had the event): drop it for good.</summary>
+    public void Purge(string id) => Exec("DELETE FROM events WHERE id = $id AND deleted = 1", ("$id", id));
+
+    /// <summary>An event from Google. A local edit not yet pushed wins.</summary>
+    public void ApplyRemote(string account, string googleId, string title, string date, string? start, string? end, string note)
+    {
+        var (localId, dirty) = FindByGoogleId(googleId);
+        if (localId is not null)
+        {
+            if (dirty > 0) return;
+            Exec("""
+                UPDATE events SET title = $title, date = $date, start_time = $start, end_time = $end, note = $note, account = $a
+                WHERE id = $id
+                """, ("$id", localId), ("$title", title), ("$date", date), ("$start", start), ("$end", end), ("$note", note), ("$a", account));
+            return;
+        }
+        Exec("""
+            INSERT INTO events (id, title, date, start_time, end_time, note, google_id, account, dirty)
+            VALUES ($id, $title, $date, $start, $end, $note, $g, $a, 0)
+            """, ("$id", Guid.NewGuid().ToString()), ("$title", title), ("$date", date), ("$start", start), ("$end", end),
+            ("$note", note), ("$g", googleId), ("$a", account));
+    }
+
+    /// <summary>Deletes events of this account in [from, to] that Google no longer lists (deleted there), unless edited here.</summary>
+    public void RemoveMissing(string account, string from, string to, IReadOnlySet<string> googleIds)
+    {
+        var gone = new List<string>();
+        using (var cmd = _db.CreateCommand())
+        {
+            cmd.CommandText = """
+                SELECT id, google_id FROM events
+                WHERE account = $a AND google_id IS NOT NULL AND dirty = 0 AND date BETWEEN $from AND $to
+                """;
+            cmd.Parameters.AddWithValue("$a", account);
+            cmd.Parameters.AddWithValue("$from", from);
+            cmd.Parameters.AddWithValue("$to", to);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) if (!googleIds.Contains(r.GetString(1))) gone.Add(r.GetString(0));
+        }
+        foreach (var id in gone) Exec("DELETE FROM events WHERE id = $id", ("$id", id));
+    }
+
+    private (string? Id, long Dirty) FindByGoogleId(string googleId)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "SELECT id, dirty FROM events WHERE google_id = $g";
+        cmd.Parameters.AddWithValue("$g", googleId);
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? (r.GetString(0), r.GetInt64(1)) : (null, 0);
+    }
+
+    private static CalendarEvent Read(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2),
+        r.IsDBNull(3) ? null : r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetString(5));
 
     private void Exec(string sql, params (string Name, object? Value)[] args)
     {

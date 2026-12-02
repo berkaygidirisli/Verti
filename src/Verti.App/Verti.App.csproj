@@ -16,8 +16,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Google's official clients: OAuth desktop sign-in, token refresh, Calendar and Tasks APIs. -->
+    <PackageReference Include="Google.Apis.Calendar.v3" Version="1.78.0.4320" />
+    <PackageReference Include="Google.Apis.Tasks.v1" Version="1.78.0.4331" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <!-- DPAPI, to keep Google tokens encrypted for this Windows user. -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>

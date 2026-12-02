@@ -99,6 +99,26 @@
     </button>
   </div>
 
+  <section class="setting-group" id="accountsGroup">
+    <h3>Accounts</h3>
+    <div class="account-card">
+      <div class="account-row">
+        <span class="avatar" id="googleAvatar" aria-hidden="true">G</span>
+        <div>
+          <div class="account-name" id="googleName">Google</div>
+          <div class="account-status" id="googleStatus" role="status"></div>
+        </div>
+      </div>
+      <ul class="account-others" id="googleOthers" aria-label="Other Google accounts" hidden></ul>
+      <div class="account-actions">
+        <button type="button" class="btn" id="googleSwitch" aria-expanded="false" aria-controls="googleOthers">Switch account</button>
+        <button type="button" class="btn" id="googleAdd">Add account</button>
+        <button type="button" class="btn" id="googleSyncNow">Sync now</button>
+        <button type="button" class="btn quiet" id="googleSignOut">Sign out</button>
+      </div>
+    </div>
+  </section>
+
   <section class="setting-group">
     <h3>Appearance</h3>
     <div class="pills" id="themePills">

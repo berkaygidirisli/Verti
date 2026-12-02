@@ -1,0 +1,118 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Google.Apis.Auth.OAuth2;
+using Google.Apis.Auth.OAuth2.Flows;
+using Google.Apis.Calendar.v3;
+using Google.Apis.Json;
+using Google.Apis.Tasks.v1;
+using Google.Apis.Util.Store;
+
+namespace Verti.Services;
+
+public sealed record GoogleAccount(string Key, string Email);
+
+/// <summary>
+/// Google sign-in (OAuth desktop flow in the system browser). The OAuth client comes from
+/// %AppData%\Verti\google-client.json, which the owner downloads from Google Cloud Console; it never goes in git.
+/// </summary>
+public static class GoogleAuth
+{
+    public static string ClientFile => Path.Combine(AppPaths.DataDir, "google-client.json");
+    public static bool IsConfigured => File.Exists(ClientFile);
+
+    // Calendar events and Tasks only, plus the email address to show which account this is.
+    private static readonly string[] Scopes = ["openid", "email", CalendarService.Scope.CalendarEvents, TasksService.Scope.Tasks];
+    private static readonly IDataStore Store = new ProtectedTokenStore(Path.Combine(AppPaths.DataDir, "google"));
+
+    private static ClientSecrets Secrets() => GoogleClientSecrets.FromFile(ClientFile).Secrets;
+
+    /// <summary>Opens the browser to sign in; returns the new account.</summary>
+    public static async Task<GoogleAccount> SignInAsync(CancellationToken ct)
+    {
+        var key = Guid.NewGuid().ToString("N");
+        var cred = await GoogleWebAuthorizationBroker.AuthorizeAsync(Secrets(), Scopes, key, ct, Store);
+        return new GoogleAccount(key, EmailFrom(cred.Token.IdToken) ?? "Google account");
+    }
+
+    /// <summary>The saved sign-in, without opening a browser. Null = sign in again.</summary>
+    public static async Task<UserCredential?> LoadAsync(string key, CancellationToken ct)
+    {
+        var flow = new GoogleAuthorizationCodeFlow(new GoogleAuthorizationCodeFlow.Initializer
+        {
+            ClientSecrets = Secrets(), Scopes = Scopes, DataStore = Store,
+        });
+        var token = await flow.LoadTokenAsync(key, ct);
+        return token is null ? null : new UserCredential(flow, key, token);
+    }
+
+    /// <summary>Revokes the sign-in at Google if possible, and always forgets it here.</summary>
+    public static async Task SignOutAsync(string key)
+    {
+        try
+        {
+            if (IsConfigured && await LoadAsync(key, CancellationToken.None) is { } cred)
+                await cred.RevokeTokenAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"google revoke failed: {ex.Message}");
+        }
+        await Store.DeleteAsync<Google.Apis.Auth.OAuth2.Responses.TokenResponse>(key);
+    }
+
+    // The id token comes straight from Google's token endpoint over TLS, so reading it without checking the signature is fine (OpenID Connect 3.1.3.7).
+    private static string? EmailFrom(string? idToken)
+    {
+        var parts = idToken?.Split('.');
+        if (parts is not { Length: 3 }) return null;
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            using var doc = JsonDocument.Parse(Convert.FromBase64String(payload));
+            return doc.RootElement.TryGetProperty("email", out var e) ? e.GetString() : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Google's token store, with each entry encrypted for this Windows user (DPAPI).</summary>
+    private sealed class ProtectedTokenStore(string dir) : IDataStore
+    {
+        private string FileFor<T>(string key)
+        {
+            // Keys are our own GUIDs; anything else is refused rather than used in a path.
+            if (key.Length is 0 or > 64 || !key.All(char.IsAsciiLetterOrDigit)) throw new ArgumentException("bad token key");
+            return Path.Combine(dir, $"{typeof(T).Name}-{key}.bin");
+        }
+
+        public Task StoreAsync<T>(string key, T value)
+        {
+            Directory.CreateDirectory(dir);
+            var json = Encoding.UTF8.GetBytes(NewtonsoftJsonSerializer.Instance.Serialize(value));
+            File.WriteAllBytes(FileFor<T>(key), ProtectedData.Protect(json, null, DataProtectionScope.CurrentUser));
+            return Task.CompletedTask;
+        }
+
+        public Task<T> GetAsync<T>(string key)
+        {
+            var file = FileFor<T>(key);
+            if (!File.Exists(file)) return Task.FromResult(default(T)!);
+            var json = ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser);
+            return Task.FromResult(NewtonsoftJsonSerializer.Instance.Deserialize<T>(Encoding.UTF8.GetString(json)));
+        }
+
+        public Task DeleteAsync<T>(string key)
+        {
+            File.Delete(FileFor<T>(key));
+            return Task.CompletedTask;
+        }
+
+        public Task ClearAsync()
+        {
+            if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir, "*.bin")) File.Delete(f);
+            return Task.CompletedTask;
+        }
+    }
+}

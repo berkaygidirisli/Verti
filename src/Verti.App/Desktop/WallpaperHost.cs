@@ -61,14 +61,22 @@ internal static class WallpaperHost
         return true;
     }
 
-    /// <summary>Back to a normal top-level window: always on top for layout mode, else a plain window for using the widgets.</summary>
+    /// <summary>
+    /// Back to a normal top-level window: always on top for layout mode, else, for using the widgets, a window
+    /// just above the desktop, so other apps' windows stay in front of it (the caller keeps it there).
+    /// </summary>
     public static void Detach(IntPtr hwnd, Win32.RECT bounds, bool topmost)
     {
         Win32.SetParent(hwnd, IntPtr.Zero);
         SetChildStyle(hwnd, false);
-        if (topmost) PlaceOnScreen(hwnd, bounds, bottom: false);
-        else Win32.SetWindowPos(hwnd, Win32.HWND_NOTOPMOST, bounds.Left, bounds.Top, bounds.Width, bounds.Height,
-            Win32.SWP_SHOWWINDOW | Win32.SWP_NOACTIVATE);
+        if (topmost) { PlaceOnScreen(hwnd, bounds, bottom: false); return; }
+
+        // insertAfter = the window right above the desktop (Progman) puts us between it and the desktop.
+        var progman = Win32.FindWindow("Progman", null);
+        var above = progman == IntPtr.Zero ? IntPtr.Zero : Win32.GetWindow(progman, Win32.GW_HWNDPREV);
+        if (above == hwnd) above = Win32.GetWindow(hwnd, Win32.GW_HWNDPREV);
+        Win32.SetWindowPos(hwnd, above == IntPtr.Zero ? Win32.HWND_NOTOPMOST : above,
+            bounds.Left, bounds.Top, bounds.Width, bounds.Height, Win32.SWP_SHOWWINDOW | Win32.SWP_NOACTIVATE);
     }
 
     /// <summary>
@@ -84,6 +92,13 @@ internal static class WallpaperHost
             && Win32.SendMessage(hwnd, Win32.LVM_GETSELECTEDCOUNT, IntPtr.Zero, IntPtr.Zero) == IntPtr.Zero;
     }
 
+    /// <summary>True when the desktop's icon layer is under the point, i.e. no window covers the wallpaper there.</summary>
+    public static bool IsDesktopAt(Win32.POINT p)
+    {
+        var hwnd = Win32.WindowFromPoint(p);
+        return ClassOf(hwnd) == "SysListView32" && ClassOf(Win32.GetParent(hwnd)) == "SHELLDLL_DefView";
+    }
+
     /// <summary>A real left click at the point. Windows activates the window under it, as for a user click.</summary>
     public static void ClickAt(Win32.POINT p)
     {
@@ -94,6 +109,14 @@ internal static class WallpaperHost
             new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_LEFTUP, extraInfo = DesktopClickWatcher.ReplayTag },
         };
         Win32.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Win32.INPUT>());
+    }
+
+    /// <summary>Replays a mouse wheel turn (delta as in WM_MOUSEWHEEL) at the cursor.</summary>
+    public static void WheelAt(Win32.POINT p, int delta)
+    {
+        Win32.SetCursorPos(p.X, p.Y);
+        var inputs = new[] { new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_WHEEL, mouseData = unchecked((uint)delta), extraInfo = DesktopClickWatcher.ReplayTag } };
+        Win32.SendInput(1, inputs, Marshal.SizeOf<Win32.INPUT>());
     }
 
     private static string ClassOf(IntPtr hwnd)

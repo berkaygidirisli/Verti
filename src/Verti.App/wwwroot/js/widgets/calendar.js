@@ -95,6 +95,26 @@ function renderWeek() {
     col.append(el('div', 'week-day-head', `${name} ${day.getDate()}`), slot);
     return col;
   }));
+  fitWeek();
+}
+
+/** A day with more events than fit shows the first ones and "+N more"; clicking that selects the day, so the agenda lists them all. */
+function fitWeek() {
+  for (const slot of $('week').querySelectorAll('.week-slot')) {
+    slot.querySelector('.week-more')?.remove();
+    const chips = [...slot.querySelectorAll('.event-chip')];
+    for (const c of chips) c.hidden = false;
+    if (slot.scrollHeight <= slot.clientHeight) continue;
+    const more = el('button', 'event-chip week-more');
+    more.type = 'button';
+    slot.append(more);
+    let hidden = 0;
+    for (let i = chips.length - 1; i >= 0 && (hidden === 0 || slot.scrollHeight > slot.clientHeight); i--) {
+      chips[i].hidden = true;
+      more.textContent = `+${++hidden} more`;
+    }
+    more.setAttribute('aria-label', `${hidden} more on this day, show them in the agenda`);
+  }
 }
 
 function renderAgenda() {
@@ -163,6 +183,9 @@ export function initCalendar(options) {
     for (const slot of $('week').querySelectorAll('.week-slot')) slot.classList.toggle('selected', slot.dataset.date === key);
     renderAgenda();
   };
+  // The week card can be resized in layout mode: refit what each day shows.
+  new ResizeObserver(() => fitWeek()).observe($('week'));
+
   for (const id of ['calGrid', 'week']) {
     $(id).addEventListener('click', (e) => {
       const day = e.target.closest('[data-date]');

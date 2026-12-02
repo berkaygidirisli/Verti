@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Interop;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
     private readonly EventStore _events = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly GoogleSync _google;
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private IntPtr _hwnd;
@@ -49,6 +51,9 @@ public partial class MainWindow : Window
     {
         _settings = settings;
         InitializeComponent();
+        _google = new GoogleSync(settings, _events, _todos,
+            onState: () => Post("google", _google!.State()),
+            onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
 
         Web.DefaultBackgroundColor = settings.Theme == "ember"
             ? System.Drawing.Color.FromArgb(0x1C, 0x1C, 0x1C)
@@ -73,7 +78,7 @@ public partial class MainWindow : Window
         _monitor = monitor.Bounds;
         _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
         EnterWallpaperMode();
-        _clicks = new DesktopClickWatcher(OnDesktopClick);
+        _clicks = new DesktopClickWatcher(OnDesktopClick, OnDesktopWheel);
         _tray = new TrayIcon(ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
     }
 
@@ -129,8 +134,8 @@ public partial class MainWindow : Window
     /// <summary>Out of the wallpaper into a normal window, to click and type in the widgets.</summary>
     private void EnterUseMode()
     {
-        _inUse = true;
         WallpaperHost.Detach(_hwnd, _monitor, topmost: false);
+        _inUse = true; // from here on, WndProc keeps it from rising above other windows
         Activate();
     }
 
@@ -155,6 +160,15 @@ public partial class MainWindow : Window
         EnterUseMode();
         WallpaperHost.ClickAt(p); // activates Verti if EnterUseMode couldn't, like a user click would
         DebugLog.Write("lifted and replayed click");
+    }
+
+    /// <summary>The wheel turned over empty desktop on Verti: lift it and replay the turn, so lists scroll without a click first.</summary>
+    private void OnDesktopWheel(Win32.POINT p, int delta)
+    {
+        if (_editMode || _inUse || p.X < _monitor.Left || p.X >= _monitor.Right || p.Y < _monitor.Top || p.Y >= _monitor.Bottom) return;
+        if (!WallpaperHost.IsDesktopAt(p)) return;
+        EnterUseMode();
+        WallpaperHost.WheelAt(p, delta);
     }
 
     /// <summary>Back to the wallpaper once focus moves to another app (not to Verti's own popups, like a date picker).</summary>
@@ -208,6 +222,32 @@ public partial class MainWindow : Window
                 Post("mode", new { edit = _editMode, attach = AttachForUi });
                 Post("stats", _stats.Sample());
                 Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+                Post("google", _google.State());
+                _google.SyncNow();
+                break;
+
+            case "googleAddAccount":
+                _google.AddAccount();
+                break;
+
+            case "googleCancelSignIn":
+                _google.CancelSignIn();
+                break;
+
+            case "googleUseAccount" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("key", out var useKey) && useKey.ValueKind == JsonValueKind.String) _google.Use(useKey.GetString()!);
+                break;
+
+            case "googleSignOut" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("key", out var outKey) && outKey.ValueKind == JsonValueKind.String) _google.SignOut(outKey.GetString()!);
+                break;
+
+            case "getGoogle":
+                Post("google", _google.State());
+                break;
+
+            case "googleSync":
+                _google.SyncNow();
                 break;
 
             case "saveLayout" when data.ValueKind == JsonValueKind.Object:
@@ -221,7 +261,7 @@ public partial class MainWindow : Window
                 break;
 
             case "saveEvent" when data.ValueKind == JsonValueKind.Object:
-                if (EventStore.TryParse(data, out var ev)) _events.Save(ev);
+                if (EventStore.TryParse(data, out var ev)) { _events.Save(ev); _google.LocalChanged(); }
                 else System.Diagnostics.Debug.WriteLine("Verti: rejected an invalid event from the UI");
                 break;
 
@@ -230,13 +270,16 @@ public partial class MainWindow : Window
                 break;
 
             case "saveTodo" when data.ValueKind == JsonValueKind.Object:
-                if (TodoStore.TryParse(data, out var todo)) _todos.Save(todo);
+                if (TodoStore.TryParse(data, out var todo)) { _todos.Save(todo); _google.LocalChanged(); }
                 else DebugLog.Write("rejected an invalid to-do from the UI");
                 break;
 
             case "deleteTodo" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("id", out var todoId) && todoId.ValueKind == JsonValueKind.String)
+                {
                     _todos.Delete(todoId.GetString()!);
+                    _google.LocalChanged();
+                }
                 break;
 
             case "getPlans":
@@ -255,7 +298,10 @@ public partial class MainWindow : Window
 
             case "deleteEvent" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
+                {
                     _events.Delete(id.GetString()!);
+                    _google.LocalChanged();
+                }
                 break;
 
             case "saveSettings" when data.ValueKind == JsonValueKind.Object:
@@ -285,7 +331,14 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
+        // In use, Verti takes clicks and keys but stays behind other windows, like the wallpaper it is.
+        if (msg == Win32.WM_WINDOWPOSCHANGING && _inUse)
+        {
+            var pos = Marshal.PtrToStructure<Win32.WINDOWPOS>(lParam);
+            pos.flags |= Win32.SWP_NOZORDER;
+            Marshal.StructureToPtr(pos, lParam, false);
+        }
+        else if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
         {
             ToggleLayoutMode();
             handled = true;

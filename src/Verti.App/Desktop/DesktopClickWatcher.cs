@@ -8,7 +8,8 @@ namespace Verti.Desktop;
 /// Reports left clicks anywhere on screen through a low-level mouse hook, so a click on the desktop
 /// over the wallpaper can be handed to Verti. A click is a press and release within a few pixels
 /// (drags, like a desktop selection box, are ignored). Verti's own replayed click carries ReplayTag and
-/// is ignored, so it doesn't loop. The hook must return fast: the handler runs later on the dispatcher.
+/// is ignored, so it doesn't loop. Mouse wheel turns are reported too. The hook must return fast: the handlers run
+/// later on the dispatcher.
 /// </summary>
 internal sealed class DesktopClickWatcher : IDisposable
 {
@@ -18,11 +19,13 @@ internal sealed class DesktopClickWatcher : IDisposable
     private readonly IntPtr _hook;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Action<Win32.POINT> _onClick;
+    private readonly Action<Win32.POINT, int> _onWheel;
     private Win32.POINT _down;
 
-    public DesktopClickWatcher(Action<Win32.POINT> onClick)
+    public DesktopClickWatcher(Action<Win32.POINT> onClick, Action<Win32.POINT, int> onWheel)
     {
         _onClick = onClick;
+        _onWheel = onWheel;
         _proc = Hook;
         _hook = Win32.SetWindowsHookEx(Win32.WH_MOUSE_LL, _proc, Win32.GetModuleHandle(null), 0);
         if (_hook == IntPtr.Zero)
@@ -41,6 +44,8 @@ internal sealed class DesktopClickWatcher : IDisposable
                     _down = info.pt;
                 else if (msg == Win32.WM_LBUTTONUP && Math.Abs(info.pt.X - _down.X) <= 4 && Math.Abs(info.pt.Y - _down.Y) <= 4)
                     _dispatcher.BeginInvoke(_onClick, info.pt);
+                else if (msg == Win32.WM_MOUSEWHEEL)
+                    _dispatcher.BeginInvoke(_onWheel, info.pt, (int)(short)(info.mouseData >> 16));
             }
         }
         return Win32.CallNextHookEx(_hook, code, wParam, lParam);
