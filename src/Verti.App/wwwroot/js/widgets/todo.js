@@ -12,6 +12,13 @@ const loadLocal = () => {
   } catch { return []; }
 };
 
+let add = null;
+
+/** Adds an open to-do, e.g. from a plan's milestone. */
+export function addTodo(text) {
+  add?.(text.trim().slice(0, 500));
+}
+
 export function initTodo() {
   let todos = [];
   const list = document.getElementById('todoList');
@@ -65,15 +72,19 @@ export function initTodo() {
     count.textContent = todos.length ? `${done} of ${todos.length} done` : '';
   };
 
+  add = (text) => {
+    const t = { id: crypto.randomUUID(), text, done: false };
+    todos.push(t);
+    save(t);
+    render();
+  };
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
-    const t = { id: crypto.randomUUID(), text, done: false };
-    todos.push(t);
-    save(t);
+    add(text);
     input.value = '';
-    render();
   });
 
   if (!bridge.isHosted) {

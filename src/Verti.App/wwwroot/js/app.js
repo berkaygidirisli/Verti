@@ -6,6 +6,7 @@ import { initEvents, loadEvents } from './events.js';
 import { openEventEditor } from './event-editor.js';
 import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
+import { initPlans } from './widgets/plans.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
 
@@ -106,6 +107,7 @@ tickClock = startClock({
 });
 
 initTodo();
+initPlans();
 
 // ---------- Start ----------
 

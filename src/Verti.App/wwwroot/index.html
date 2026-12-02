@@ -63,8 +63,9 @@
     </article>
 
     <article class="card" data-widget="plans">
-      <header class="card-head"><h2>Plans</h2></header>
-      <p class="empty">Plans with milestones come next.</p>
+      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan">+ New</button></span></header>
+      <p class="empty" id="plansEmpty">No plans yet. Add a goal and break it into milestones.</p>
+      <ul class="plans" id="plansList"></ul>
     </article>
 
     <article class="card" data-widget="music">
@@ -135,6 +136,23 @@
     </form>
     <p class="form-error" id="dayError" role="alert"></p>
     <div class="dialog-actions"><button type="button" class="btn" id="closeDay">Close</button></div>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="planDialog" aria-labelledby="planDialogTitle">
+  <div class="dialog-body">
+    <h2 id="planDialogTitle">Plan</h2>
+    <label class="field">Goal <input id="planTitle" class="text-input" maxlength="200" autocomplete="off" placeholder="What do you want to get done?"></label>
+    <ul class="todo-list" id="planMilestones"></ul>
+    <form class="day-add" id="milestoneForm" novalidate>
+      <label class="field day-add-title">New milestone <input name="text" class="text-input" maxlength="500" autocomplete="off"></label>
+      <button type="submit" class="btn primary">Add</button>
+    </form>
+    <p class="form-error" id="planError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="deletePlan">Delete plan</button>
+      <button type="button" class="btn" id="closePlan">Done</button>
+    </div>
   </div>
 </dialog>
 

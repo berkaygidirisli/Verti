@@ -96,6 +96,9 @@ Every message is `{ "type": string, "data": object }`.
 - `getTodos`: the host replies with `todos`
 - `saveTodo { id, text, done }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`)
 - `deleteTodo { id }`
+- `getPlans`: the host replies with `plans`
+- `savePlan { id, title, milestones: [{ id, text, done }] }`: saves the whole plan; its milestones are replaced by this list, in this order. Title 1–200 chars, up to 100 milestones of 1–500 chars (`Services/PlanStore.cs`)
+- `deletePlan { id }`
 - `quit`
 
 **Host → UI**
@@ -105,6 +108,7 @@ Every message is `{ "type": string, "data": object }`.
 - `stats { machine, cpu, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
+- `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)
 - `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
 
 Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).

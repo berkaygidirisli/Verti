@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly SystemStatsService _stats = new();
     private readonly EventStore _events = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private IntPtr _hwnd;
@@ -238,6 +239,20 @@ public partial class MainWindow : Window
                     _todos.Delete(todoId.GetString()!);
                 break;
 
+            case "getPlans":
+                Post("plans", new { items = _plans.All() });
+                break;
+
+            case "savePlan" when data.ValueKind == JsonValueKind.Object:
+                if (PlanStore.TryParse(data, out var plan)) _plans.Save(plan);
+                else DebugLog.Write("rejected an invalid plan from the UI");
+                break;
+
+            case "deletePlan" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var planId) && planId.ValueKind == JsonValueKind.String)
+                    _plans.Delete(planId.GetString()!);
+                break;
+
             case "deleteEvent" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
                     _events.Delete(id.GetString()!);
@@ -285,6 +300,7 @@ public partial class MainWindow : Window
         _tray?.Dispose();
         _events.Dispose();
         _todos.Dispose();
+        _plans.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }
