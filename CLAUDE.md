@@ -87,7 +87,7 @@ Every message is `{ "type": string, "data": object }`.
 
 **UI → host**
 - `ready`: the host replies with `settings`, `mode` and `stats`
-- `saveSettings { theme?, animations?, userName? }`
+- `saveSettings { theme?, animations?, userName?, startWithWindows? }`: `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json
 - `setEditMode { edit: bool }`
 - `saveLayout { items: [{ id, x, y, w, h, hidden }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
@@ -96,7 +96,8 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { theme, animations, userName, monitorDevice }`
+- `settings { theme, animations, userName, monitorDevice, startWithWindows }`
+- `openSettings {}`: the tray menu asks the UI to open the Settings drawer
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`

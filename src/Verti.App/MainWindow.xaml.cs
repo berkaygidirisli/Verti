@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private bool _editMode;
     private bool _inUse;
     private DesktopClickWatcher? _clicks;
+    private TrayIcon? _tray;
     private string _attachMethod = "none";
     // The attach strategy is shown in the edit banner in debug builds only.
 #if DEBUG
@@ -71,6 +72,7 @@ public partial class MainWindow : Window
         _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
         EnterWallpaperMode();
         _clicks = new DesktopClickWatcher(OnDesktopClick);
+        _tray = new TrayIcon(ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
     }
 
     private async Task InitWebViewAsync()
@@ -122,17 +124,34 @@ public partial class MainWindow : Window
         Post("mode", new { edit = true, attach = AttachForUi });
     }
 
+    /// <summary>Out of the wallpaper into a normal window, to click and type in the widgets.</summary>
+    private void EnterUseMode()
+    {
+        _inUse = true;
+        WallpaperHost.Detach(_hwnd, _monitor, topmost: false);
+        Activate();
+    }
+
+    private void ToggleLayoutMode()
+    {
+        if (_editMode) EnterWallpaperMode();
+        else EnterEditMode();
+    }
+
+    private void OpenSettings()
+    {
+        if (!_editMode && !_inUse) EnterUseMode();
+        Post("openSettings", new { });
+    }
+
     /// <summary>A click landed on empty desktop over Verti: lift it out of the wallpaper and replay the click on it.</summary>
     private async void OnDesktopClick(Win32.POINT p)
     {
         if (_editMode || _inUse || p.X < _monitor.Left || p.X >= _monitor.Right || p.Y < _monitor.Top || p.Y >= _monitor.Bottom) return;
         await Task.Delay(60); // let Explorer finish the click first: it selects an icon, or clears the selection
         if (_editMode || _inUse || !WallpaperHost.IsEmptyDesktopAt(p)) return;
-        _inUse = true;
-        WallpaperHost.Detach(_hwnd, _monitor, topmost: false);
-        WallpaperHost.ClickAt(p);
-        // Usually the replayed click activates the window already; our injected input also allows taking focus explicitly.
-        Activate();
+        EnterUseMode();
+        WallpaperHost.ClickAt(p); // activates Verti if EnterUseMode couldn't, like a user click would
         DebugLog.Write("lifted and replayed click");
     }
 
@@ -160,6 +179,13 @@ public partial class MainWindow : Window
 
     // ---------- Messaging with the web UI ----------
 
+    // Start with Windows lives in the registry, not settings.json.
+    private object SettingsMessage() => new
+    {
+        _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice,
+        startWithWindows = Startup.IsEnabled,
+    };
+
     private void Post(string type, object payload)
     {
         if (Web.CoreWebView2 is null) return;
@@ -176,7 +202,7 @@ public partial class MainWindow : Window
         switch (type)
         {
             case "ready":
-                Post("settings", _settings);
+                Post("settings", SettingsMessage());
                 Post("mode", new { edit = _editMode, attach = AttachForUi });
                 Post("stats", _stats.Sample());
                 Post("layout", new { items = LayoutStore.Load(_layoutPath) });
@@ -206,6 +232,8 @@ public partial class MainWindow : Window
                 if (data.TryGetProperty("theme", out var theme)) _settings.Theme = theme.GetString() ?? _settings.Theme;
                 if (data.TryGetProperty("animations", out var anim)) _settings.Animations = anim.GetBoolean();
                 if (data.TryGetProperty("userName", out var name)) _settings.UserName = name.GetString() ?? "";
+                if (data.TryGetProperty("startWithWindows", out var start) && start.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    Startup.Set(start.GetBoolean());
                 SettingsStore.Save(_settings);
                 break;
 
@@ -229,8 +257,7 @@ public partial class MainWindow : Window
     {
         if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
         {
-            if (_editMode) EnterWallpaperMode();
-            else EnterEditMode();
+            ToggleLayoutMode();
             handled = true;
         }
         return IntPtr.Zero;
@@ -240,6 +267,7 @@ public partial class MainWindow : Window
     {
         _statsTimer.Stop();
         _clicks?.Dispose();
+        _tray?.Dispose();
         _events.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }

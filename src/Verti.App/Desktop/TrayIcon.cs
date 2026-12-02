@@ -1,0 +1,46 @@
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace Verti.Desktop;
+
+/// <summary>Notification-area icon: Edit layout, Settings, Quit. Double-click opens Settings.</summary>
+internal sealed class TrayIcon : IDisposable
+{
+    private readonly NotifyIcon _icon;
+
+    public TrayIcon(Action editLayout, Action openSettings, Action quit)
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Edit layout (Win + Shift + D)", null, (_, _) => editLayout());
+        menu.Items.Add("Settings", null, (_, _) => openSettings());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit Verti", null, (_, _) => quit());
+
+        _icon = new NotifyIcon { Icon = DrawIcon(), Text = "Verti", ContextMenuStrip = menu, Visible = true };
+        _icon.DoubleClick += (_, _) => openSettings();
+    }
+
+    // shortcut: icon drawn in code (Cream accent circle with a V); swap for a designed .ico when there is one.
+    private static Icon DrawIcon()
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var accent = new SolidBrush(Color.FromArgb(0x85, 0x68, 0x3F));
+            g.FillEllipse(accent, 1, 1, 30, 30);
+            using var font = new Font("Segoe UI", 17, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString("V", font, Brushes.White, new RectangleF(0, 1, 32, 32), format);
+        }
+        return Icon.FromHandle(bmp.GetHicon()); // one icon for the app's lifetime, so the handle isn't freed
+    }
+
+    public void Dispose()
+    {
+        _icon.Visible = false;
+        _icon.Dispose();
+    }
+}

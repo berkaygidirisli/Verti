@@ -4,6 +4,10 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- For the tray icon (NotifyIcon); part of .NET, not a package. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WFO0003 wants WinForms DPI set in code; this is a WPF app and app.manifest's PerMonitorV2 is what it uses. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Verti</AssemblyName>
@@ -14,6 +18,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WinForms is only for the tray icon; keep its names (Application, MessageBox...) from clashing with WPF. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
   <ItemGroup>

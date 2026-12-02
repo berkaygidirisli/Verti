@@ -34,6 +34,7 @@ function syncSettingsUi() {
     pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
   }
   $('animToggle').checked = state.animations;
+  $('startupToggle').checked = Boolean(state.startWithWindows);
   $('userName').value = state.userName ?? '';
 }
 
@@ -63,6 +64,11 @@ $('userName').addEventListener('change', (e) => {
   saveSettings();
   tickClock?.();
 });
+
+// Start with Windows is the host's registry entry, so it only exists when hosted.
+$('startupRow').hidden = !bridge.isHosted;
+$('startupToggle').addEventListener('change', (e) => bridge.send('saveSettings', { startWithWindows: e.target.checked }));
+bridge.on('openSettings', () => openSettings(true));
 
 $('quitApp').hidden = !bridge.isHosted;
 $('quitApp').addEventListener('click', () => bridge.send('quit'));
