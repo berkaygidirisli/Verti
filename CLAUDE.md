@@ -1,0 +1,147 @@
+# CLAUDE.md: project brief for Claude Code
+
+Read this first. It covers what Verti is, what was already decided (don't re-litigate these without asking), what exists, and what to do next.
+
+## What Verti is
+
+Berkay (the owner) has a **1080×1920 portrait monitor** that mostly sits unused. Verti turns it into a **dashboard and personal agenda that behaves like a live wallpaper**, similar to Wallpaper Engine. It sits behind the desktop icons and never gets in the way of normal windows.
+
+Requirements from the owner:
+- Practical, useful, and works on **any monitor configuration**. Build for **vertical first**; landscape comes later.
+- **Customizable design.** Two built-in themes:
+  - **Cream:** light cream tones, gray text, easy on the eyes
+  - **Ember:** dark gray background, white text, bright orange accent
+- Widgets: **Calendar, To-do list, Plans, Weekly/Monthly schedule, Photo album, Music (YouTube Music / Spotify), Device list and status** (CPU, GPU, RAM, storage and running processes for this PC *and* his home server).
+- Widgets should be **movable and resizable** (edit mode), and **themes customizable**.
+- **Subtle animations**, switchable off.
+- A **settings button in the top-right corner** (alone, not next to the greeting). Settings cover account switching (Google), theme, sound levels, animations on/off, layout, devices, and general options.
+
+The design mockup (Cream, Ember and the Settings panel) is on Claude: https://claude.ai/artifact/DvfW6Z51yJssEQmtG3kZ8E. Match it.
+
+## Decisions already made
+
+| Topic | Decision | Why |
+|---|---|---|
+| Host | **Own program**, not a Wallpaper Engine / Lively web wallpaper | Full control over the hotkey edit mode, settings and startup |
+| Stack | **C# / .NET 10 WPF shell + WebView2**, UI in **HTML/CSS/JS modules** | Owner knows C# from Unity; Windows APIs (media session, LibreHardwareMonitor, Win32) are first-class in .NET; the web UI makes theming and responsive layout easy |
+| Backend | **No separate process**. The C# host pushes data to the UI over WebView2 messages | Simpler; one process |
+| Wallpaper mode | Window attached behind the desktop icons; **view-only** (the icon layer sits above it and takes the mouse) | That's how the desktop works |
+| Interaction | **Edit mode via global hotkey Win + Shift + D**: detaches into a normal topmost window to click and type, then goes back | Typing isn't possible as a wallpaper |
+| Music | **Windows media session (SMTC)** first: `GlobalSystemMediaTransportControlsSessionManager` shows now-playing and play/pause/next for *any* player. Owner mostly uses **YouTube Music**. Spotify Web API is an optional add-on | YouTube Music has no official public API. Spotify dev mode needs Premium and was restricted in Feb 2026 |
+| Calendar | **Local store always**; **two-way sync with Google Calendar** once a Google account is added in Settings | Works offline; syncs when connected |
+| Home server | CasaOS box running **Glances** (REST API, default port 61208) | No custom agent needed |
+| PC sensors | CPU / RAM / disk via Win32 now; **GPU and temperatures via LibreHardwareMonitorLib** later | It's a .NET library |
+| Fonts | **Space Grotesk** (headings, numbers, clock) + **Inter** (body). The owner likes these | |
+| Week start | Monday | Owner is in Türkiye |
+
+### Theme tokens (in `wwwroot/js/themes.js`)
+
+| Token | Cream | Ember |
+|---|---|---|
+| bg | #F4EFE4 | #1C1C1C |
+| card | #FBF8F1 | #262626 |
+| line | #E4DCCB | #383838 |
+| text | #45433F | #FFFFFF |
+| muted | #69665F | #B5B5B5 |
+| accent | #85683F | #FF7A1A |
+| on-accent | #FFFFFF | #1C1C1C |
+| track | #ECE5D6 | #3A3A3A |
+| soft | #EFE7D6 | #33291F |
+
+Keep text contrast at **4.5:1** or better when adding colors.
+
+### Animation rules
+
+- Animate **transform and opacity** (and bar widths) only. It runs all day, so it has to be cheap.
+- Keep motion subtle: number tweening, bars gliding, a clock crossfade, to-do check-off settle, a card cascade on load, a theme crossfade, slow photo crossfades.
+- Turn everything off with `body.no-anim` (a setting) and `prefers-reduced-motion`.
+- **Planned:** pause animations while a fullscreen app or game is running (the host detects it and sends a message).
+
+## What exists now (skeleton)
+
+```
+Verti.sln
+src/Verti.App/
+  Verti.App.csproj          net10.0-windows, WPF, Microsoft.Web.WebView2
+  app.manifest              PerMonitorV2 DPI awareness
+  App.xaml(.cs)             single instance, loads settings, shows MainWindow
+  MainWindow.xaml(.cs)      WebView2 host; wallpaper/edit modes; hotkey; message handling; stats timer (2 s)
+  Desktop/WallpaperHost.cs  attach behind the icons: 24H2+ strategy (child of Progman, below SHELLDLL_DefView), then classic WorkerW, then bottom-window fallback
+  Desktop/MonitorService.cs picks the configured monitor, else the first portrait one, else primary
+  Services/SettingsStore.cs %AppData%\Verti\settings.json (theme, animations, userName, monitorDevice)
+  Services/SystemStatsService.cs CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx), fixed disks
+  Native/Win32.cs           P/Invoke
+  wwwroot/index.html        dashboard markup + settings drawer
+  wwwroot/css/app.css       all styles; theme tokens as CSS variables
+  wwwroot/js/app.js         wiring: settings, edit mode, widgets, start-up
+  wwwroot/js/bridge.js      host messaging; isHosted=false in a plain browser
+  wwwroot/js/themes.js      theme definitions + applyTheme()
+  wwwroot/js/widgets/       clock.js, calendar.js, todo.js (localStorage), stats.js (+ mock stats for browser)
+```
+
+**This skeleton was written without compiling or running it.** Expect to fix small build errors on the first `dotnet build`.
+
+### Host ↔ UI message protocol
+
+Every message is `{ "type": string, "data": object }`.
+
+**UI → host**
+- `ready`: the host replies with `settings`, `mode` and `stats`
+- `saveSettings { theme?, animations?, userName? }`
+- `setEditMode { edit: bool }`
+- `saveLayout { items: [{ id, x, y, w, h }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `quit`
+
+**Host → UI**
+- `settings { theme, animations, userName, monitorDevice }`
+- `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
+- `stats { machine, cpu, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`
+- `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
+
+Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).
+
+## Known risks / open questions
+
+1. **Wallpaper attach on Windows 11 24H2+ is untested.** 24H2 moved the WorkerW under Progman, and wallpaper apps (Wallpaper Engine, Lively) had to be updated for it. Test on the owner's machine. If the window draws over the icons, hides them, or doesn't show, investigate:
+   - z-order relative to `SHELLDLL_DefView`
+   - whether `WS_EX_LAYERED` is needed
+   - how Lively Wallpaper's open-source code handles 24H2
+2. **Explorer restarts** destroy the desktop windows we're attached to. Detect this (e.g. poll `IsWindow(parent)`, or a hidden top-level window listening for the `TaskbarCreated` message) and re-attach.
+3. **Win + Shift + D** may clash with another app. Make the hotkey configurable.
+4. **DPI:** positions use physical pixels (PerMonitorV2). Check on mixed-DPI setups.
+5. Google Fonts load from the web. **Bundle the font files** in `wwwroot/fonts` so it works offline.
+
+## Roadmap (do these in order unless the owner says otherwise)
+
+1. **Make it build and run.** `dotnet build`, fix errors, and confirm attach works on the portrait monitor. Show the attach strategy somewhere in debug builds.
+2. **Tray icon** (show edit mode, settings, quit) and **start with Windows**.
+3. **Edit-mode layout:** drag to move and resize widgets on a grid (e.g. gridstack.js, or a small custom grid); add/remove widgets; save the layout per monitor and orientation in `%AppData%\Verti\layouts\`.
+4. **Data layer:** SQLite in the host (Microsoft.Data.Sqlite) for to-dos, plans and events. Move the to-do list off localStorage.
+5. **Plans widget:** goals with milestones and progress bars; milestones can create to-dos.
+6. **Calendar:** local events (create/edit in edit mode), week and month views, then **Google Calendar + Google Tasks sync** (OAuth desktop flow, account switching in Settings). Credentials stay out of git (see `.gitignore`).
+7. **Music:** an SMTC now-playing card with album art and controls; optional Spotify connect.
+8. **Devices:**
+   - LibreHardwareMonitorLib for GPU and temperatures, plus top processes
+   - Home server card through the Glances API (address in Settings)
+9. **Photo album:** crossfading slideshow from a chosen folder.
+10. **Settings panel:** match the mockup.
+    - **Accounts:** switch / add / sign out
+    - **Appearance:** themes, custom theme editor, Ember after sunset, background image
+    - **Sound:** master, music and alert volume sliders; click sounds
+    - **Animations:** on/off, follow reduce-motion, pause when fullscreen
+    - **Layout and devices:** hotkey, monitor picker, server address
+    - **General:** start with Windows, language (English / Türkçe)
+11. **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
+12. **Landscape layouts** and multi-monitor choice.
+
+## Conventions
+
+- C#: file-scoped namespaces, nullable enabled, no new NuGet packages without a reason in the commit message.
+- JS: plain ES modules, no framework and no build step unless the owner agrees. One file per widget in `wwwroot/js/widgets/`.
+- All colors come from theme tokens; no hard-coded colors in widgets.
+- Accessible markup: real `<button>`, `<label>`, `aria-label` on icon buttons.
+- Commit in small steps with clear messages.
+
+## Git
+
+The repo was initialized locally with no commits yet. The owner will push it to GitHub (user `berkaygidirisli`) later. Never commit secrets (Google / Spotify client secrets, tokens).

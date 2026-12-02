@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verti</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div class="edit-banner" id="editBanner" hidden>
+  <span>Edit mode · press Win + Shift + D or</span>
+  <button type="button" id="doneEditing">Done</button>
+  <small id="attachInfo" hidden></small>
+</div>
+
+<button type="button" class="icon-btn settings-btn" id="openSettings" aria-label="Settings">
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+</button>
+
+<main class="dashboard">
+  <header class="top">
+    <div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="greeting" id="greeting"></div>
+  </header>
+
+  <section class="grid">
+    <article class="card" data-widget="calendar">
+      <header class="card-head"><h2 id="calTitle">Calendar</h2><span class="muted">Local</span></header>
+      <div class="cal-grid" id="calGrid"></div>
+    </article>
+
+    <article class="card" data-widget="today">
+      <header class="card-head"><h2>Today</h2></header>
+      <p class="empty">No events yet. Google Calendar sync comes in a later step.</p>
+    </article>
+
+    <article class="card" data-widget="week">
+      <header class="card-head"><h2>This week</h2><span class="muted" id="weekRange"></span></header>
+      <div class="week" id="week"></div>
+    </article>
+
+    <article class="card" data-widget="todo">
+      <header class="card-head"><h2>To-do</h2><span class="muted" id="todoCount"></span></header>
+      <ul class="todo-list" id="todoList"></ul>
+      <form id="todoForm" class="todo-form">
+        <label class="sr-only" for="todoInput">New task</label>
+        <input id="todoInput" placeholder="Add a task…" autocomplete="off">
+      </form>
+    </article>
+
+    <article class="card" data-widget="plans">
+      <header class="card-head"><h2>Plans</h2></header>
+      <p class="empty">Plans with milestones come next.</p>
+    </article>
+
+    <article class="card" data-widget="music">
+      <header class="card-head"><h2>Now playing</h2><span class="muted">YouTube Music</span></header>
+      <p class="empty">The Windows media session hookup comes later.</p>
+    </article>
+
+    <article class="card" data-widget="photos">
+      <header class="card-head"><h2>Photo album</h2></header>
+      <p class="empty">Pick a folder in Settings (later step).</p>
+    </article>
+
+    <article class="card" data-widget="pc">
+      <header class="card-head"><h2>This PC</h2><span class="muted" id="pcName"></span></header>
+      <div class="meters" id="pcStats"></div>
+    </article>
+
+    <article class="card" data-widget="server">
+      <header class="card-head"><h2>Home server</h2><span class="muted">Glances</span></header>
+      <p class="empty">Add the server address in Settings (later step).</p>
+    </article>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="settings" aria-label="Settings" hidden>
+  <div class="drawer-head">
+    <h2>Settings</h2>
+    <button type="button" class="icon-btn" id="closeSettings" aria-label="Close settings">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    </button>
+  </div>
+
+  <section class="setting-group">
+    <h3>Appearance</h3>
+    <div class="pills" id="themePills">
+      <button type="button" class="pill" data-theme="cream">Cream</button>
+      <button type="button" class="pill" data-theme="ember">Ember</button>
+    </div>
+    <label class="setting-row" for="userName">Your name
+      <input id="userName" class="text-input" placeholder="Shown in the greeting">
+    </label>
+  </section>
+
+  <section class="setting-group">
+    <h3>Animations</h3>
+    <label class="setting-row">Animations <input type="checkbox" id="animToggle"></label>
+  </section>
+
+  <section class="setting-group">
+    <h3>General</h3>
+    <button type="button" class="btn" id="resetLayout">Reset layout</button>
+    <button type="button" class="btn" id="quitApp">Quit Verti</button>
+  </section>
+</aside>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

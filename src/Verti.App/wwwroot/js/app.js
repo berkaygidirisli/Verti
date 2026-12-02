@@ -1,0 +1,111 @@
+import { applyTheme } from './themes.js';
+import * as bridge from './bridge.js';
+import { startClock } from './widgets/clock.js';
+import { renderCalendar, renderWeek } from './widgets/calendar.js';
+import { initTodo } from './widgets/todo.js';
+import { renderStats, startMockStats } from './widgets/stats.js';
+import { initLayout, setLayout, resetLayout } from './layout.js';
+
+const state = { theme: 'cream', animations: true, userName: '' };
+const $ = (id) => document.getElementById(id);
+let tickClock = null;
+
+// ---------- Settings ----------
+
+function applySettings(settings) {
+  Object.assign(state, settings);
+  state.theme = applyTheme(state.theme);
+  document.body.classList.toggle('no-anim', !state.animations);
+  syncSettingsUi();
+  tickClock?.();
+}
+
+function saveSettings() {
+  const { theme, animations, userName } = state;
+  if (bridge.isHosted) bridge.send('saveSettings', { theme, animations, userName });
+  else localStorage.setItem('verti.settings', JSON.stringify({ theme, animations, userName }));
+}
+
+function syncSettingsUi() {
+  for (const pill of document.querySelectorAll('#themePills .pill')) {
+    pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
+  }
+  $('animToggle').checked = state.animations;
+  $('userName').value = state.userName ?? '';
+}
+
+function openSettings(open) {
+  $('settings').hidden = !open;
+  $('scrim').hidden = !open;
+}
+
+$('openSettings').addEventListener('click', () => openSettings(true));
+$('closeSettings').addEventListener('click', () => openSettings(false));
+$('scrim').addEventListener('click', () => openSettings(false));
+
+$('themePills').addEventListener('click', (e) => {
+  const pill = e.target.closest('.pill');
+  if (!pill) return;
+  applySettings({ theme: pill.dataset.theme });
+  saveSettings();
+});
+
+$('animToggle').addEventListener('change', (e) => {
+  applySettings({ animations: e.target.checked });
+  saveSettings();
+});
+
+$('userName').addEventListener('change', (e) => {
+  state.userName = e.target.value.trim();
+  saveSettings();
+  tickClock?.();
+});
+
+$('quitApp').hidden = !bridge.isHosted;
+$('quitApp').addEventListener('click', () => bridge.send('quit'));
+
+// ---------- Edit mode ----------
+
+bridge.on('mode', ({ edit, attach }) => {
+  $('editBanner').hidden = !edit;
+  $('attachInfo').hidden = !attach;
+  $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
+  document.body.classList.toggle('editing', edit);
+  if (!edit) openSettings(false);
+});
+
+$('doneEditing').addEventListener('click', () => bridge.send('setEditMode', { edit: false }));
+
+initLayout((items) => {
+  if (bridge.isHosted) bridge.send('saveLayout', { items });
+  else localStorage.setItem('verti.layout', JSON.stringify(items));
+});
+$('resetLayout').addEventListener('click', resetLayout);
+
+// ---------- Widgets ----------
+
+document.querySelectorAll('.card').forEach((card, i) => card.style.setProperty('--i', i));
+
+tickClock = startClock({
+  getName: () => state.userName,
+  onDayChange: (now) => {
+    renderCalendar(now);
+    renderWeek(now);
+  },
+});
+
+initTodo();
+
+// ---------- Start ----------
+
+if (bridge.isHosted) {
+  bridge.on('settings', applySettings);
+  bridge.on('stats', renderStats);
+  bridge.on('layout', ({ items }) => setLayout(items));
+  bridge.send('ready');
+} else {
+  const saved = JSON.parse(localStorage.getItem('verti.settings') ?? '{}');
+  applySettings(saved);
+  setLayout(JSON.parse(localStorage.getItem('verti.layout') ?? 'null'));
+  startMockStats();
+}

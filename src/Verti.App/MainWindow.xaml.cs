@@ -1,0 +1,183 @@
+﻿using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Verti.Desktop;
+using Verti.Native;
+using Verti.Services;
+
+namespace Verti;
+
+/// <summary>
+/// Hosts the web dashboard. Two modes:
+///  - Wallpaper mode: attached behind the desktop icons, view-only.
+///  - Edit mode (Win + Shift + D): a normal topmost window you can click and type in.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private const int HotkeyEditMode = 1;
+    private const uint VkD = 0x44;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly AppSettings _settings;
+    private readonly SystemStatsService _stats = new();
+    private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    private IntPtr _hwnd;
+    private Win32.RECT _monitor;
+    private string _layoutPath = "";
+    private bool _editMode;
+    private string _attachMethod = "none";
+    // The attach strategy is shown in the edit banner in debug builds only.
+#if DEBUG
+    private string? AttachForUi => _attachMethod;
+#else
+    private string? AttachForUi => null;
+#endif
+
+    public MainWindow(AppSettings settings)
+    {
+        _settings = settings;
+        InitializeComponent();
+
+        Web.DefaultBackgroundColor = settings.Theme == "ember"
+            ? System.Drawing.Color.FromArgb(0x1C, 0x1C, 0x1C)
+            : System.Drawing.Color.FromArgb(0xF4, 0xEF, 0xE4);
+
+        SourceInitialized += OnSourceInitialized;
+        Loaded += async (_, _) => await InitWebViewAsync();
+        Closed += OnClosed;
+        _statsTimer.Tick += (_, _) => Post("stats", _stats.Sample());
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _hwnd = new WindowInteropHelper(this).Handle;
+        HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
+
+        if (!Win32.RegisterHotKey(_hwnd, HotkeyEditMode, Win32.MOD_WIN | Win32.MOD_SHIFT | Win32.MOD_NOREPEAT, VkD))
+            System.Diagnostics.Debug.WriteLine("Verti: could not register Win+Shift+D (already in use?)");
+
+        var monitor = MonitorService.Pick(_settings.MonitorDevice);
+        _monitor = monitor.Bounds;
+        _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
+        EnterWallpaperMode();
+    }
+
+    private async Task InitWebViewAsync()
+    {
+        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
+        await Web.EnsureCoreWebView2Async(env);
+
+        var core = Web.CoreWebView2;
+        core.SetVirtualHostNameToFolderMapping(
+            "verti.local",
+            Path.Combine(AppContext.BaseDirectory, "wwwroot"),
+            CoreWebView2HostResourceAccessKind.Allow);
+
+#if DEBUG
+        core.Settings.AreDevToolsEnabled = true;
+        core.Settings.AreDefaultContextMenusEnabled = true;
+#else
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+#endif
+
+        core.WebMessageReceived += OnWebMessage;
+        core.Navigate("https://verti.local/index.html");
+        _statsTimer.Start();
+    }
+
+    // ---------- Modes ----------
+
+    private void EnterWallpaperMode()
+    {
+        _editMode = false;
+        if (!WallpaperHost.Attach(_hwnd, _monitor, out _attachMethod))
+        {
+            // Fallback: a normal window kept at the bottom of the z-order on the chosen monitor.
+            WallpaperHost.PlaceOnScreen(_hwnd, _monitor, bottom: true);
+            _attachMethod = "bottom-window fallback";
+        }
+        Post("mode", new { edit = false, attach = AttachForUi });
+    }
+
+    private void EnterEditMode()
+    {
+        _editMode = true;
+        WallpaperHost.Detach(_hwnd, _monitor);
+        Activate();
+        Post("mode", new { edit = true, attach = AttachForUi });
+    }
+
+    // ---------- Messaging with the web UI ----------
+
+    private void Post(string type, object payload)
+    {
+        if (Web.CoreWebView2 is null) return;
+        Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data = payload }, Json));
+    }
+
+    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+        var root = doc.RootElement;
+        var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
+        root.TryGetProperty("data", out var data);
+
+        switch (type)
+        {
+            case "ready":
+                Post("settings", _settings);
+                Post("mode", new { edit = _editMode, attach = AttachForUi });
+                Post("stats", _stats.Sample());
+                Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+                break;
+
+            case "saveLayout" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+                    LayoutStore.Save(_layoutPath, items);
+                break;
+
+            case "saveSettings" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("theme", out var theme)) _settings.Theme = theme.GetString() ?? _settings.Theme;
+                if (data.TryGetProperty("animations", out var anim)) _settings.Animations = anim.GetBoolean();
+                if (data.TryGetProperty("userName", out var name)) _settings.UserName = name.GetString() ?? "";
+                SettingsStore.Save(_settings);
+                break;
+
+            case "setEditMode" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("edit", out var edit))
+                {
+                    if (edit.GetBoolean()) EnterEditMode();
+                    else EnterWallpaperMode();
+                }
+                break;
+
+            case "quit":
+                Application.Current.Shutdown();
+                break;
+        }
+    }
+
+    // ---------- Win32 ----------
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
+        {
+            if (_editMode) EnterWallpaperMode();
+            else EnterEditMode();
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _statsTimer.Stop();
+        Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
+    }
+}
