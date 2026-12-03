@@ -96,6 +96,7 @@ Every message is `{ "type": string, "data": object }`.
 - `getTodos`: the host replies with `todos`
 - `saveTodo { id, text, done }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`)
 - `deleteTodo { id }`
+- `getPhotos`: the host replies with `photos`. `addPhotoFolder` opens a folder picker and adds the choice; `removePhotoFolder { folder }` removes one. Both reply with `settings` and `photos`
 - `getPlans`: the host replies with `plans`
 - `savePlan { id, title, milestones: [{ id, text, done }] }`: saves the whole plan; its milestones are replaced by this list, in this order. Title 1–200 chars, up to 100 milestones of 1–500 chars (`Services/PlanStore.cs`)
 - `deletePlan { id }`
@@ -109,7 +110,7 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { theme, animations, userName, monitorDevice, serverAddress, serverPassword, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI
+- `settings { theme, animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`: GPU and temperatures come from LibreHardwareMonitorLib. Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
@@ -120,6 +121,7 @@ Every message is `{ "type": string, "data": object }`.
 - `media { app, title, artist, playing, canPlayPause, canNext, canPrevious, canRepeat, repeat: 'none' | 'list' | 'track', canShuffle, shuffle, volume, positionMs, durationMs, updatedAt, art } | null`: now playing from Windows' media session (`Services/MediaService.cs`). It stays with the shown player, paused or not, until another player starts playing. `art` is a data: URL or null; the UI moves the position on from `updatedAt` while playing. `volume` is null while the player has no sound output. null = nothing playing
 - `youtube { configured, account, connected, connecting, busy, error, playlists: [{ id, title, count }] }`: the active account's YouTube playlists plus Liked videos (`count` null) (`Services/YouTubeLibrary.cs`). The music card's YouTube tab plays them in YouTube's embedded player (`js/widgets/youtube.js`), which must stay visible (200 × 200), so leaving the tab pauses it
 - `server { address, online, error, machine, uptime, cpu, cpuTemp, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] } | null`: the home server from Glances' API v4, or v3 for Glances 3 as apt installs it (`Services/HomeServerService.cs`), every 5 s while an address is set. A bare address means port 61208. Offline: only `address`, `online: false` and `error`. Disks are one per device (Docker bind mounts dropped), named by mount point. null = no address
+- `photos { folders, items: [url] }`: every image (jpg, png, webp, gif, bmp, avif) in the photo folders and their subfolders, up to 10,000. The URLs are `https://photos.verti.local/<folder index>/<path>`, answered by the host itself (`Services/PhotoLibrary.cs`), which serves only images inside a chosen folder. The card shuffles them and crossfades every 30 s (`js/widgets/photos.js`); after a full round it asks again, to pick up new files
 - `eventsChanged {}`: Google sync changed events; the UI reloads its range. Synced to-dos arrive as a new `todos`
 - `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
 

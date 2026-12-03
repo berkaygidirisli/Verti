@@ -25,6 +25,8 @@ public sealed class AppSettings
     public string? MonitorDevice { get; set; }
     /// <summary>Home server running Glances, e.g. "192.168.1.20" (port 61208 when none is given). Empty = no card data.</summary>
     public string ServerAddress { get; set; } = "";
+    /// <summary>Folders the photo album shows, subfolders included.</summary>
+    public List<string> PhotoFolders { get; set; } = [];
     /// <summary>Signed-in Google accounts; their tokens are in %AppData%\Verti\google, encrypted.</summary>
     public List<GoogleAccount> GoogleAccounts { get; set; } = [];
     /// <summary>Key of the account that syncs. Null = none.</summary>

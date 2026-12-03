@@ -223,6 +223,31 @@ button, input { font: inherit; color: inherit; }
 .yt-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .yt-setup[hidden] { display: none; }
 .music-art { width: 200px; height: 200px; flex: none; border-radius: 14px; background: var(--soft); overflow: hidden; }
+/* Photo album: the photo fills the rest of the card; two layers crossfade (photos.js). */
+.card > .photo-frame { flex: 1 1 auto; min-height: 0; position: relative; border-radius: 14px; overflow: hidden; background: var(--soft); }
+.photo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease; }
+.photo-layer.on { opacity: 1; }
+.photo-layer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.photo-layer.portrait img { object-fit: contain; }
+/* Behind a portrait photo: the same photo, filling the card, blurred and dimmed. Scaled up so the blur's soft
+   edges stay outside the card. Drawn once per photo, so it costs nothing while it shows. */
+.photo-blur { position: absolute; inset: 0; background: center / cover no-repeat; filter: blur(24px) brightness(.7); transform: scale(1.2); }
+/* Previous / next: shown while the pointer is over the photo, or when tabbed to. */
+.photo-nav {
+  position: absolute; top: 50%; width: 40px; height: 40px; margin-top: -20px; border: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  /* No disc: just the arrow, with a halo in the page color so it reads on light and dark photos. */
+  background: transparent; color: var(--text); filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 4px var(--bg));
+  opacity: 0; transition: opacity .2s ease;
+}
+.photo-nav.prev { left: 10px; }
+.photo-nav.next { right: 10px; }
+.photo-frame:hover .photo-nav, .photo-nav:focus-visible { opacity: .9; }
+.folder-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.folder-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 14px; }
+.folder-item .todo-remove { opacity: 1; }
+/* Long paths keep their end (the folder's own name) visible. */
+.setting-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .music-art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade .6s ease both; }
 .music-info { flex: 1; min-width: 0; height: 200px; display: flex; flex-direction: column; gap: 4px; }
 .music-source { height: 33px; margin-bottom: 4px; display: flex; align-items: center; font-size: 13px; color: var(--muted); }

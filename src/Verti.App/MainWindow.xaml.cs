@@ -117,6 +117,8 @@ public partial class MainWindow : Window
 #endif
 
         core.WebMessageReceived += OnWebMessage;
+        core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += OnPhotoRequested;
         // The page applies this before it shows anything (app.js), instead of waiting for the settings message.
         await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.vertiTheme = {JsonSerializer.Serialize(_settings.Theme)};");
         core.Navigate("https://verti.local/index.html");
@@ -229,6 +231,32 @@ public partial class MainWindow : Window
     // ---------- Messaging with the web UI ----------
 
     // Start with Windows lives in the registry, not settings.json.
+    /// <summary>Sends the URLs of the photo folders' pictures.</summary>
+    private async void SendPhotos()
+    {
+        var folders = _settings.PhotoFolders.ToList();
+        var items = await Task.Run(() => PhotoLibrary.List(folders));
+        if (folders.SequenceEqual(_settings.PhotoFolders)) Post("photos", new { folders, items });
+    }
+
+    /// <summary>Answers https://photos.verti.local/… with the image file, if it is one inside a photo folder.</summary>
+    private void OnPhotoRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var env = Web.CoreWebView2.Environment;
+        if (PhotoLibrary.Resolve(e.Request.Uri, _settings.PhotoFolders) is not { } photo)
+        {
+            e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
+            return;
+        }
+        try
+        {
+            var stream = new FileStream(photo.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
+            e.Response = env.CreateWebResourceResponse(stream, 200, "OK", $"Content-Type: {photo.Type}");
+        }
+        catch (IOException) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); }
+        catch (UnauthorizedAccessException) { e.Response = env.CreateWebResourceResponse(null, 403, "Forbidden", ""); }
+    }
+
     /// <summary>Sends the home server's status; nothing while no address is set and nothing was shown.</summary>
     private async void PollServer()
     {
@@ -241,7 +269,7 @@ public partial class MainWindow : Window
 
     private object SettingsMessage() => new
     {
-        _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice, _settings.ServerAddress,
+        _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
     };
@@ -347,6 +375,36 @@ public partial class MainWindow : Window
                 {
                     _todos.Delete(todoId.GetString()!);
                     _google.LocalChanged();
+                }
+                break;
+
+            case "getPhotos":
+                SendPhotos();
+                break;
+
+            case "addPhotoFolder":
+            {
+                var dialog = new Microsoft.Win32.OpenFolderDialog
+                {
+                    Title = "Add a folder to the photo album",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+                };
+                if (dialog.ShowDialog(this) != true) break;
+                if (_settings.PhotoFolders.Contains(dialog.FolderName, StringComparer.OrdinalIgnoreCase)) break;
+                _settings.PhotoFolders.Add(dialog.FolderName);
+                SettingsStore.Save(_settings);
+                Post("settings", SettingsMessage());
+                SendPhotos();
+                break;
+            }
+
+            case "removePhotoFolder" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("folder", out var gone) && gone.ValueKind == JsonValueKind.String
+                    && _settings.PhotoFolders.Remove(gone.GetString()!))
+                {
+                    SettingsStore.Save(_settings);
+                    Post("settings", SettingsMessage());
+                    SendPhotos();
                 }
                 break;
 

@@ -10,6 +10,7 @@ import { initPlans } from './widgets/plans.js';
 import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
+import { initPhotos } from './widgets/photos.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
 import { initAccounts } from './accounts.js';
 
@@ -41,6 +42,7 @@ function syncSettingsUi() {
   $('startupToggle').checked = Boolean(state.startWithWindows);
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
+  renderPhotoFolders(state.photoFolders ?? []);
   $('serverPassword').placeholder = state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if Glances asks for one';
   $('forgetServerPassword').hidden = !state.serverPassword;
 }
@@ -92,6 +94,19 @@ $('forgetServerPassword').addEventListener('click', () => {
   if (bridge.isHosted) bridge.send('saveSettings', { serverPassword: '' });
   applySettings({ serverPassword: false });
 });
+function renderPhotoFolders(folders) {
+  $('photoFolders').replaceChildren(...folders.map((folder) => {
+    const li = document.createElement('li');
+    li.className = 'folder-item';
+    const path = Object.assign(document.createElement('span'), { className: 'setting-path', textContent: folder, title: folder });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'todo-remove', textContent: '×' });
+    remove.setAttribute('aria-label', `Remove ${folder} from the photo album`);
+    remove.addEventListener('click', () => bridge.send('removePhotoFolder', { folder }));
+    li.append(path, remove);
+    return li;
+  }));
+}
+$('addPhotoFolder').addEventListener('click', () => bridge.send('addPhotoFolder'));
 $('startupToggle').addEventListener('change', (e) => bridge.send('saveSettings', { startWithWindows: e.target.checked }));
 bridge.on('openSettings', () => openSettings(true));
 
@@ -136,6 +151,7 @@ initTodo();
 initPlans();
 initMusic();
 initServer();
+initPhotos();
 
 // ---------- Start ----------
 

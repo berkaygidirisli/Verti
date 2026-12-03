@@ -133,8 +133,18 @@
     </article>
 
     <article class="card" data-widget="photos">
-      <header class="card-head"><h2>Photo album</h2></header>
-      <p class="empty">Pick a folder in Settings (later step).</p>
+      <header class="card-head"><h2>Photo album</h2><span class="muted" id="photoCount"></span></header>
+      <p class="empty" id="photoEmpty">Add a folder in Settings.</p>
+      <div class="photo-frame" id="photoFrame" hidden>
+        <div class="photo-layer"><div class="photo-blur"></div><img alt=""></div>
+        <div class="photo-layer"><div class="photo-blur"></div><img alt=""></div>
+        <button type="button" class="photo-nav prev" id="photoPrev" aria-label="Previous photo">
+          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="photo-nav next" id="photoNext" aria-label="Next photo">
+          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
     </article>
 
     <article class="card" data-widget="pc">
@@ -193,6 +203,12 @@
   <section class="setting-group">
     <h3>Animations</h3>
     <label class="setting-row">Animations <input type="checkbox" id="animToggle"></label>
+  </section>
+
+  <section class="setting-group">
+    <h3>Photo album</h3>
+    <ul class="folder-list" id="photoFolders"></ul>
+    <button type="button" class="btn small" id="addPhotoFolder">Add folder…</button>
   </section>
 
   <section class="setting-group">
