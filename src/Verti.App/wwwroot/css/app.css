@@ -17,6 +17,11 @@
 }
 
 * { box-sizing: border-box; }
+/* Until app.js has applied the theme: show the host's themed background, nothing else, and fade nothing. */
+/* body too: a transparent html takes body's background for the whole page, even with body hidden. */
+html:not([data-ready]), html:not([data-ready]) body { background: transparent !important; }
+html:not([data-ready]) body { visibility: hidden; }
+html:not([data-ready]), html:not([data-ready]) * { transition: none !important; }
 /* Components below set display:flex, which would otherwise override the hidden attribute. */
 [hidden] { display: none !important; }
 

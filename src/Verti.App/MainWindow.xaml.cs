@@ -54,7 +54,12 @@ public partial class MainWindow : Window
     public MainWindow(AppSettings settings)
     {
         _settings = settings;
+        // Start in the theme's background, so launch shows no other color: the window, WebView2's own surface
+        // (the variable applies from its very first frame) and, through the injected script below, the page.
+        var bg = settings.Theme == "ember" ? "1C1C1C" : "F4EFE4";
+        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FF" + bg);
         InitializeComponent();
+        Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#" + bg));
         _google = new GoogleSync(settings, _events, _todos,
             onState: () => Post("google", _google!.State()),
             onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
@@ -112,6 +117,8 @@ public partial class MainWindow : Window
 #endif
 
         core.WebMessageReceived += OnWebMessage;
+        // The page applies this before it shows anything (app.js), instead of waiting for the settings message.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.vertiTheme = {JsonSerializer.Serialize(_settings.Theme)};");
         core.Navigate("https://verti.local/index.html");
         UpdateMemoryLevel();
         _statsTimer.Start();

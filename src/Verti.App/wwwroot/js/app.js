@@ -150,3 +150,9 @@ if (bridge.isHosted) {
   setLayout(JSON.parse(localStorage.getItem('verti.layout') ?? 'null'));
   startMockStats();
 }
+
+// The page stays hidden, without transitions, until here (app.css, html:not([data-ready])), so it never shows
+// the default Cream first. The host puts the saved theme in window.vertiTheme before the page loads.
+if (window.vertiTheme) applyTheme(window.vertiTheme);
+getComputedStyle(document.body).color; // settle the themed colors now, so turning transitions back on animates nothing
+document.documentElement.dataset.ready = '';
