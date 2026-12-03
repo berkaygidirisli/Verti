@@ -40,3 +40,6 @@ google-client.json
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Personal learning notes (owner only)
+NewThingsIlearned.md
