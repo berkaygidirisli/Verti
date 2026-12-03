@@ -2,7 +2,7 @@ import { applyTheme } from './themes.js';
 import * as bridge from './bridge.js';
 import { startClock } from './widgets/clock.js';
 import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
-import { initEvents, loadEvents } from './events.js';
+import { initEvents, loadEvents, deleteEvent } from './events.js';
 import { openEventEditor } from './event-editor.js';
 import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
@@ -125,7 +125,7 @@ initEvents((items) => {
   setEvents(items);
   setDayEvents(items);
 });
-initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDay });
+initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDay, onDelete: deleteEvent });
 
 tickClock = startClock({
   getName: () => state.userName,

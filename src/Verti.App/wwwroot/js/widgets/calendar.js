@@ -126,8 +126,21 @@ function renderAgenda() {
   const list = eventsOn(selected);
   $('agendaEmpty').hidden = list.length > 0;
   $('agenda').replaceChildren(...list.map((ev) => {
-    const li = el('li');
-    li.append(eventButton(ev, 'agenda-item'));
+    const li = el('li', 'agenda-row');
+    // × like the to-dos, but two clicks: the first asks "Delete?", leaving the row or the button cancels.
+    const remove = el('button', 'todo-remove agenda-remove', '×');
+    remove.type = 'button';
+    remove.dataset.removeId = ev.id;
+    remove.setAttribute('aria-label', `Delete "${ev.title}"`);
+    const disarm = () => {
+      if (!remove.dataset.armed) return;
+      delete remove.dataset.armed;
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Delete "${ev.title}"`);
+    };
+    remove.addEventListener('blur', disarm);
+    li.addEventListener('mouseleave', disarm);
+    li.append(eventButton(ev, 'agenda-item'), remove);
     return li;
   }));
 }
@@ -155,7 +168,7 @@ export function showToday(now = new Date()) {
   if (monthChanged || dayChanged) opts.onRangeChange(visibleRange());
 }
 
-/** opts: { onRangeChange({ from, to }), onEdit(event), onDay(dateKey) } */
+/** opts: { onRangeChange({ from, to }), onEdit(event), onDay(dateKey), onDelete(id) } */
 export function initCalendar(options) {
   opts = options;
   const findEvent = (target) => events.find((e) => e.id === target.closest('[data-event-id]')?.dataset.eventId);
@@ -198,6 +211,14 @@ export function initCalendar(options) {
   }
 
   $('agenda').addEventListener('click', (e) => {
+    const remove = e.target.closest('.agenda-remove');
+    if (remove) {
+      if (remove.dataset.armed) { opts.onDelete(remove.dataset.removeId); return; }
+      remove.dataset.armed = '1';
+      remove.textContent = 'Delete?';
+      remove.setAttribute('aria-label', 'Click again to delete');
+      return;
+    }
     const ev = findEvent(e.target);
     if (ev) opts.onEdit(ev);
   });
