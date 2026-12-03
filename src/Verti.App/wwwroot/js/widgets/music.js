@@ -1,0 +1,129 @@
+// Now playing: whatever Windows' media session reports (MediaService.cs), with shuffle / previous / play-pause /
+// next / repeat and the player's volume.
+import * as bridge from '../bridge.js';
+import { fitMarquee, setMarqueeText } from '../marquee.js';
+import { initYoutube, setYoutubeVisible } from './youtube.js';
+
+const $ = (id) => document.getElementById(id);
+const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
+const PAUSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
+
+const REPEAT_LABEL = { none: 'Repeat: off', list: 'Repeat: all', track: 'Repeat: this song' };
+const NOT_SUPPORTED = "This player doesn't let Windows change this";
+
+let state = null;
+let receivedAt = 0;
+let volumeTouchedAt = 0;
+
+function setText(id, text) {
+  setMarqueeText($(id), text);
+}
+
+/** Browser tab = whatever Windows reports; YouTube tab = YouTube playlists in an embedded player. */
+function selectTab(youtube) {
+  $('tabBrowser').setAttribute('aria-selected', String(!youtube));
+  $('tabYoutube').setAttribute('aria-selected', String(youtube));
+  $('tabBrowser').tabIndex = youtube ? -1 : 0;
+  $('tabYoutube').tabIndex = youtube ? 0 : -1;
+  $('musicBrowser').hidden = youtube;
+  $('musicYoutube').hidden = !youtube;
+  localStorage.setItem('verti.musicTab', youtube ? 'youtube' : 'browser');
+  setYoutubeVisible(youtube);
+  document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee);
+}
+
+function toggle(btn, can, on, label) {
+  btn.disabled = !can;
+  btn.title = can ? '' : NOT_SUPPORTED;
+  btn.classList.toggle('on', can && on);
+  btn.setAttribute('aria-label', label);
+}
+
+/** Where the track is now: the player's last report, moved on by the time since, while playing. */
+function progress() {
+  if (!state?.durationMs) return null;
+  // Some players never stamp their report (Windows then says year 1): count from when it arrived instead.
+  const stamped = Date.parse(state.updatedAt ?? '');
+  const since = state.playing ? Date.now() - (stamped > Date.UTC(2000, 0) ? stamped : receivedAt) : 0;
+  return Math.min(1, Math.max(0, (state.positionMs + Math.max(0, since)) / state.durationMs));
+}
+
+function tick() {
+  const p = progress();
+  $('musicTrack').hidden = p === null;
+  if (p !== null) $('musicFill').style.width = `${p * 100}%`;
+}
+
+export function renderMusic(s) {
+  state = s;
+  receivedAt = Date.now();
+  const has = Boolean(s && (s.title || s.artist));
+  $('music').hidden = !has;
+  $('musicEmpty').hidden = has;
+  $('musicApp').textContent = s?.app ?? '';
+  if (!has) return;
+
+  setText('musicTitle', s.title || 'Unknown title');
+  setText('musicArtist', s.artist);
+  const art = $('musicArt');
+  if (s.art) {
+    if (art.getAttribute('src') !== s.art) art.src = s.art;
+    art.hidden = false;
+  } else {
+    art.hidden = true;
+    art.removeAttribute('src');
+  }
+
+  const play = $('musicPlay');
+  play.innerHTML = s.playing ? PAUSE : PLAY;
+  play.setAttribute('aria-label', s.playing ? 'Pause' : 'Play');
+  play.disabled = !s.canPlayPause;
+  $('musicPrev').disabled = !s.canPrevious;
+  $('musicNext').disabled = !s.canNext;
+
+  toggle($('musicShuffle'), s.canShuffle, s.shuffle, 'Shuffle');
+  $('musicShuffle').setAttribute('aria-pressed', String(Boolean(s.canShuffle && s.shuffle)));
+  const repeat = s.canRepeat ? (s.repeat ?? 'none') : 'none';
+  toggle($('musicRepeat'), s.canRepeat, repeat !== 'none', REPEAT_LABEL[repeat] ?? REPEAT_LABEL.none);
+  $('musicRepeat').classList.toggle('track', repeat === 'track');
+
+  // No volume while the player has no sound output (e.g. paused for a while).
+  $('musicVolumeRow').hidden = s.volume == null;
+  if (s.volume != null && Date.now() - volumeTouchedAt > 1500) $('musicVolume').value = Math.round(s.volume * 100);
+  tick();
+}
+
+export function initMusic() {
+  $('musicPrev').addEventListener('click', () => bridge.send('mediaControl', { action: 'previous' }));
+  $('musicPlay').addEventListener('click', () => bridge.send('mediaControl', { action: 'playPause' }));
+  $('musicNext').addEventListener('click', () => bridge.send('mediaControl', { action: 'next' }));
+  $('musicShuffle').addEventListener('click', () => bridge.send('mediaControl', { action: 'shuffle' }));
+  $('musicRepeat').addEventListener('click', () => bridge.send('mediaControl', { action: 'repeat' }));
+  $('musicVolume').addEventListener('input', (e) => {
+    volumeTouchedAt = Date.now(); // don't let a report from the host snap the slider back mid-drag
+    bridge.send('mediaVolume', { level: Number(e.target.value) / 100 });
+  });
+  new ResizeObserver(() => document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee))
+    .observe(document.querySelector('[data-widget="music"]'));
+  $('tabBrowser').addEventListener('click', () => selectTab(false));
+  $('tabYoutube').addEventListener('click', () => selectTab(true));
+  // Arrow keys move between the two tabs, as for any tab list.
+  document.querySelector('[data-widget="music"] .tabs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const youtube = $('tabBrowser').getAttribute('aria-selected') === 'true';
+    selectTab(youtube);
+    $(youtube ? 'tabYoutube' : 'tabBrowser').focus();
+  });
+  initYoutube();
+  selectTab(localStorage.getItem('verti.musicTab') === 'youtube');
+  setInterval(() => state?.playing && tick(), 1000);
+
+  if (bridge.isHosted) {
+    bridge.on('media', renderMusic);
+    return;
+  }
+  // Browser preview: a made-up track so the card can be styled without the host.
+  renderMusic({ app: 'Browser preview', title: '[A track title long enough not to fit in the card]', artist: '[Artist]', playing: true,
+    canPlayPause: true, canNext: true, canPrevious: true, canRepeat: true, repeat: 'track', canShuffle: false, shuffle: false,
+    volume: 0.6, positionMs: 60000, durationMs: 200000, updatedAt: null, art: null });
+}

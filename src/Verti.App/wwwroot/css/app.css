@@ -198,6 +198,50 @@ button, input { font: inherit; color: inherit; }
 .plan-next { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .milestone-todo[disabled] { opacity: .6; cursor: default; }
 
+/* ---------- Music ---------- */
+
+.tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); align-self: center; }
+.tab { padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--card); color: var(--text); }
+.music-panel { min-height: 0; }
+/* YouTube tab: YouTube's player stays visible at 200 x 200, as its terms ask, with the controls beside it. */
+/* Both tabs share one shape: a 200 x 200 square (album art or YouTube's player) with the details beside it. */
+.music, .yt { display: flex; gap: 16px; align-items: stretch; }
+.yt-player { width: 200px; height: 200px; flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
+.yt-player iframe { display: block; width: 200px; height: 200px; border: 0; }
+.yt-playlist { width: 100%; padding: 6px 10px; font-size: 13px; margin-bottom: 4px; }
+.yt-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.yt-setup[hidden] { display: none; }
+.music-art { width: 200px; height: 200px; flex: none; border-radius: 14px; background: var(--soft); overflow: hidden; }
+.music-art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade .6s ease both; }
+.music-info { flex: 1; min-width: 0; height: 200px; display: flex; flex-direction: column; gap: 4px; }
+.music-source { height: 33px; margin-bottom: 4px; display: flex; align-items: center; font-size: 13px; color: var(--muted); }
+.music-title { font: 600 18px var(--font-display); }
+.music-artist { font-size: 14px; color: var(--muted); }
+/* Text too long for the card glides to its end and back (music.js sets --shift and the duration). */
+.marquee { overflow: hidden; white-space: nowrap; }
+.marquee > span { display: inline-block; }
+.marquee.scroll > span { animation: marquee var(--marquee-time, 10s) ease-in-out infinite alternate; }
+@keyframes marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(var(--shift)); } }
+body.no-anim .marquee { text-overflow: ellipsis; }
+body.no-anim .marquee > span { display: inline; }
+.music-track { height: 4px; border-radius: 2px; margin-top: 4px; }
+.music-track .meter-fill { transition: width 1s linear; }
+/* Volume sits at the bottom, level with the square's bottom; the controls are centred between the progress bar
+   and the volume bar, and the buttons span the bars' width. */
+.music-controls { display: flex; justify-content: space-between; margin: auto 0; }
+.music-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.music-btn:hover:not(:disabled) { background: var(--soft); }
+.music-btn.play { background: var(--accent); color: var(--on-accent); }
+.music-btn:disabled { opacity: .4; cursor: default; }
+.music-btn.toggle { color: var(--muted); }
+.music-btn.toggle.on { color: var(--accent); }
+.repeat-one { position: absolute; top: 5px; right: 5px; font: 600 10px var(--font-display); display: none; }
+.music-btn.track .repeat-one { display: block; }
+.music-volume { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.music-volume input { flex: 1; min-width: 0; height: 16px; margin: 0; accent-color: var(--accent); }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
 /* ---------- Meters ---------- */
 
 .meters { display: flex; flex-direction: column; gap: 12px; }
@@ -315,4 +359,6 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .marquee { text-overflow: ellipsis; }
+  .marquee > span { display: inline; }
 }

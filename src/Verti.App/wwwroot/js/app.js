@@ -7,6 +7,7 @@ import { openEventEditor } from './event-editor.js';
 import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
 import { initPlans } from './widgets/plans.js';
+import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
 import { initAccounts } from './accounts.js';
@@ -112,6 +113,7 @@ tickClock = startClock({
 
 initTodo();
 initPlans();
+initMusic();
 
 // ---------- Start ----------
 

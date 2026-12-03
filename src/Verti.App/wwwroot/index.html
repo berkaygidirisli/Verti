@@ -69,8 +69,67 @@
     </article>
 
     <article class="card" data-widget="music">
-      <header class="card-head"><h2>Now playing</h2><span class="muted">YouTube Music</span></header>
-      <p class="empty">The Windows media session hookup comes later.</p>
+      <header class="card-head">
+        <h2>Music</h2>
+        <span class="head-end">
+          <span class="tabs" role="tablist" aria-label="Music source">
+            <button type="button" role="tab" class="tab" id="tabBrowser" aria-selected="true" aria-controls="musicBrowser">Browser</button>
+            <button type="button" role="tab" class="tab" id="tabYoutube" aria-selected="false" aria-controls="musicYoutube" tabindex="-1">YouTube</button>
+          </span>
+        </span>
+      </header>
+      <div class="music-panel" id="musicBrowser" role="tabpanel" aria-labelledby="tabBrowser">
+        <p class="empty" id="musicEmpty">Nothing playing.</p>
+        <div class="music" id="music" hidden>
+          <div class="music-art"><img id="musicArt" alt="" hidden></div>
+          <div class="music-info">
+            <div class="music-source" id="musicApp"></div>
+            <div class="music-title marquee"><span id="musicTitle"></span></div>
+            <div class="music-artist marquee"><span id="musicArtist"></span></div>
+            <div class="meter-track music-track" id="musicTrack"><div class="meter-fill" id="musicFill"></div></div>
+            <div class="music-controls">
+              <button type="button" class="music-btn toggle" id="musicShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
+              <button type="button" class="music-btn" id="musicPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+              <button type="button" class="music-btn play" id="musicPlay" aria-label="Pause"></button>
+              <button type="button" class="music-btn" id="musicNext" aria-label="Next track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+              <button type="button" class="music-btn toggle" id="musicRepeat" aria-label="Repeat: off"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="repeat-one" aria-hidden="true">1</span></button>
+            </div>
+            <label class="music-volume" id="musicVolumeRow" hidden>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              <span class="sr-only">Player volume</span>
+              <input type="range" id="musicVolume" min="0" max="100" step="1">
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="music-panel" id="musicYoutube" role="tabpanel" aria-labelledby="tabYoutube" hidden>
+        <div class="yt-setup" id="ytSetup">
+          <p class="empty" id="ytStatus" role="status"></p>
+          <button type="button" class="btn small" id="ytConnect">Connect YouTube</button>
+        </div>
+        <div class="yt" id="ytMain" hidden>
+          <div class="yt-player"><div id="ytPlayer"></div></div>
+          <div class="music-info">
+            <label class="sr-only" for="ytPlaylist">Playlist</label>
+            <select id="ytPlaylist" class="text-input yt-playlist"></select>
+            <div class="music-title marquee"><span id="ytTitle"></span></div>
+            <div class="music-artist marquee"><span id="ytArtist"></span></div>
+            <div class="meter-track music-track"><div class="meter-fill" id="ytFill"></div></div>
+            <div class="music-controls">
+              <button type="button" class="music-btn toggle" id="ytShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
+              <button type="button" class="music-btn" id="ytPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+              <button type="button" class="music-btn play" id="ytPlay" aria-label="Pause"></button>
+              <button type="button" class="music-btn" id="ytNext" aria-label="Next track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+              <button type="button" class="music-btn toggle" id="ytRepeat" aria-label="Repeat: off"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="repeat-one" aria-hidden="true">1</span></button>
+            </div>
+            <label class="music-volume">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              <span class="sr-only">YouTube volume</span>
+              <input type="range" id="ytVolume" min="0" max="100" step="1" value="100">
+            </label>
+          </div>
+        </div>
+      </div>
     </article>
 
     <article class="card" data-widget="photos">

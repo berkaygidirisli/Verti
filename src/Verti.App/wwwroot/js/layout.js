@@ -12,12 +12,12 @@ const DEFAULT = [
   { id: 'calendar', x: 0, y: 0, w: 2, h: 13 },
   { id: 'today', x: 2, y: 0, w: 2, h: 13 },
   { id: 'week', x: 0, y: 13, w: 4, h: 10 },
-  { id: 'todo', x: 0, y: 23, w: 2, h: 12 },
-  { id: 'plans', x: 2, y: 23, w: 2, h: 12 },
-  { id: 'music', x: 0, y: 35, w: 2, h: 5 },
-  { id: 'photos', x: 2, y: 35, w: 2, h: 5 },
-  { id: 'pc', x: 0, y: 40, w: 2, h: 10 },
-  { id: 'server', x: 2, y: 40, w: 2, h: 10 },
+  { id: 'todo', x: 0, y: 23, w: 2, h: 11 },
+  { id: 'plans', x: 2, y: 23, w: 2, h: 11 },
+  { id: 'music', x: 0, y: 34, w: 2, h: 11 },
+  { id: 'photos', x: 2, y: 34, w: 2, h: 11 },
+  { id: 'pc', x: 0, y: 45, w: 2, h: 10 },
+  { id: 'server', x: 2, y: 45, w: 2, h: 10 },
 ];
 
 const grid = document.querySelector('.grid');

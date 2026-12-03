@@ -20,6 +20,14 @@ public static class Startup
         }
     }
 
+    /// <summary>Points an existing entry at this exe, e.g. after the build output moved.</summary>
+    public static void Refresh()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        var want = $"\"{Environment.ProcessPath}\"";
+        if (key?.GetValue(Name) is string current && current != want) key.SetValue(Name, want);
+    }
+
     public static void Set(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);

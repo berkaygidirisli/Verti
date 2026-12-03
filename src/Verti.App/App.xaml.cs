@@ -20,6 +20,7 @@ public partial class App : Application
         }
 
         var settings = SettingsStore.Load();
+        Services.Startup.Refresh();
         new MainWindow(settings).Show();
     }
 

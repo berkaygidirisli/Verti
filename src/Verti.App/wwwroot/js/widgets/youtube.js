@@ -1,0 +1,178 @@
+// Music card, YouTube tab: the Google account's YouTube playlists (listed by the host, YouTubeLibrary.cs),
+// played in YouTube's embedded player (IFrame API), which handles the playlist, shuffle, loop and volume itself.
+import * as bridge from '../bridge.js';
+import { setMarqueeText } from '../marquee.js';
+
+const $ = (id) => document.getElementById(id);
+const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
+const PAUSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
+const REPEAT_LABEL = { none: 'Repeat: off', list: 'Repeat: all', track: 'Repeat: this song' };
+const PLAYLIST_KEY = 'verti.ytPlaylist';
+
+let state = null;      // last `youtube` message from the host
+let visible = false;
+let player = null;
+let playerReady = false;
+let repeat = 'none';
+let shuffle = false;
+let lastIndex = -1;    // playlist position of the song playing, for "repeat this song"
+let userSkip = false;  // next / previous was pressed, so a change of song is wanted
+let api = null;
+
+function loadApi() {
+  api ??= new Promise((resolve) => {
+    window.onYouTubeIframeAPIReady = resolve;
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    document.head.append(script);
+  });
+  return api;
+}
+
+function setStatus(text, button) {
+  $('ytStatus').textContent = text;
+  $('ytConnect').hidden = !button;
+  if (button) $('ytConnect').textContent = button;
+}
+
+function renderState(s) {
+  state = s;
+  const ready = Boolean(s?.connected && s.playlists?.length);
+  $('ytSetup').hidden = ready;
+  $('ytMain').hidden = !ready;
+  if (!s?.configured || !s.account) setStatus('Sign in with Google in Settings first.');
+  else if (s.connecting) setStatus('Finish in your browser…', 'Cancel');
+  else if (s.busy) setStatus('Loading playlists…');
+  else if (s.error) setStatus(s.error, 'Try again');
+  else if (!s.connected) setStatus(`Let Verti read the YouTube playlists of ${s.account}.`, 'Connect YouTube');
+  else if (!s.playlists.length) setStatus('This account has no YouTube playlists.');
+  if (!ready) return;
+
+  const select = $('ytPlaylist');
+  const keep = select.value || localStorage.getItem(PLAYLIST_KEY);
+  select.replaceChildren(...s.playlists.map((p) => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = p.count == null ? p.title : `${p.title} (${p.count})`;
+    return o;
+  }));
+  if (s.playlists.some((p) => p.id === keep)) select.value = keep;
+  if (visible) ensurePlayer();
+}
+
+async function ensurePlayer() {
+  if (player) return;
+  await loadApi();
+  if (player) return;
+  player = new window.YT.Player('ytPlayer', {
+    width: 200,
+    height: 200,
+    playerVars: { origin: location.origin, playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => {
+        playerReady = true;
+        player.setVolume(Number($('ytVolume').value));
+        // Ready to play, without starting: the owner presses play.
+        if ($('ytPlaylist').value) player.cuePlaylist({ list: $('ytPlaylist').value, listType: 'playlist' });
+        render();
+      },
+      onStateChange: onPlayerState,
+      onError: (e) => { $('ytArtist').textContent = `Can't play this one (YouTube error ${e.data}).`; },
+    },
+  });
+}
+
+function onPlayerState(e) {
+  if (e.data === window.YT.PlayerState.PLAYING) {
+    const index = player.getPlaylistIndex();
+    // "Repeat this song": the player moved on by itself, so go back to the song that just ended.
+    if (repeat === 'track' && !userSkip && lastIndex >= 0 && index !== lastIndex) {
+      player.playVideoAt(lastIndex);
+      return;
+    }
+    lastIndex = index;
+    userSkip = false;
+  }
+  render();
+}
+
+const playing = () => playerReady && player.getPlayerState() === window.YT.PlayerState.PLAYING;
+
+function setText(id, text) {
+  setMarqueeText($(id), text);
+}
+
+function render() {
+  if (!playerReady) return;
+  const data = player.getVideoData?.() ?? {};
+  setText('ytTitle', data.title || '—');
+  setText('ytArtist', data.author || '');
+  const isPlaying = playing();
+  $('ytPlay').innerHTML = isPlaying ? PAUSE : PLAY;
+  $('ytPlay').setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
+  $('ytShuffle').classList.toggle('on', shuffle);
+  $('ytShuffle').setAttribute('aria-pressed', String(shuffle));
+  $('ytRepeat').classList.toggle('on', repeat !== 'none');
+  $('ytRepeat').classList.toggle('track', repeat === 'track');
+  $('ytRepeat').setAttribute('aria-label', REPEAT_LABEL[repeat]);
+  tick();
+}
+
+function tick() {
+  if (!playerReady) return;
+  const duration = player.getDuration?.() || 0;
+  $('ytFill').style.width = duration ? `${Math.min(100, (player.getCurrentTime() / duration) * 100)}%` : '0%';
+}
+
+/** Called by the card when this tab is shown or hidden. Leaving the tab pauses: YouTube's player must stay visible. */
+export function setYoutubeVisible(show) {
+  visible = show;
+  if (!show) {
+    if (playing()) player.pauseVideo();
+    return;
+  }
+  if (!state) bridge.send('getYoutube');
+  else if (state.connected && state.playlists?.length) ensurePlayer();
+}
+
+export function initYoutube() {
+  // Connecting again after an error is fine: with the permission already saved, no browser opens.
+  $('ytConnect').addEventListener('click', () => bridge.send(state?.connecting ? 'youtubeCancelConnect' : 'youtubeConnect'));
+  $('ytPlaylist').addEventListener('change', (e) => {
+    localStorage.setItem(PLAYLIST_KEY, e.target.value);
+    lastIndex = -1;
+    if (playerReady) player.loadPlaylist({ list: e.target.value, listType: 'playlist' }); // starts playing
+  });
+  $('ytPlay').addEventListener('click', () => {
+    if (!playerReady) return;
+    if (playing()) player.pauseVideo(); else player.playVideo();
+  });
+  $('ytNext').addEventListener('click', () => { if (playerReady) { userSkip = true; player.nextVideo(); } });
+  $('ytPrev').addEventListener('click', () => { if (playerReady) { userSkip = true; player.previousVideo(); } });
+  $('ytShuffle').addEventListener('click', () => {
+    if (!playerReady) return;
+    shuffle = !shuffle;
+    player.setShuffle(shuffle);
+    render();
+  });
+  $('ytRepeat').addEventListener('click', () => {
+    if (!playerReady) return;
+    repeat = { none: 'list', list: 'track', track: 'none' }[repeat];
+    player.setLoop(repeat !== 'none'); // also for one song, so the last song of the list doesn't stop it
+    render();
+  });
+  $('ytVolume').addEventListener('input', (e) => {
+    if (!playerReady) return;
+    player.unMute();
+    player.setVolume(Number(e.target.value));
+  });
+  setInterval(() => playing() && tick(), 1000);
+
+  if (bridge.isHosted) {
+    bridge.on('youtube', renderState);
+    bridge.on('google', () => { if (visible) bridge.send('getYoutube'); }); // account added, switched or signed out
+    return;
+  }
+  // Browser preview: no host, so show the connect step.
+  renderState({ configured: true, account: '[account]', connected: false, connecting: false, busy: false, error: null, playlists: [] });
+}

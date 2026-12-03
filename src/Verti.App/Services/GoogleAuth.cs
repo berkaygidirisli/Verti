@@ -24,6 +24,9 @@ public static class GoogleAuth
 
     // Calendar events and Tasks only, plus the email address to show which account this is.
     private static readonly string[] Scopes = ["openid", "email", CalendarService.Scope.CalendarEvents, TasksService.Scope.Tasks];
+    // YouTube gets its own token per account (key + "yt", read-only): adding it never touches the Calendar/Tasks sign-in.
+    private static readonly string[] YouTubeScopes = ["https://www.googleapis.com/auth/youtube.readonly"];
+    private static string YouTubeKey(string key) => key + "yt";
     private static readonly IDataStore Store = new ProtectedTokenStore(Path.Combine(AppPaths.DataDir, "google"));
 
     private static ClientSecrets Secrets() => GoogleClientSecrets.FromFile(ClientFile).Secrets;
@@ -36,23 +39,38 @@ public static class GoogleAuth
         return new GoogleAccount(key, EmailFrom(cred.Token.IdToken) ?? "Google account");
     }
 
+    /// <summary>Opens the browser to let Verti read this account's YouTube playlists.</summary>
+    public static Task ConnectYouTubeAsync(string key, CancellationToken ct) =>
+        GoogleWebAuthorizationBroker.AuthorizeAsync(Secrets(), YouTubeScopes, YouTubeKey(key), ct, Store);
+
+    /// <summary>The saved YouTube permission, without opening a browser. Null = not connected.</summary>
+    public static Task<UserCredential?> LoadYouTubeAsync(string key, CancellationToken ct) => LoadAsync(YouTubeKey(key), YouTubeScopes, ct);
+
     /// <summary>The saved sign-in, without opening a browser. Null = sign in again.</summary>
-    public static async Task<UserCredential?> LoadAsync(string key, CancellationToken ct)
+    public static Task<UserCredential?> LoadAsync(string key, CancellationToken ct) => LoadAsync(key, Scopes, ct);
+
+    private static async Task<UserCredential?> LoadAsync(string key, string[] scopes, CancellationToken ct)
     {
         var flow = new GoogleAuthorizationCodeFlow(new GoogleAuthorizationCodeFlow.Initializer
         {
-            ClientSecrets = Secrets(), Scopes = Scopes, DataStore = Store,
+            ClientSecrets = Secrets(), Scopes = scopes, DataStore = Store,
         });
         var token = await flow.LoadTokenAsync(key, ct);
         return token is null ? null : new UserCredential(flow, key, token);
     }
 
-    /// <summary>Revokes the sign-in at Google if possible, and always forgets it here.</summary>
+    /// <summary>Revokes the sign-in (and its YouTube permission) at Google if possible, and always forgets them here.</summary>
     public static async Task SignOutAsync(string key)
+    {
+        await RevokeAsync(YouTubeKey(key), YouTubeScopes);
+        await RevokeAsync(key, Scopes);
+    }
+
+    private static async Task RevokeAsync(string key, string[] scopes)
     {
         try
         {
-            if (IsConfigured && await LoadAsync(key, CancellationToken.None) is { } cred)
+            if (IsConfigured && await LoadAsync(key, scopes, CancellationToken.None) is { } cred)
                 await cred.RevokeTokenAsync(CancellationToken.None);
         }
         catch (Exception ex)

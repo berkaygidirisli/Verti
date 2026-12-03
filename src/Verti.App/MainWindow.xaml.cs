@@ -30,6 +30,8 @@ public partial class MainWindow : Window
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly GoogleSync _google;
+    private readonly MediaService _media;
+    private readonly YouTubeLibrary _youtube;
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     private IntPtr _hwnd;
@@ -54,6 +56,8 @@ public partial class MainWindow : Window
         _google = new GoogleSync(settings, _events, _todos,
             onState: () => Post("google", _google!.State()),
             onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
+        _media = new MediaService(state => Post("media", state));
+        _youtube = new YouTubeLibrary(settings, state => Post("youtube", state));
 
         Web.DefaultBackgroundColor = settings.Theme == "ember"
             ? System.Drawing.Color.FromArgb(0x1C, 0x1C, 0x1C)
@@ -76,6 +80,9 @@ public partial class MainWindow : Window
 
         var monitor = MonitorService.Pick(_settings.MonitorDevice);
         _monitor = monitor.Bounds;
+        // One pixel short of the monitor: a focused window covering a whole monitor counts as fullscreen, and
+        // Windows then drops that monitor's taskbar behind it. The missing row is under the taskbar anyway.
+        _monitor.Bottom -= 1;
         _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
         EnterWallpaperMode();
         _clicks = new DesktopClickWatcher(OnDesktopClick, OnDesktopWheel);
@@ -104,6 +111,7 @@ public partial class MainWindow : Window
         core.WebMessageReceived += OnWebMessage;
         core.Navigate("https://verti.local/index.html");
         _statsTimer.Start();
+        await _media.StartAsync();
     }
 
     // ---------- Modes ----------
@@ -202,7 +210,7 @@ public partial class MainWindow : Window
         startWithWindows = Startup.IsEnabled,
     };
 
-    private void Post(string type, object payload)
+    private void Post(string type, object? payload)
     {
         if (Web.CoreWebView2 is null) return;
         Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data = payload }, Json));
@@ -224,6 +232,17 @@ public partial class MainWindow : Window
                 Post("layout", new { items = LayoutStore.Load(_layoutPath) });
                 Post("google", _google.State());
                 _google.SyncNow();
+                _media.Refresh();
+                break;
+
+            case "mediaControl" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("action", out var action) && action.ValueKind == JsonValueKind.String)
+                    _media.Control(action.GetString()!);
+                break;
+
+            case "mediaVolume" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("level", out var level) && level.ValueKind == JsonValueKind.Number && level.TryGetSingle(out var v) && float.IsFinite(v))
+                    _media.SetVolume(v); // clamped to 0..1 there
                 break;
 
             case "googleAddAccount":
@@ -248,6 +267,18 @@ public partial class MainWindow : Window
 
             case "googleSync":
                 _google.SyncNow();
+                break;
+
+            case "getYoutube":
+                _youtube.Refresh();
+                break;
+
+            case "youtubeConnect":
+                _youtube.Connect();
+                break;
+
+            case "youtubeCancelConnect":
+                _youtube.CancelConnect();
                 break;
 
             case "saveLayout" when data.ValueKind == JsonValueKind.Object:
@@ -332,6 +363,7 @@ public partial class MainWindow : Window
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // In use, Verti takes clicks and keys but stays behind other windows, like the wallpaper it is.
+        if (msg == Win32.WM_WINDOWPOSCHANGING) WallpaperHost.OnWindowPosChanging(hwnd, lParam);
         if (msg == Win32.WM_WINDOWPOSCHANGING && _inUse)
         {
             var pos = Marshal.PtrToStructure<Win32.WINDOWPOS>(lParam);

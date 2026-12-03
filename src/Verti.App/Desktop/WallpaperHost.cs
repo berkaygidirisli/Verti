@@ -32,9 +32,9 @@ internal static class WallpaperHost
         var childWorker = Win32.FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
         if (defView != IntPtr.Zero && childWorker != IntPtr.Zero)
         {
-            SetChildStyle(hwnd, true);
-            Win32.SetParent(hwnd, progman);
             var r = ToClient(progman, bounds);
+            SetChildStyle(hwnd, true);
+            Reparent(hwnd, progman, r, defView);
             // insertAfter = defView puts us directly below the icons, above the static wallpaper.
             Win32.SetWindowPos(hwnd, defView, r.Left, r.Top, r.Width, r.Height, Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
             method = "progman child (24H2+)";
@@ -52,13 +52,52 @@ internal static class WallpaperHost
 
         if (worker == IntPtr.Zero) return false;
 
-        SetChildStyle(hwnd, true);
-        Win32.SetParent(hwnd, worker);
         var rect = ToClient(worker, bounds);
+        SetChildStyle(hwnd, true);
+        Reparent(hwnd, worker, rect, null);
         Win32.SetWindowPos(hwnd, IntPtr.Zero, rect.Left, rect.Top, rect.Width, rect.Height,
             Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
         method = "workerw child (classic)";
         return true;
+    }
+
+    private static (IntPtr Hwnd, Win32.RECT Client, IntPtr? InsertAfter)? _reparenting;
+
+    /// <summary>
+    /// SetParent hides the window, moves it and shows it again (it fails if the hide is skipped), and it keeps the
+    /// position relative to the old parent. Either can show as a one-frame blink. <see cref="OnWindowPosChanging"/>
+    /// puts the final position and z-order (null = leave it) into SetParent's own move.
+    /// </summary>
+    private static void Reparent(IntPtr hwnd, IntPtr parent, Win32.RECT client, IntPtr? insertAfter)
+    {
+        _reparenting = (hwnd, client, insertAfter);
+        try
+        {
+            // Start right after the screen was composed: the hide-move-show takes about a millisecond, so it is
+            // done before the next frame and the hidden moment never reaches the screen.
+            Win32.DwmFlush();
+            Win32.SetParent(hwnd, parent);
+        }
+        finally { _reparenting = null; }
+    }
+
+    /// <summary>Call from the window's WndProc on WM_WINDOWPOSCHANGING.</summary>
+    public static void OnWindowPosChanging(IntPtr hwnd, IntPtr lParam)
+    {
+        if (_reparenting is not { } r || r.Hwnd != hwnd) return;
+        var pos = Marshal.PtrToStructure<Win32.WINDOWPOS>(lParam);
+        // Only the move itself, which comes after the new parent is set, is in the new parent's coordinates.
+        if ((pos.flags & Win32.SWP_NOMOVE) == 0)
+        {
+            pos.x = r.Client.Left;
+            pos.y = r.Client.Top;
+        }
+        if ((pos.flags & Win32.SWP_NOMOVE) == 0 && r.InsertAfter is { } after)
+        {
+            pos.hwndInsertAfter = after;
+            pos.flags &= ~Win32.SWP_NOZORDER;
+        }
+        Marshal.StructureToPtr(pos, lParam, false);
     }
 
     /// <summary>
@@ -67,16 +106,33 @@ internal static class WallpaperHost
     /// </summary>
     public static void Detach(IntPtr hwnd, Win32.RECT bounds, bool topmost)
     {
-        Win32.SetParent(hwnd, IntPtr.Zero);
-        SetChildStyle(hwnd, false);
-        if (topmost) { PlaceOnScreen(hwnd, bounds, bottom: false); return; }
+        if (topmost)
+        {
+            if (Win32.GetParent(hwnd) != IntPtr.Zero) Reparent(hwnd, IntPtr.Zero, bounds, Win32.HWND_TOPMOST);
+            SetChildStyle(hwnd, false);
+            PlaceOnScreen(hwnd, bounds, bottom: false);
+            return;
+        }
 
         // insertAfter = the window right above the desktop (Progman) puts us between it and the desktop.
+        // Our own windows (e.g. the IME window Verti owns) are skipped: placing Verti after a window it owns
+        // makes Windows move them as a group, which lifted Verti above other apps. If we reach Verti itself,
+        // it is already just above the desktop and stays where it is.
         var progman = Win32.FindWindow("Progman", null);
         var above = progman == IntPtr.Zero ? IntPtr.Zero : Win32.GetWindow(progman, Win32.GW_HWNDPREV);
-        if (above == hwnd) above = Win32.GetWindow(hwnd, Win32.GW_HWNDPREV);
-        Win32.SetWindowPos(hwnd, above == IntPtr.Zero ? Win32.HWND_NOTOPMOST : above,
-            bounds.Left, bounds.Top, bounds.Width, bounds.Height, Win32.SWP_SHOWWINDOW | Win32.SWP_NOACTIVATE);
+        while (above != IntPtr.Zero && above != hwnd && IsOurs(above)) above = Win32.GetWindow(above, Win32.GW_HWNDPREV);
+        var insertAfter = above == IntPtr.Zero ? Win32.HWND_NOTOPMOST : above;
+        if (Win32.GetParent(hwnd) != IntPtr.Zero) Reparent(hwnd, IntPtr.Zero, bounds, insertAfter);
+        SetChildStyle(hwnd, false);
+        var flags = Win32.SWP_SHOWWINDOW | Win32.SWP_NOACTIVATE | (above == hwnd ? Win32.SWP_NOZORDER : 0);
+        Win32.SetWindowPos(hwnd, insertAfter,
+            bounds.Left, bounds.Top, bounds.Width, bounds.Height, flags);
+    }
+
+    private static bool IsOurs(IntPtr hwnd)
+    {
+        Win32.GetWindowThreadProcessId(hwnd, out var pid);
+        return pid == Environment.ProcessId;
     }
 
     /// <summary>
