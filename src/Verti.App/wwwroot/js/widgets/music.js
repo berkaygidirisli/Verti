@@ -2,6 +2,7 @@
 // next / repeat and the player's volume.
 import * as bridge from '../bridge.js';
 import { fitMarquee, setMarqueeText } from '../marquee.js';
+import { setFill } from '../fill.js';
 import { initYoutube, setYoutubeVisible } from './youtube.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +52,7 @@ function progress() {
 function tick() {
   const p = progress();
   $('musicTrack').hidden = p === null;
-  if (p !== null) $('musicFill').style.width = `${p * 100}%`;
+  if (p !== null) setFill($('musicFill'), p * 100);
 }
 
 export function renderMusic(s) {

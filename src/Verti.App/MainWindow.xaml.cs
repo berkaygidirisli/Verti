@@ -110,6 +110,7 @@ public partial class MainWindow : Window
 
         core.WebMessageReceived += OnWebMessage;
         core.Navigate("https://verti.local/index.html");
+        UpdateMemoryLevel();
         _statsTimer.Start();
         await _media.StartAsync();
     }
@@ -128,6 +129,7 @@ public partial class MainWindow : Window
             _attachMethod = "bottom-window fallback";
         }
         Post("mode", new { edit = false, attach = AttachForUi });
+        UpdateMemoryLevel();
     }
 
     private void EnterEditMode()
@@ -137,6 +139,7 @@ public partial class MainWindow : Window
         WallpaperHost.Detach(_hwnd, _monitor, topmost: true);
         Activate();
         Post("mode", new { edit = true, attach = AttachForUi });
+        UpdateMemoryLevel();
     }
 
     /// <summary>Out of the wallpaper into a normal window, to click and type in the widgets.</summary>
@@ -144,7 +147,18 @@ public partial class MainWindow : Window
     {
         WallpaperHost.Detach(_hwnd, _monitor, topmost: false);
         _inUse = true; // from here on, WndProc keeps it from rising above other windows
+        UpdateMemoryLevel();
         Activate();
+    }
+
+    /// <summary>
+    /// As wallpaper, WebView2 is told to keep its memory low (it trims caches; pages keep running); while the widgets
+    /// are in use or being arranged it works normally, so they respond at full speed.
+    /// </summary>
+    private void UpdateMemoryLevel()
+    {
+        if (Web.CoreWebView2 is not { } core) return;
+        core.MemoryUsageTargetLevel = _inUse || _editMode ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
     }
 
     private void ToggleLayoutMode()

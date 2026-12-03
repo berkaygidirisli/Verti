@@ -1,6 +1,7 @@
 // Plans: goals with milestones and a progress bar. Hosted: stored in SQLite by the host. In a plain browser: localStorage.
 import * as bridge from '../bridge.js';
 import { addTodo } from './todo.js';
+import { setFill } from '../fill.js';
 
 const KEY = 'verti.plans';
 const $ = (id) => document.getElementById(id);
@@ -52,7 +53,7 @@ function renderCard() {
       '<span class="plan-next"></span>';
     open.querySelector('.meter-label').textContent = p.title;
     open.querySelector('.meter-value').textContent = `${pct}%`;
-    open.querySelector('.meter-fill').style.width = `${pct}%`;
+    setFill(open.querySelector('.meter-fill'), pct);
     open.querySelector('.plan-next').textContent = nextText(p);
     open.setAttribute('aria-label', `${p.title}, ${pct}% done. ${nextText(p)}`);
     open.addEventListener('click', () => openPlan(p));

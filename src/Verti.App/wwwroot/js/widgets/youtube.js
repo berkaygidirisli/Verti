@@ -2,6 +2,7 @@
 // played in YouTube's embedded player (IFrame API), which handles the playlist, shuffle, loop and volume itself.
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
+import { setFill } from '../fill.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
@@ -121,7 +122,7 @@ function render() {
 function tick() {
   if (!playerReady) return;
   const duration = player.getDuration?.() || 0;
-  $('ytFill').style.width = duration ? `${Math.min(100, (player.getCurrentTime() / duration) * 100)}%` : '0%';
+  setFill($('ytFill'), duration ? (player.getCurrentTime() / duration) * 100 : 0);
 }
 
 /** Called by the card when this tab is shown or hidden. Leaving the tab pauses: YouTube's player must stay visible. */

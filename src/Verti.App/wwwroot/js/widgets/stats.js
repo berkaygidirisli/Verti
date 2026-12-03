@@ -1,3 +1,5 @@
+import { setFill } from '../fill.js';
+
 // "This PC" meters. Elements are created once and then updated, so the bars glide.
 // Order on the card: CPU, GPU, RAM, then the drives side by side in one row.
 
@@ -33,7 +35,7 @@ function meter(key, label, order) {
 function set(key, label, percent, text, order) {
   const m = meter(key, label, order);
   m.value.textContent = text;
-  m.fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+  setFill(m.fill, percent);
 }
 
 export function renderStats(data) {

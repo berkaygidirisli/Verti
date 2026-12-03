@@ -226,7 +226,7 @@ button, input { font: inherit; color: inherit; }
 body.no-anim .marquee { text-overflow: ellipsis; }
 body.no-anim .marquee > span { display: inline; }
 .music-track { height: 4px; border-radius: 2px; margin-top: 4px; }
-.music-track .meter-fill { transition: width 1s linear; }
+.music-track .meter-fill { transition: transform 1s linear; }
 /* Volume sits at the bottom, level with the square's bottom; the controls are centred between the progress bar
    and the volume bar, and the buttons span the bars' width. */
 .music-controls { display: flex; justify-content: space-between; margin: auto 0; }
@@ -253,7 +253,9 @@ body.no-anim .marquee > span { display: inline; }
 .meter-label { font-weight: 500; }
 .meter-value { font-family: var(--font-display); color: var(--muted); }
 .meter-track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
-.meter-fill { height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .8s ease; }
+/* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,
+   which makes the page redo layout and paint on every frame of the glide. */
+.meter-fill { height: 100%; width: 100%; border-radius: 3px; background: var(--accent); transform: translateX(-100%); transition: transform .8s ease; }
 
 /* ---------- Settings drawer ---------- */
 
