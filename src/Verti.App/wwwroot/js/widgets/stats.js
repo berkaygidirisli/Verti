@@ -1,53 +1,66 @@
 import { setFill } from '../fill.js';
 
-// "This PC" meters. Elements are created once and then updated, so the bars glide.
+// "This PC" meters (the home server card uses the same ones). Elements are created once and then updated, so the bars glide.
 // Order on the card: CPU, GPU, RAM, then the drives side by side in one row.
 
-const meters = new Map();
-let diskRow = null;
+/** Meters inside `container`, made on first use and then updated. Drives (keys "disk:…") share one row. */
+export function createMeters(container) {
+  const meters = new Map();
+  let diskRow = null;
 
-function meter(key, label, order) {
-  let m = meters.get(key);
-  if (!m) {
-    const root = document.createElement('div');
-    root.className = 'meter';
-    root.style.order = order; // the GPU appears a moment after the rest, still in its place
-    root.innerHTML =
-      '<div class="meter-row"><span class="meter-label"></span><span class="meter-value"></span></div>' +
-      '<div class="meter-track"><div class="meter-fill"></div></div>';
-    root.querySelector('.meter-label').textContent = label;
-    if (key.startsWith('disk:')) {
-      if (!diskRow) {
-        diskRow = Object.assign(document.createElement('div'), { className: 'meter-grid' });
-        diskRow.style.order = order;
-        document.getElementById('pcStats').append(diskRow);
+  function meter(key, label, order) {
+    let m = meters.get(key);
+    if (!m) {
+      const root = document.createElement('div');
+      root.className = 'meter';
+      root.style.order = order; // the GPU appears a moment after the rest, still in its place
+      root.innerHTML =
+        '<div class="meter-row"><span class="meter-label"></span><span class="meter-value"></span></div>' +
+        '<div class="meter-track"><div class="meter-fill"></div></div>';
+      root.querySelector('.meter-label').textContent = label;
+      if (key.startsWith('disk:')) {
+        if (!diskRow) {
+          diskRow = Object.assign(document.createElement('div'), { className: 'meter-grid' });
+          diskRow.style.order = order;
+          container.append(diskRow);
+        }
+        diskRow.append(root);
+      } else {
+        container.append(root);
       }
-      diskRow.append(root);
-    } else {
-      document.getElementById('pcStats').append(root);
+      m = { value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
+      meters.set(key, m);
     }
-    m = { value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
-    meters.set(key, m);
+    return m;
   }
-  return m;
+
+  /** Shows CPU (with temperature), RAM and drives from a stats-shaped object; order 2 is left for the GPU. */
+  function render(data) {
+    set('cpu', 'CPU', data.cpu, withTemp(data.cpu, data.cpuTemp), 1);
+    set('ram', 'RAM', data.ram.totalGb ? (data.ram.usedGb / data.ram.totalGb) * 100 : 0, `${data.ram.usedGb} / ${data.ram.totalGb} GB`, 3);
+    for (const disk of data.disks ?? []) {
+      set(`disk:${disk.name}`, disk.name, (disk.usedGb / disk.totalGb) * 100,
+        `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`, 4);
+    }
+  }
+
+  function set(key, label, percent, text, order) {
+    const m = meter(key, label, order);
+    m.value.textContent = text;
+    setFill(m.fill, percent);
+  }
+
+  return { set, render };
 }
 
-function set(key, label, percent, text, order) {
-  const m = meter(key, label, order);
-  m.value.textContent = text;
-  setFill(m.fill, percent);
-}
+let pc = null;
 
 export function renderStats(data) {
   if (!data) return;
+  pc ??= createMeters(document.getElementById('pcStats'));
   document.getElementById('pcName').textContent = data.machine ?? '';
-  set('cpu', 'CPU', data.cpu, withTemp(data.cpu, data.cpuTemp), 1);
-  if (data.gpu) set('gpu', 'GPU', data.gpu.load, withTemp(data.gpu.load, data.gpu.temp), 2);
-  set('ram', 'RAM', (data.ram.usedGb / data.ram.totalGb) * 100, `${data.ram.usedGb} / ${data.ram.totalGb} GB`, 3);
-  for (const disk of data.disks ?? []) {
-    set(`disk:${disk.name}`, disk.name, (disk.usedGb / disk.totalGb) * 100,
-      `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`, 4);
-  }
+  pc.render(data);
+  if (data.gpu) pc.set('gpu', 'GPU', data.gpu.load, withTemp(data.gpu.load, data.gpu.temp), 2);
 }
 
 /** "24%", or "24% · 34°C" when the temperature is known. */

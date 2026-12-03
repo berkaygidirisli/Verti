@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     private readonly MediaService _media;
     private readonly YouTubeLibrary _youtube;
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly HomeServerService _server = new();
+    private readonly DispatcherTimer _serverTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     private IntPtr _hwnd;
     private Win32.RECT _monitor;
@@ -68,6 +70,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         Deactivated += OnDeactivated;
         _statsTimer.Tick += (_, _) => Post("stats", _stats.Sample());
+        _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0) PollServer(); };
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -112,6 +115,7 @@ public partial class MainWindow : Window
         core.Navigate("https://verti.local/index.html");
         UpdateMemoryLevel();
         _statsTimer.Start();
+        _serverTimer.Start();
         await _media.StartAsync();
     }
 
@@ -218,9 +222,20 @@ public partial class MainWindow : Window
     // ---------- Messaging with the web UI ----------
 
     // Start with Windows lives in the registry, not settings.json.
+    /// <summary>Sends the home server's status; nothing while no address is set and nothing was shown.</summary>
+    private async void PollServer()
+    {
+        var address = _settings.ServerAddress;
+        var status = await _server.Sample(address);
+        if (address != _settings.ServerAddress) return; // changed while this poll ran; the new one is on its way
+        if (status is null && address.Length > 0) return; // a poll was still running
+        Post("server", status);
+    }
+
     private object SettingsMessage() => new
     {
-        _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice,
+        _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice, _settings.ServerAddress,
+        serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
     };
 
@@ -247,6 +262,7 @@ public partial class MainWindow : Window
                 Post("google", _google.State());
                 _google.SyncNow();
                 _media.Refresh();
+                PollServer();
                 break;
 
             case "mediaControl" when data.ValueKind == JsonValueKind.Object:
@@ -353,6 +369,16 @@ public partial class MainWindow : Window
                 if (data.TryGetProperty("theme", out var theme)) _settings.Theme = theme.GetString() ?? _settings.Theme;
                 if (data.TryGetProperty("animations", out var anim)) _settings.Animations = anim.GetBoolean();
                 if (data.TryGetProperty("userName", out var name)) _settings.UserName = name.GetString() ?? "";
+                if (data.TryGetProperty("serverAddress", out var server) && server.ValueKind == JsonValueKind.String && server.GetString()!.Trim() is { Length: <= 200 } address)
+                {
+                    _settings.ServerAddress = address;
+                    PollServer();
+                }
+                if (data.TryGetProperty("serverPassword", out var pwd) && pwd.ValueKind == JsonValueKind.String && pwd.GetString()! is { Length: <= 200 } password)
+                {
+                    _server.SetPassword(password);
+                    PollServer();
+                }
                 if (data.TryGetProperty("startWithWindows", out var start) && start.ValueKind is JsonValueKind.True or JsonValueKind.False)
                     Startup.Set(start.GetBoolean());
                 SettingsStore.Save(_settings);
@@ -395,6 +421,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _statsTimer.Stop();
+        _serverTimer.Stop();
         _clicks?.Dispose();
         _tray?.Dispose();
         _events.Dispose();

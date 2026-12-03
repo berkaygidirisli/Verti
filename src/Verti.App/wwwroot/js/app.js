@@ -9,6 +9,7 @@ import { initTodo } from './widgets/todo.js';
 import { initPlans } from './widgets/plans.js';
 import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
+import { initServer } from './widgets/server.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
 import { initAccounts } from './accounts.js';
 
@@ -39,6 +40,9 @@ function syncSettingsUi() {
   $('animToggle').checked = state.animations;
   $('startupToggle').checked = Boolean(state.startWithWindows);
   $('userName').value = state.userName ?? '';
+  $('serverAddress').value = state.serverAddress ?? '';
+  $('serverPassword').placeholder = state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if Glances asks for one';
+  $('forgetServerPassword').hidden = !state.serverPassword;
 }
 
 function openSettings(open) {
@@ -71,6 +75,23 @@ $('userName').addEventListener('change', (e) => {
 
 // Start with Windows is the host's registry entry, so it only exists when hosted.
 $('startupRow').hidden = !bridge.isHosted;
+$('serverAddress').addEventListener('change', (e) => {
+  state.serverAddress = e.target.value.trim();
+  e.target.value = state.serverAddress;
+  if (bridge.isHosted) bridge.send('saveSettings', { serverAddress: state.serverAddress });
+});
+// The password goes to the host only; it comes back as "one is saved" (state.serverPassword = true).
+$('serverPassword').addEventListener('change', (e) => {
+  const password = e.target.value;
+  e.target.value = '';
+  if (!password || !bridge.isHosted) return;
+  bridge.send('saveSettings', { serverPassword: password });
+  applySettings({ serverPassword: true });
+});
+$('forgetServerPassword').addEventListener('click', () => {
+  if (bridge.isHosted) bridge.send('saveSettings', { serverPassword: '' });
+  applySettings({ serverPassword: false });
+});
 $('startupToggle').addEventListener('change', (e) => bridge.send('saveSettings', { startWithWindows: e.target.checked }));
 bridge.on('openSettings', () => openSettings(true));
 
@@ -114,6 +135,7 @@ tickClock = startClock({
 initTodo();
 initPlans();
 initMusic();
+initServer();
 
 // ---------- Start ----------
 

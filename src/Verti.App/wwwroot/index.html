@@ -143,8 +143,9 @@
     </article>
 
     <article class="card" data-widget="server">
-      <header class="card-head"><h2>Home server</h2><span class="muted">Glances</span></header>
-      <p class="empty">Add the server address in Settings (later step).</p>
+      <header class="card-head"><h2>Home server</h2><span class="muted" id="serverName"></span></header>
+      <p class="empty" id="serverStatus">Add the server address in Settings.</p>
+      <div class="meters" id="serverStats" hidden></div>
     </article>
   </section>
 </main>
@@ -192,6 +193,18 @@
   <section class="setting-group">
     <h3>Animations</h3>
     <label class="setting-row">Animations <input type="checkbox" id="animToggle"></label>
+  </section>
+
+  <section class="setting-group">
+    <h3>Devices</h3>
+    <label class="setting-row" for="serverAddress">Home server
+      <input id="serverAddress" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
+    </label>
+    <label class="setting-row" for="serverPassword">Glances password
+      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if Glances asks for one">
+    </label>
+    <button type="button" class="btn small" id="forgetServerPassword" hidden>Forget saved password</button>
+    <p class="muted">Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
   </section>
 
   <section class="setting-group">
