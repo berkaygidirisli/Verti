@@ -25,6 +25,8 @@ export const themes = {
   },
 };
 
+// themes.custom is added from settings (customTheme) once the owner makes one; until then "custom" shows Cream.
+
 export function applyTheme(name) {
   const key = name in themes ? name : 'cream';
   const style = document.documentElement.style;

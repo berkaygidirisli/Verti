@@ -8,11 +8,13 @@ namespace Verti.Desktop;
 internal sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
+    private readonly ToolStripItem _edit;
 
-    public TrayIcon(Action editLayout, Action openSettings, Action quit)
+    public TrayIcon(string hotkey, Action editLayout, Action openSettings, Action quit)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Edit layout (Win + Shift + D)", null, (_, _) => editLayout());
+        _edit = menu.Items.Add("", null, (_, _) => editLayout());
+        SetHotkey(hotkey);
         menu.Items.Add("Settings", null, (_, _) => openSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit Verti", null, (_, _) => quit());
@@ -20,6 +22,8 @@ internal sealed class TrayIcon : IDisposable
         _icon = new NotifyIcon { Icon = DrawIcon(), Text = "Verti", ContextMenuStrip = menu, Visible = true };
         _icon.DoubleClick += (_, _) => openSettings();
     }
+
+    public void SetHotkey(string hotkey) => _edit.Text = $"Edit layout ({hotkey})";
 
     // shortcut: icon drawn in code (Cream accent circle with a V); swap for a designed .ico when there is one.
     private static Icon DrawIcon()

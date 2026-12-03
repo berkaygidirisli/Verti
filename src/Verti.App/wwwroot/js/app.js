@@ -1,4 +1,5 @@
-import { applyTheme } from './themes.js';
+import { themes, applyTheme } from './themes.js';
+import { initThemeEditor, showThemeEditor } from './theme-editor.js';
 import * as bridge from './bridge.js';
 import { startClock } from './widgets/clock.js';
 import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
@@ -10,11 +11,13 @@ import { initPlans } from './widgets/plans.js';
 import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
-import { initPhotos } from './widgets/photos.js';
+import { initPhotos, pausePhotos } from './widgets/photos.js';
 import { initLayout, setLayout, resetLayout } from './layout.js';
 import { initAccounts } from './accounts.js';
 
-const state = { theme: 'cream', animations: true, userName: '' };
+const state = { theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44 };
+// What the browser preview keeps in localStorage; hosted, the host keeps everything.
+const LOCAL = ['theme', 'animations', 'userName', 'customTheme', 'emberAtNight', 'followReducedMotion'];
 const $ = (id) => document.getElementById(id);
 let tickClock = null;
 
@@ -22,23 +25,52 @@ let tickClock = null;
 
 function applySettings(settings) {
   Object.assign(state, settings);
-  state.theme = applyTheme(state.theme);
+  if (state.customTheme) themes.custom = state.customTheme;
+  applyTheme(state.emberAtNight && state.night ? 'ember' : state.theme);
   document.body.classList.toggle('no-anim', !state.animations);
+  document.body.classList.toggle('follow-rm', state.followReducedMotion);
+  const bg = state.backgroundOn && state.backgroundImage;
+  document.body.classList.toggle('has-bg', Boolean(bg));
+  // The query changes with the file, so a newly chosen picture isn't taken from the cache.
+  document.body.style.setProperty('--bg-image', bg ? `url("https://photos.verti.local/background?v=${encodeURIComponent(bg)}")` : 'none');
   syncSettingsUi();
   tickClock?.();
 }
 
-function saveSettings() {
-  const { theme, animations, userName } = state;
-  if (bridge.isHosted) bridge.send('saveSettings', { theme, animations, userName });
-  else localStorage.setItem('verti.settings', JSON.stringify({ theme, animations, userName }));
+/** Applies a change and stores it: hosted, the host saves (and validates) it; in a browser, localStorage. */
+function saveSettings(patch) {
+  applySettings(patch);
+  if (bridge.isHosted) bridge.send('saveSettings', patch);
+  else localStorage.setItem('verti.settings', JSON.stringify(Object.fromEntries(LOCAL.map((k) => [k, state[k]]))));
 }
 
 function syncSettingsUi() {
   for (const pill of document.querySelectorAll('#themePills .pill')) {
     pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
   }
+  $('themeEditor').hidden = state.theme !== 'custom';
+  if (state.theme === 'custom' && state.customTheme) showThemeEditor(state.customTheme);
+  $('emberAtNight').checked = Boolean(state.emberAtNight);
+  $('sunNote').hidden = !state.emberAtNight || !state.sun;
+  if (state.sun) {
+    $('sunNote').textContent = `Ember from ${state.sun.set} to ${state.sun.rise}`
+      + (state.sun.located ? ' (sunset and sunrise here).' : '. Turn on Windows location for real sunset times.');
+  }
+  $('backgroundOn').checked = Boolean(state.backgroundOn);
+  $('backgroundOn').disabled = !state.backgroundImage;
+  $('backgroundName').textContent = state.backgroundImage || 'No image chosen';
+  $('backgroundName').title = state.backgroundImage ?? '';
+  $('removeBackground').hidden = !state.backgroundImage;
   $('animToggle').checked = state.animations;
+  $('followRm').checked = state.followReducedMotion;
+  $('pauseFullscreen').checked = state.pauseWhenFullscreen;
+  const hotkey = state.hotkey ?? 'Win + Shift + D';
+  $('hotkeyText').textContent = hotkey;
+  $('bannerHotkey').textContent = hotkey;
+  for (const box of document.querySelectorAll('[data-mod]')) box.checked = (state.hotkeyModifiers & Number(box.dataset.mod)) !== 0;
+  $('hotkeyKey').value = String(state.hotkeyKey);
+  $('monitorRow').hidden = !state.monitor;
+  $('monitorText').textContent = state.monitor ?? '';
   $('startupToggle').checked = Boolean(state.startWithWindows);
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
@@ -60,23 +92,49 @@ $('scrim').addEventListener('click', () => openSettings(false));
 $('themePills').addEventListener('click', (e) => {
   const pill = e.target.closest('.pill');
   if (!pill) return;
-  applySettings({ theme: pill.dataset.theme });
-  saveSettings();
+  const theme = pill.dataset.theme;
+  if (theme !== 'custom') return saveSettings({ theme });
+  // The first custom theme starts as a copy of the one on screen.
+  const customTheme = state.customTheme ?? { ...themes[state.theme in themes ? state.theme : 'cream'] };
+  saveSettings({ theme, customTheme });
+});
+initThemeEditor({ onSave: (customTheme) => saveSettings({ theme: 'custom', customTheme }) });
+
+$('animToggle').addEventListener('change', (e) => saveSettings({ animations: e.target.checked }));
+$('followRm').addEventListener('change', (e) => saveSettings({ followReducedMotion: e.target.checked }));
+$('pauseFullscreen').addEventListener('change', (e) => saveSettings({ pauseWhenFullscreen: e.target.checked }));
+$('emberAtNight').addEventListener('change', (e) => saveSettings({ emberAtNight: e.target.checked }));
+$('backgroundOn').addEventListener('change', (e) => saveSettings({ backgroundOn: e.target.checked }));
+$('chooseBackground').addEventListener('click', () => bridge.send('pickBackground'));
+$('removeBackground').addEventListener('click', () => saveSettings({ backgroundImage: '', backgroundOn: false }));
+$('userName').addEventListener('change', (e) => saveSettings({ userName: e.target.value.trim() }));
+
+// Layout shortcut: modifiers + a letter, digit or F-key; the host registers it or says why it can't.
+$('hotkeyKey').append(...[
+  ...Array.from({ length: 26 }, (_, i) => [0x41 + i, String.fromCharCode(0x41 + i)]),
+  ...Array.from({ length: 10 }, (_, i) => [0x30 + i, String(i)]),
+  ...Array.from({ length: 12 }, (_, i) => [0x70 + i, `F${i + 1}`]),
+].map(([vk, name]) => new Option(name, String(vk))));
+$('saveHotkey').addEventListener('click', () => {
+  const modifiers = [...document.querySelectorAll('[data-mod]')].reduce((m, box) => (box.checked ? m | Number(box.dataset.mod) : m), 0);
+  $('hotkeyError').textContent = modifiers ? '' : 'Pick at least one of Win, Ctrl, Alt or Shift.';
+  if (modifiers) bridge.send('setHotkey', { modifiers, key: Number($('hotkeyKey').value) });
+});
+bridge.on('hotkey', ({ error }) => {
+  $('hotkeyError').textContent = error ?? '';
+  if (!error) $('hotkeyEditor').open = false;
+});
+$('editLayout').addEventListener('click', () => {
+  openSettings(false);
+  if (bridge.isHosted) bridge.send('setEditMode', { edit: true });
+  else setMode({ edit: true });
 });
 
-$('animToggle').addEventListener('change', (e) => {
-  applySettings({ animations: e.target.checked });
-  saveSettings();
-});
-
-$('userName').addEventListener('change', (e) => {
-  state.userName = e.target.value.trim();
-  saveSettings();
-  tickClock?.();
-});
-
-// Start with Windows is the host's registry entry, so it only exists when hosted.
+// Start with Windows, the background picker and the fullscreen pause are the host's, so they only exist when hosted.
 $('startupRow').hidden = !bridge.isHosted;
+$('backgroundRow').hidden = !bridge.isHosted;
+$('backgroundPick').hidden = !bridge.isHosted;
+$('pauseRow').hidden = !bridge.isHosted;
 $('serverAddress').addEventListener('change', (e) => {
   state.serverAddress = e.target.value.trim();
   e.target.value = state.serverAddress;
@@ -117,14 +175,18 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 
 // ---------- Edit mode ----------
 
-bridge.on('mode', ({ edit, attach }) => {
+function setMode({ edit, attach }) {
   $('editBanner').hidden = !edit;
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
-});
+}
+bridge.on('mode', setMode);
 
-$('doneEditing').addEventListener('click', () => bridge.send('setEditMode', { edit: false }));
+$('doneEditing').addEventListener('click', () => {
+  if (bridge.isHosted) bridge.send('setEditMode', { edit: false });
+  else setMode({ edit: false });
+});
 
 initLayout((items) => {
   if (bridge.isHosted) bridge.send('saveLayout', { items });
@@ -159,16 +221,22 @@ if (bridge.isHosted) {
   bridge.on('settings', applySettings);
   bridge.on('stats', renderStats);
   bridge.on('layout', ({ items }) => setLayout(items));
+  bridge.on('paused', ({ active }) => {
+    document.body.classList.toggle('paused', active);
+    pausePhotos(active);
+  });
   bridge.send('ready');
 } else {
   const saved = JSON.parse(localStorage.getItem('verti.settings') ?? '{}');
-  applySettings(saved);
+  const hour = new Date().getHours();
+  applySettings({ ...saved, night: hour < 7 || hour >= 19, sun: { rise: '07:00', set: '19:00', located: false } });
   setLayout(JSON.parse(localStorage.getItem('verti.layout') ?? 'null'));
   startMockStats();
 }
 
 // The page stays hidden, without transitions, until here (app.css, html:not([data-ready])), so it never shows
 // the default Cream first. The host puts the saved theme in window.vertiTheme before the page loads.
+if (window.vertiCustom) themes.custom = window.vertiCustom;
 if (window.vertiTheme) applyTheme(window.vertiTheme);
 getComputedStyle(document.body).color; // settle the themed colors now, so turning transitions back on animates nothing
 document.documentElement.dataset.ready = '';

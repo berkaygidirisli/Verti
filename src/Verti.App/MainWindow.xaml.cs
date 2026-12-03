@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -16,12 +17,12 @@ namespace Verti;
 ///  - Wallpaper: attached behind the desktop icons.
 ///  - In use: a click on empty desktop over Verti lifts it into a normal window and replays the click,
 ///    so widgets can be clicked and typed in. When another window takes focus, it goes back to wallpaper.
-///  - Layout mode (Win + Shift + D): a topmost window for moving, resizing, hiding and showing cards.
+///  - Layout mode (a hotkey, Win + Shift + D by default): a topmost window for moving, resizing, hiding and showing cards.
 /// </summary>
 public partial class MainWindow : Window
 {
     private const int HotkeyEditMode = 1;
-    private const uint VkD = 0x44;
+    private static readonly string[] ThemeTokens = ["bg", "card", "line", "text", "muted", "accent", "on-accent", "track", "soft"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly AppSettings _settings;
@@ -44,6 +45,10 @@ public partial class MainWindow : Window
     private DesktopClickWatcher? _clicks;
     private TrayIcon? _tray;
     private string _attachMethod = "none";
+    private string _monitorText = "";
+    private (double Lat, double Lon)? _where; // for sunset; null = fixed 07:00 / 19:00
+    private bool _night;
+    private bool _paused; // a fullscreen app is running: no stats, no server polls, UI animations stop
     // The attach strategy is shown in the edit banner in debug builds only.
 #if DEBUG
     private string? AttachForUi => _attachMethod;
@@ -56,7 +61,8 @@ public partial class MainWindow : Window
         _settings = settings;
         // Start in the theme's background, so launch shows no other color: the window, WebView2's own surface
         // (the variable applies from its very first frame) and, through the injected script below, the page.
-        var bg = settings.Theme == "ember" ? "1C1C1C" : "F4EFE4";
+        _night = IsNight();
+        var bg = ThemeBackground();
         Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR", "FF" + bg);
         InitializeComponent();
         Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#" + bg));
@@ -66,16 +72,100 @@ public partial class MainWindow : Window
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state));
 
-        Web.DefaultBackgroundColor = settings.Theme == "ember"
-            ? System.Drawing.Color.FromArgb(0x1C, 0x1C, 0x1C)
-            : System.Drawing.Color.FromArgb(0xF4, 0xEF, 0xE4);
+        Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
         SourceInitialized += OnSourceInitialized;
         Loaded += async (_, _) => await InitWebViewAsync();
         Closed += OnClosed;
         Deactivated += OnDeactivated;
-        _statsTimer.Tick += (_, _) => Post("stats", _stats.Sample());
-        _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0) PollServer(); };
+        _statsTimer.Tick += (_, _) => OnTick();
+        _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
+    }
+
+    /// <summary>The theme on screen: Ember between sunset and sunrise if that's on.</summary>
+    private string EffectiveTheme => _settings.EmberAtNight && _night ? "ember" : _settings.Theme;
+
+    /// <summary>The theme's bg token without '#', for the window and WebView2 before the page draws.</summary>
+    private string ThemeBackground() => EffectiveTheme switch
+    {
+        "ember" => "1C1C1C",
+        "custom" when _settings.CustomTheme?.GetValueOrDefault("bg") is { } bg => bg.TrimStart('#'),
+        _ => "F4EFE4",
+    };
+
+    private (DateTime Rise, DateTime Set) Sun() => SunTimes.For(DateTime.Now, _where);
+
+    private bool IsNight()
+    {
+        var (rise, set) = Sun();
+        return DateTime.Now < rise || DateTime.Now >= set;
+    }
+
+    /// <summary>Asks Windows where the PC is (once), for real sunset times.</summary>
+    private async void Locate()
+    {
+        _where ??= await SunTimes.LocateAsync();
+        _night = IsNight();
+        Post("settings", SettingsMessage());
+    }
+
+    /// <summary>Every 2 s: sunset/sunrise, fullscreen pause, PC stats.</summary>
+    private void OnTick()
+    {
+        if (IsNight() != _night)
+        {
+            _night = !_night;
+            Post("settings", SettingsMessage());
+        }
+        var paused = _settings.PauseWhenFullscreen && Win32.SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4;
+        if (paused != _paused)
+        {
+            _paused = paused;
+            Post("paused", new { active = paused });
+        }
+        if (!_paused) Post("stats", _stats.Sample());
+    }
+
+    private bool RegisterEditHotkey(uint modifiers, uint key) =>
+        Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
+
+    /// <summary>Swaps the layout hotkey; if Windows refuses the new one, the old one stays.</summary>
+    private void SetHotkey(uint modifiers, uint key)
+    {
+        string? error = null;
+        if (!Hotkey.IsValid(modifiers, key))
+            error = "Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.";
+        else
+        {
+            Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
+            if (RegisterEditHotkey(modifiers, key))
+            {
+                _settings.HotkeyModifiers = modifiers;
+                _settings.HotkeyKey = key;
+                SettingsStore.Save(_settings);
+                _tray?.SetHotkey(Hotkey.Text(modifiers, key));
+            }
+            else
+            {
+                error = $"{Hotkey.Text(modifiers, key)} is taken by Windows or another app.";
+                RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey);
+            }
+        }
+        Post("hotkey", new { error });
+        Post("settings", SettingsMessage());
+    }
+
+    /// <summary>The custom theme from the UI: every token, each "#RRGGBB"; null if anything is off.</summary>
+    private static Dictionary<string, string>? ParseCustomTheme(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Object) return null;
+        var tokens = new Dictionary<string, string>();
+        foreach (var name in ThemeTokens)
+        {
+            if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String || !Regex.IsMatch(v.GetString()!, "^#[0-9a-fA-F]{6}$")) return null;
+            tokens[name] = v.GetString()!.ToUpperInvariant();
+        }
+        return tokens;
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -83,10 +173,13 @@ public partial class MainWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
 
-        if (!Win32.RegisterHotKey(_hwnd, HotkeyEditMode, Win32.MOD_WIN | Win32.MOD_SHIFT | Win32.MOD_NOREPEAT, VkD))
-            System.Diagnostics.Debug.WriteLine("Verti: could not register Win+Shift+D (already in use?)");
+        if (!Hotkey.IsValid(_settings.HotkeyModifiers, _settings.HotkeyKey))
+            (_settings.HotkeyModifiers, _settings.HotkeyKey) = (Hotkey.Win | Hotkey.Shift, 0x44);
+        if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
+            DebugLog.Write($"could not register {Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey)} (already in use?)");
 
         var monitor = MonitorService.Pick(_settings.MonitorDevice);
+        _monitorText = $"{monitor.Device.Replace(@"\\.\DISPLAY", "Display ")} · {monitor.Bounds.Width}×{monitor.Bounds.Height} {(monitor.IsPortrait ? "portrait" : "landscape")}";
         _monitor = monitor.Bounds;
         // One pixel short of the monitor: a focused window covering a whole monitor counts as fullscreen, and
         // Windows then drops that monitor's taskbar behind it. The missing row is under the taskbar anyway.
@@ -94,7 +187,7 @@ public partial class MainWindow : Window
         _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
         EnterWallpaperMode();
         _clicks = new DesktopClickWatcher(OnDesktopClick, OnDesktopWheel);
-        _tray = new TrayIcon(ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
+        _tray = new TrayIcon(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
     }
 
     private async Task InitWebViewAsync()
@@ -120,11 +213,13 @@ public partial class MainWindow : Window
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
         // The page applies this before it shows anything (app.js), instead of waiting for the settings message.
-        await core.AddScriptToExecuteOnDocumentCreatedAsync($"window.vertiTheme = {JsonSerializer.Serialize(_settings.Theme)};");
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomTheme)};");
         core.Navigate("https://verti.local/index.html");
         UpdateMemoryLevel();
         _statsTimer.Start();
         _serverTimer.Start();
+        if (_settings.EmberAtNight) Locate();
         await _media.StartAsync();
     }
 
@@ -243,15 +338,18 @@ public partial class MainWindow : Window
     private void OnPhotoRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
         var env = Web.CoreWebView2.Environment;
-        if (PhotoLibrary.Resolve(e.Request.Uri, _settings.PhotoFolders) is not { } photo)
+        var photo = new Uri(e.Request.Uri).AbsolutePath == "/background"
+            ? PhotoLibrary.Image(_settings.BackgroundImage)
+            : PhotoLibrary.Resolve(e.Request.Uri, _settings.PhotoFolders);
+        if (photo is null)
         {
             e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
             return;
         }
         try
         {
-            var stream = new FileStream(photo.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
-            e.Response = env.CreateWebResourceResponse(stream, 200, "OK", $"Content-Type: {photo.Type}");
+            var stream = new FileStream(photo.Value.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
+            e.Response = env.CreateWebResourceResponse(stream, 200, "OK", $"Content-Type: {photo.Value.Type}");
         }
         catch (IOException) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); }
         catch (UnauthorizedAccessException) { e.Response = env.CreateWebResourceResponse(null, 403, "Forbidden", ""); }
@@ -272,6 +370,12 @@ public partial class MainWindow : Window
         _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
+        _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen,
+        _settings.BackgroundImage, _settings.BackgroundOn,
+        night = _night,
+        sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
+        hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
+        monitor = _monitorText,
     };
 
     private void Post(string type, object? payload)
@@ -408,6 +512,28 @@ public partial class MainWindow : Window
                 }
                 break;
 
+            case "pickBackground":
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Choose a background image",
+                    Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.avif",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
+                };
+                if (dialog.ShowDialog(this) != true) break;
+                _settings.BackgroundImage = dialog.FileName;
+                _settings.BackgroundOn = true;
+                SettingsStore.Save(_settings);
+                Post("settings", SettingsMessage());
+                break;
+            }
+
+            case "setHotkey" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("modifiers", out var mods) && mods.ValueKind == JsonValueKind.Number && mods.TryGetUInt32(out var m)
+                    && data.TryGetProperty("key", out var vk) && vk.ValueKind == JsonValueKind.Number && vk.TryGetUInt32(out var k))
+                    SetHotkey(m, k);
+                break;
+
             case "getPlans":
                 Post("plans", new { items = _plans.All() });
                 break;
@@ -431,7 +557,22 @@ public partial class MainWindow : Window
                 break;
 
             case "saveSettings" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("theme", out var theme)) _settings.Theme = theme.GetString() ?? _settings.Theme;
+            {
+                bool? Flag(string name) => data.TryGetProperty(name, out var f) && f.ValueKind is JsonValueKind.True or JsonValueKind.False ? f.GetBoolean() : null;
+                if (data.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String && theme.GetString() is "cream" or "ember" or "custom")
+                    _settings.Theme = theme.GetString()!;
+                if (data.TryGetProperty("customTheme", out var custom) && ParseCustomTheme(custom) is { } tokens) _settings.CustomTheme = tokens;
+                if (Flag("emberAtNight") is { } atNight)
+                {
+                    _settings.EmberAtNight = atNight;
+                    if (atNight && _where is null) Locate();
+                }
+                if (Flag("followReducedMotion") is { } followRm) _settings.FollowReducedMotion = followRm;
+                if (Flag("pauseWhenFullscreen") is { } pauseFs) _settings.PauseWhenFullscreen = pauseFs;
+                // Only clearing: a new picture comes from the file picker (pickBackground), never a path from the page.
+                if (data.TryGetProperty("backgroundImage", out var bgImage) && bgImage.ValueKind == JsonValueKind.String && bgImage.GetString() == "")
+                    (_settings.BackgroundImage, _settings.BackgroundOn) = ("", false);
+                if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && _settings.BackgroundImage.Length > 0;
                 if (data.TryGetProperty("animations", out var anim)) _settings.Animations = anim.GetBoolean();
                 if (data.TryGetProperty("userName", out var name)) _settings.UserName = name.GetString() ?? "";
                 if (data.TryGetProperty("serverAddress", out var server) && server.ValueKind == JsonValueKind.String && server.GetString()!.Trim() is { Length: <= 200 } address)
@@ -448,6 +589,7 @@ public partial class MainWindow : Window
                     Startup.Set(start.GetBoolean());
                 SettingsStore.Save(_settings);
                 break;
+            }
 
             case "setEditMode" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("edit", out var edit))

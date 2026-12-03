@@ -55,7 +55,7 @@ Keep text contrast at **4.5:1** or better when adding colors.
 - Animate **transform and opacity** (and bar widths) only. It runs all day, so it has to be cheap.
 - Keep motion subtle: number tweening, bars gliding, a clock crossfade, to-do check-off settle, a card cascade on load, a theme crossfade, slow photo crossfades.
 - Turn everything off with `body.no-anim` (a setting) and `prefers-reduced-motion`.
-- **Planned:** pause animations while a fullscreen app or game is running (the host detects it and sends a message).
+- While a fullscreen app, game or presentation runs (`SHQueryUserNotificationState`), the host stops stats and server polls and sends `paused`; the UI holds its animations and the slideshow (a setting, on by default). The reduced-motion rule only applies with the "Follow reduce motion" setting (`body.follow-rm`).
 
 ## What exists now (skeleton)
 
@@ -87,8 +87,10 @@ Every message is `{ "type": string, "data": object }`.
 
 **UI → host**
 - `ready`: the host replies with `settings`, `mode` and `stats`
-- `saveSettings { theme?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
+- `saveSettings { theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, backgroundOn?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
 - `setEditMode { edit: bool }`
+- `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
+- `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
 - `saveLayout { items: [{ id, x, y, w, h, hidden }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
 - `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
@@ -110,7 +112,9 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { theme, animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI
+- `settings { theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, backgroundImage, backgroundOn, hotkey, hotkeyModifiers, hotkeyKey, monitor, animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` e.g. "Display 2 · 1080×1920 portrait". The background image is served at `https://photos.verti.local/background` (the UI adds `?v=` per file)
+- `hotkey { error }`: after `setHotkey`; `error` null = registered, else why not (the old hotkey stays)
+- `paused { active }`: a fullscreen app started or ended (only with `pauseWhenFullscreen`)
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`: GPU and temperatures come from LibreHardwareMonitorLib. Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
@@ -142,7 +146,7 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
    - whether `WS_EX_LAYERED` is needed
    - how Lively Wallpaper's open-source code handles 24H2
 2. **Explorer restarts** destroy the desktop windows we're attached to. Detect this (e.g. poll `IsWindow(parent)`, or a hidden top-level window listening for the `TaskbarCreated` message) and re-attach.
-3. **Win + Shift + D** may clash with another app. Make the hotkey configurable.
+3. **Win + Shift + D** may clash with another app. It can be changed in Settings → Layout and devices.
 4. **DPI:** positions use physical pixels (PerMonitorV2). Check on mixed-DPI setups.
 5. Google Fonts load from the web. **Bundle the font files** in `wwwroot/fonts` so it works offline.
 

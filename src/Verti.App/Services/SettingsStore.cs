@@ -27,6 +27,20 @@ public sealed class AppSettings
     public string ServerAddress { get; set; } = "";
     /// <summary>Folders the photo album shows, subfolders included.</summary>
     public List<string> PhotoFolders { get; set; } = [];
+    /// <summary>"custom" theme's colors, token → "#RRGGBB" (keys as in themes.js). Null until edited.</summary>
+    public Dictionary<string, string>? CustomTheme { get; set; }
+    /// <summary>Shows Ember between sunset and sunrise, whatever Theme is.</summary>
+    public bool EmberAtNight { get; set; }
+    /// <summary>Animations stop when Windows' "Animation effects" is off (prefers-reduced-motion).</summary>
+    public bool FollowReducedMotion { get; set; } = true;
+    /// <summary>Animations and polling pause while a fullscreen app, game or presentation is in front.</summary>
+    public bool PauseWhenFullscreen { get; set; } = true;
+    /// <summary>Layout-mode hotkey: RegisterHotKey modifiers (Alt 1, Ctrl 2, Shift 4, Win 8) and virtual key.</summary>
+    public uint HotkeyModifiers { get; set; } = 0x8 | 0x4;
+    public uint HotkeyKey { get; set; } = 0x44; // D
+    /// <summary>Picture behind the cards, shown while BackgroundOn.</summary>
+    public string BackgroundImage { get; set; } = "";
+    public bool BackgroundOn { get; set; }
     /// <summary>Signed-in Google accounts; their tokens are in %AppData%\Verti\google, encrypted.</summary>
     public List<GoogleAccount> GoogleAccounts { get; set; } = [];
     /// <summary>Key of the account that syncs. Null = none.</summary>

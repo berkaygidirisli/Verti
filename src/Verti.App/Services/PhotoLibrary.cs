@@ -39,6 +39,10 @@ public static class PhotoLibrary
         return urls;
     }
 
+    /// <summary>The background picture's file and content type, if it is still an image on disk.</summary>
+    public static (string Path, string Type)? Image(string path) =>
+        File.Exists(path) && Types.TryGetValue(Path.GetExtension(path), out var type) ? (path, type) : null;
+
     /// <summary>The file and content type a photo URL stands for; null unless it is an image inside one of the folders.</summary>
     public static (string Path, string Type)? Resolve(string url, IReadOnlyList<string> folders)
     {

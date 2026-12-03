@@ -325,6 +325,20 @@ body.no-anim .marquee > span { display: inline; }
 .account-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .setting-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.theme-editor { display: flex; flex-direction: column; gap: 10px; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
+.swatch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.swatch input[type="color"] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+.hotkey-editor summary { cursor: pointer; font-size: 14px; color: var(--muted); }
+.hotkey-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; font-size: 14px; }
+.hotkey-keys label { display: flex; align-items: center; gap: 6px; }
+.hotkey-keys input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+.hotkey-keys select { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
+kbd { font: inherit; }
+#backgroundPick .btn { flex: none; white-space: nowrap; }
+/* Background image (Settings): the picture behind everything, cards slightly see-through over it. */
+body.has-bg { background: var(--bg) var(--bg-image) center / cover no-repeat; }
+body.has-bg .card { background: color-mix(in srgb, var(--card) 85%, transparent); }
 
 /* ---------- Dialog ---------- */
 
@@ -400,8 +414,10 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 /* ---------- Motion switches ---------- */
 
 body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none !important; transition: none !important; }
+/* A fullscreen app is running (host message "paused"): loops hold where they are. */
+body.paused *, body.paused *::before, body.paused *::after { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  .marquee { text-overflow: ellipsis; }
-  .marquee > span { display: inline; }
+  body.follow-rm *, body.follow-rm *::before, body.follow-rm *::after { animation: none !important; transition: none !important; }
+  body.follow-rm .marquee { text-overflow: ellipsis; }
+  body.follow-rm .marquee > span { display: inline; }
 }

@@ -79,6 +79,12 @@ function setPhotos({ folders, items: urls }) {
   restartTimer();
 }
 
+/** While a fullscreen app runs (host message "paused"), the slideshow holds; it moves on again after. */
+export function pausePhotos(paused) {
+  clearInterval(timer);
+  if (!paused && items.length) restartTimer();
+}
+
 export function initPhotos() {
   // A button press starts the 30 s over, so the chosen photo stays a while.
   $('photoPrev').addEventListener('click', () => { step(-1); restartTimer(); });

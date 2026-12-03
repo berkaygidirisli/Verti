@@ -6,8 +6,6 @@ namespace Verti.Native;
 internal static class Win32
 {
     public const int WM_HOTKEY = 0x0312;
-    public const uint MOD_SHIFT = 0x0004;
-    public const uint MOD_WIN = 0x0008;
     public const uint MOD_NOREPEAT = 0x4000;
 
     public const int GWL_STYLE = -16;
@@ -146,6 +144,10 @@ internal static class Win32
 
     [DllImport("user32.dll")]
     public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    /// <summary>2 = a fullscreen app, 3 = a fullscreen Direct3D game, 4 = presentation mode.</summary>
+    [DllImport("shell32.dll")]
+    public static extern int SHQueryUserNotificationState(out int state);
 
     [DllImport("user32.dll")]
     public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
