@@ -1,24 +1,79 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using LibreHardwareMonitor.Hardware;
 using Verti.Native;
 
 namespace Verti.Services;
 
 /// <summary>
-/// Samples CPU, RAM and fixed-disk usage with plain Win32 calls (no extra packages).
-/// TODO: GPU load and temperatures via LibreHardwareMonitorLib.
+/// Samples CPU, RAM and fixed-disk usage with plain Win32 calls, and GPU load and temperatures with
+/// LibreHardwareMonitorLib. Without admin rights (Verti starts without them) only the GPU is readable, through its
+/// driver; CPU temperature needs LibreHardwareMonitor's kernel driver and admin, so it is usually null.
 /// </summary>
 public sealed class SystemStatsService
 {
     private ulong _prevIdle, _prevTotal;
+    private volatile Computer? _sensors; // opened in the background: it takes a moment
 
-    public object Sample() => new
+    public SystemStatsService() => Task.Run(() =>
     {
-        machine = Environment.MachineName,
-        cpu = CpuPercent(),
-        ram = Ram(),
-        disks = Disks(),
-    };
+        try
+        {
+            var pc = new Computer { IsCpuEnabled = true, IsGpuEnabled = true };
+            pc.Open();
+            _sensors = pc;
+        }
+        catch (Exception ex) { DebugLog.Write($"hardware sensors unavailable: {ex.Message}"); }
+    });
+
+    public object Sample()
+    {
+        var (cpuTemp, gpu) = Sensors();
+        return new
+        {
+            machine = Environment.MachineName,
+            cpu = CpuPercent(),
+            cpuTemp,
+            gpu,
+            ram = Ram(),
+            disks = Disks(),
+        };
+    }
+
+    /// <summary>CPU temperature (°C or null) and the main GPU as { name, load, temp } (null if none).</summary>
+    private (double? CpuTemp, object? Gpu) Sensors()
+    {
+        if (_sensors is not { } pc) return (null, null);
+        try
+        {
+            double? cpuTemp = null;
+            if (pc.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Cpu) is { } cpu)
+            {
+                cpu.Update();
+                cpuTemp = Value(cpu, SensorType.Temperature, "CPU Package") ?? Value(cpu, SensorType.Temperature, "Core Average");
+            }
+
+            // A graphics card before the processor's built-in graphics.
+            var gpu = pc.Hardware.Where(h => h.HardwareType is HardwareType.GpuNvidia or HardwareType.GpuAmd or HardwareType.GpuIntel)
+                .OrderBy(h => h.HardwareType == HardwareType.GpuIntel).FirstOrDefault();
+            if (gpu is null) return (cpuTemp, null);
+            gpu.Update();
+            return (cpuTemp, new
+            {
+                name = gpu.Name,
+                load = Value(gpu, SensorType.Load, "GPU Core") ?? Value(gpu, SensorType.Load, "D3D 3D") ?? 0,
+                temp = Value(gpu, SensorType.Temperature, "GPU Core"),
+            });
+        }
+        catch (Exception ex)
+        {
+            DebugLog.Write($"hardware sensor read failed: {ex.Message}");
+            return (null, null);
+        }
+    }
+
+    private static double? Value(IHardware h, SensorType type, string name) =>
+        h.Sensors.FirstOrDefault(s => s.SensorType == type && s.Name == name)?.Value is float v ? Math.Round(v, 1) : null;
 
     private double CpuPercent()
     {

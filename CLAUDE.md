@@ -30,7 +30,7 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | Music | **Windows media session (SMTC)** first: `GlobalSystemMediaTransportControlsSessionManager` shows now-playing and play/pause/next for *any* player. Owner mostly uses **YouTube Music**. A **Browser** tab shows that; a **YouTube** tab plays the owner's YouTube playlists (YouTube Data API + embedded player). **No Spotify tab** (owner has no Premium) | YouTube Music has no official public API. Spotify dev mode needs Premium and was restricted in Feb 2026; Spotify can't play inside WebView2 (no Widevine) |
 | Calendar | **Local store always**; **two-way sync with Google Calendar** once a Google account is added in Settings | Works offline; syncs when connected |
 | Home server | CasaOS box running **Glances** (REST API, default port 61208) | No custom agent needed |
-| PC sensors | CPU / RAM / disk via Win32 now; **GPU and temperatures via LibreHardwareMonitorLib** later | It's a .NET library |
+| PC sensors | CPU / RAM / disk via Win32; **GPU load and temperatures via LibreHardwareMonitorLib**. Verti runs **without admin**, so CPU, motherboard and disk temperatures (kernel driver) stay unread | It's a .NET library; asking for admin at every login isn't worth one number |
 | Fonts | **Space Grotesk** (headings, numbers, clock) + **Inter** (body). The owner likes these | |
 | Week start | Monday | Owner is in Türkiye |
 
@@ -112,7 +112,7 @@ Every message is `{ "type": string, "data": object }`.
 - `settings { theme, animations, userName, monitorDevice, startWithWindows }`
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
-- `stats { machine, cpu, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`
+- `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`: GPU and temperatures come from LibreHardwareMonitorLib. Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
 - `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)

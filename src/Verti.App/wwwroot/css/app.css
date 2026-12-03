@@ -245,6 +245,10 @@ body.no-anim .marquee > span { display: inline; }
 /* ---------- Meters ---------- */
 
 .meters { display: flex; flex-direction: column; gap: 12px; }
+/* The drives share one row, so the card keeps its height as GPU joins. */
+.meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
+.meter-grid .meter-row { font-size: 13px; gap: 6px; }
+.meter-grid .meter-value { white-space: nowrap; }
 .meter-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
 .meter-label { font-weight: 500; }
 .meter-value { font-family: var(--font-display); color: var(--muted); }

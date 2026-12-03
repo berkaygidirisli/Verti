@@ -1,25 +1,37 @@
 // "This PC" meters. Elements are created once and then updated, so the bars glide.
+// Order on the card: CPU, GPU, RAM, then the drives side by side in one row.
 
 const meters = new Map();
+let diskRow = null;
 
-function meter(key, label) {
+function meter(key, label, order) {
   let m = meters.get(key);
   if (!m) {
     const root = document.createElement('div');
     root.className = 'meter';
+    root.style.order = order; // the GPU appears a moment after the rest, still in its place
     root.innerHTML =
       '<div class="meter-row"><span class="meter-label"></span><span class="meter-value"></span></div>' +
       '<div class="meter-track"><div class="meter-fill"></div></div>';
     root.querySelector('.meter-label').textContent = label;
-    document.getElementById('pcStats').append(root);
+    if (key.startsWith('disk:')) {
+      if (!diskRow) {
+        diskRow = Object.assign(document.createElement('div'), { className: 'meter-grid' });
+        diskRow.style.order = order;
+        document.getElementById('pcStats').append(diskRow);
+      }
+      diskRow.append(root);
+    } else {
+      document.getElementById('pcStats').append(root);
+    }
     m = { value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
     meters.set(key, m);
   }
   return m;
 }
 
-function set(key, label, percent, text) {
-  const m = meter(key, label);
+function set(key, label, percent, text, order) {
+  const m = meter(key, label, order);
   m.value.textContent = text;
   m.fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
 }
@@ -27,21 +39,27 @@ function set(key, label, percent, text) {
 export function renderStats(data) {
   if (!data) return;
   document.getElementById('pcName').textContent = data.machine ?? '';
-  set('cpu', 'CPU', data.cpu, `${Math.round(data.cpu)}%`);
-  set('ram', 'RAM', (data.ram.usedGb / data.ram.totalGb) * 100, `${data.ram.usedGb} / ${data.ram.totalGb} GB`);
+  set('cpu', 'CPU', data.cpu, withTemp(data.cpu, data.cpuTemp), 1);
+  if (data.gpu) set('gpu', 'GPU', data.gpu.load, withTemp(data.gpu.load, data.gpu.temp), 2);
+  set('ram', 'RAM', (data.ram.usedGb / data.ram.totalGb) * 100, `${data.ram.usedGb} / ${data.ram.totalGb} GB`, 3);
   for (const disk of data.disks ?? []) {
-    set(`disk:${disk.name}`, `Storage ${disk.name}`, (disk.usedGb / disk.totalGb) * 100,
-      `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`);
+    set(`disk:${disk.name}`, disk.name, (disk.usedGb / disk.totalGb) * 100,
+      `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`, 4);
   }
 }
+
+/** "24%", or "24% · 34°C" when the temperature is known. */
+const withTemp = (load, temp) => `${Math.round(load)}%` + (temp == null ? '' : ` · ${Math.round(temp)}°C`);
 
 // Browser preview only: fake numbers so the layout can be worked on without the host.
 export function startMockStats() {
   const tick = () => renderStats({
     machine: 'Browser preview',
     cpu: 10 + Math.random() * 30,
+    cpuTemp: null,
+    gpu: { name: '[GPU]', load: 20 + Math.random() * 20, temp: 41 },
     ram: { usedGb: 14.2, totalGb: 32 },
-    disks: [{ name: 'C:', usedGb: 612, totalGb: 1000 }],
+    disks: [{ name: 'C:', usedGb: 400, totalGb: 466 }, { name: 'D:', usedGb: 112, totalGb: 466 }, { name: 'E:', usedGb: 723, totalGb: 932 }],
   });
   tick();
   setInterval(tick, 2000);
