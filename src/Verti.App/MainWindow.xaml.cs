@@ -48,6 +48,8 @@ public partial class MainWindow : Window
     private string _monitorText = "";
     private (double Lat, double Lon)? _where; // for sunset; null = fixed 07:00 / 19:00
     private bool _night;
+    private bool _relaunching;
+    private bool _closing; // a normal close (quit, logoff); a destroy without it means Explorer took the window down
     private bool _paused; // a fullscreen app is running: no stats, no server polls, UI animations stop
     // The attach strategy is shown in the edit banner in debug builds only.
 #if DEBUG
@@ -76,6 +78,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += OnSourceInitialized;
         Loaded += async (_, _) => await InitWebViewAsync();
+        Closing += (_, _) => _closing = true;
         Closed += OnClosed;
         Deactivated += OnDeactivated;
         _statsTimer.Tick += (_, _) => OnTick();
@@ -124,6 +127,45 @@ public partial class MainWindow : Window
             Post("paused", new { active = paused });
         }
         if (!_paused) Post("stats", _stats.Sample());
+        ReattachIfLost();
+    }
+
+    /// <summary>
+    /// Attaches again when the wallpaper lost its place: Explorer restarted and its desktop windows (our parent) are
+    /// gone, or it wasn't up yet at start (the bottom-window fallback). Waits until the desktop is back.
+    /// </summary>
+    private void ReattachIfLost()
+    {
+        if (_editMode || _inUse) return;
+        var parent = Win32.GetParent(_hwnd);
+        if (parent != IntPtr.Zero && Win32.IsWindow(parent) || !WallpaperHost.DesktopReady()) return;
+        // Explorer going down takes WebView2's window with it, even when ours survives: then only a fresh start helps.
+        if (!Win32.IsWindow(_hwnd) || !WebViewAlive())
+        {
+            Relaunch();
+            return;
+        }
+        DebugLog.Write($"wallpaper not attached ({_attachMethod}); attaching again");
+        EnterWallpaperMode();
+    }
+
+    private bool WebViewAlive()
+    {
+        try { return Web.CoreWebView2 is { } core && core.BrowserProcessId != 0; }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    /// <summary>Explorer ended and took our window or its WebView2 down with its own (we were its child): start a fresh Verti once the desktop is back.</summary>
+    private async void Relaunch()
+    {
+        if (_relaunching) return;
+        _relaunching = true;
+        DebugLog.Write("Explorer took the window or WebView2 down; relaunching");
+        _statsTimer.Stop();
+        _serverTimer.Stop();
+        _tray?.Dispose();
+        for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
+        ((App)Application.Current).Restart();
     }
 
     private bool RegisterEditHotkey(uint modifiers, uint key) =>
@@ -380,8 +422,12 @@ public partial class MainWindow : Window
 
     private void Post(string type, object? payload)
     {
-        if (Web.CoreWebView2 is null) return;
-        Web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data = payload }, Json));
+        try
+        {
+            if (Web.CoreWebView2 is not { } core) return;
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new { type, data = payload }, Json));
+        }
+        catch (InvalidOperationException) { } // WebView2 is gone (Explorer took the window down); a late reply has nowhere to go
     }
 
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -610,6 +656,7 @@ public partial class MainWindow : Window
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // In use, Verti takes clicks and keys but stays behind other windows, like the wallpaper it is.
+        if (msg == Win32.WM_DESTROY && !_closing) Relaunch();
         if (msg == Win32.WM_WINDOWPOSCHANGING) WallpaperHost.OnWindowPosChanging(hwnd, lParam);
         if (msg == Win32.WM_WINDOWPOSCHANGING && _inUse)
         {

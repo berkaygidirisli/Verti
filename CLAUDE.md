@@ -145,10 +145,10 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
    - z-order relative to `SHELLDLL_DefView`
    - whether `WS_EX_LAYERED` is needed
    - how Lively Wallpaper's open-source code handles 24H2
-2. **Explorer restarts** destroy the desktop windows we're attached to. Detect this (e.g. poll `IsWindow(parent)`, or a hidden top-level window listening for the `TaskbarCreated` message) and re-attach.
+2. **Explorer restarts** (tested on 24H2): our window survives, but its WebView2 is destroyed with Explorer's desktop windows. Every 2 s the host checks the wallpaper still has a live parent; once the desktop is back it attaches again, or, if WebView2 (or the window) is gone, starts a fresh Verti (`ReattachIfLost`, `Relaunch`). The same check re-attaches when Explorer wasn't up yet at start (bottom-window fallback). `Post` ignores a WebView2 that is gone.
 3. **Win + Shift + D** may clash with another app. It can be changed in Settings → Layout and devices.
 4. **DPI:** positions use physical pixels (PerMonitorV2). Check on mixed-DPI setups.
-5. Google Fonts load from the web. **Bundle the font files** in `wwwroot/fonts` so it works offline.
+5. Fonts are bundled in `wwwroot/fonts` (Latin and Latin Extended for Turkish, variable weight 400–600, OFL license in `fonts/OFL.txt`), so it works offline.
 
 ## Roadmap (do these in order unless the owner says otherwise)
 

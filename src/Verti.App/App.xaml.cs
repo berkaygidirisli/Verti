@@ -24,6 +24,16 @@ public partial class App : Application
         new MainWindow(settings).Show();
     }
 
+    /// <summary>Starts a fresh Verti and ends this one (after Explorer took the window down).</summary>
+    public void Restart()
+    {
+        _singleInstance?.ReleaseMutex();
+        _singleInstance?.Dispose();
+        _singleInstance = null;
+        System.Diagnostics.Process.Start(Environment.ProcessPath!);
+        Shutdown();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         _singleInstance?.Dispose();

@@ -61,6 +61,18 @@ internal static class WallpaperHost
         return true;
     }
 
+    /// <summary>Explorer's desktop is up: some top-level window (Progman or a WorkerW) holds the icon layer.</summary>
+    public static bool DesktopReady()
+    {
+        var ready = false;
+        Win32.EnumWindows((top, _) =>
+        {
+            ready = Win32.FindWindowEx(top, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero;
+            return !ready;
+        }, IntPtr.Zero);
+        return ready;
+    }
+
     private static (IntPtr Hwnd, Win32.RECT Client, IntPtr? InsertAfter)? _reparenting;
 
     /// <summary>

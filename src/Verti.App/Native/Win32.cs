@@ -177,6 +177,11 @@ internal static class Win32
     public static extern IntPtr GetParent(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    public static extern bool IsWindow(IntPtr hWnd);
+
+    public const int WM_DESTROY = 0x0002;
+
+    [DllImport("user32.dll")]
     public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
 
     [DllImport("dwmapi.dll")]
