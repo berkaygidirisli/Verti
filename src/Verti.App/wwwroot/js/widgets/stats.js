@@ -53,7 +53,32 @@ export function createMeters(container) {
   return { set, render };
 }
 
+/**
+ * A titled list under the meters (top processes, containers); `render(rows, note)` with rows of { name, value }
+ * replaces it, and hides it when there are none.
+ */
+export function createList(container, title) {
+  const root = Object.assign(document.createElement('div'), { className: 'item-list', hidden: true });
+  root.style.order = 5;
+  root.innerHTML = '<div class="item-list-title"></div><div class="item-list-rows"></div>';
+  const head = root.querySelector('.item-list-title');
+  container.append(root);
+  return {
+    render(rows, note = '') {
+      root.hidden = !rows.length;
+      head.textContent = title + (note ? ` · ${note}` : '');
+      root.querySelector('.item-list-rows').replaceChildren(...rows.map(({ name, value }) => {
+        const row = Object.assign(document.createElement('div'), { className: 'meter-row' });
+        row.append(Object.assign(document.createElement('span'), { className: 'item-name', textContent: name }),
+          Object.assign(document.createElement('span'), { className: 'meter-value', textContent: value }));
+        return row;
+      }));
+    },
+  };
+}
+
 let pc = null;
+let processes = null;
 
 export function renderStats(data) {
   if (!data) return;
@@ -61,6 +86,8 @@ export function renderStats(data) {
   document.getElementById('pcName').textContent = data.machine ?? '';
   pc.render(data);
   if (data.gpu) pc.set('gpu', 'GPU', data.gpu.load, withTemp(data.gpu.load, data.gpu.temp), 2);
+  processes ??= createList(document.getElementById('pcStats'), 'Top processes');
+  processes.render((data.processes ?? []).map((p) => ({ name: p.name, value: `${p.cpu}%` })));
 }
 
 /** "24%", or "24% · 34°C" when the temperature is known. */
@@ -75,6 +102,7 @@ export function startMockStats() {
     gpu: { name: '[GPU]', load: 20 + Math.random() * 20, temp: 41 },
     ram: { usedGb: 14.2, totalGb: 32 },
     disks: [{ name: 'C:', usedGb: 400, totalGb: 466 }, { name: 'D:', usedGb: 112, totalGb: 466 }, { name: 'E:', usedGb: 723, totalGb: 932 }],
+    processes: [{ name: '[program]', cpu: 8.4 }, { name: '[browser]', cpu: 5.1 }, { name: '[editor]', cpu: 2.7 }],
   });
   tick();
   setInterval(tick, 2000);

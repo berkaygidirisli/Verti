@@ -1,11 +1,12 @@
 // Home server card: CPU, RAM and drives read from Glances by the host (Services/HomeServerService.cs) every 5 s.
 import * as bridge from '../bridge.js';
-import { createMeters } from './stats.js';
+import { createList, createMeters } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
 let meters = null;
+let containers = null;
 
-/** `server` message: null = no address set; else { address, online, error, machine, uptime, cpu, cpuTemp, ram, disks }. */
+/** `server` message: null = no address set; else { address, online, error, machine, uptime, cpu, cpuTemp, ram, disks, containers }. */
 export function renderServer(s) {
   const online = Boolean(s?.online);
   $('serverStats').hidden = !online;
@@ -25,6 +26,11 @@ export function renderServer(s) {
   $('serverName').textContent = (s.machine ?? s.address) + uptime;
   meters ??= createMeters($('serverStats'));
   meters.render(s);
+  // The containers (CasaOS apps), running and busiest first: the first three, and how many run.
+  containers ??= createList($('serverStats'), 'Containers');
+  const list = s.containers ?? [];
+  const running = list.filter((c) => c.status === 'running').length;
+  containers.render(list.slice(0, 3).map((c) => ({ name: c.name, value: c.status })), `${running} of ${list.length} running`);
 }
 
 export function initServer() {
@@ -38,6 +44,7 @@ export function initServer() {
     cpu: 3 + Math.random() * 10, cpuTemp: 41,
     ram: { usedGb: 2, totalGb: 7.7 },
     disks: [{ name: '/', usedGb: 20, totalGb: 108 }, { name: '/sandisk_4tb', usedGb: 645, totalGb: 3667 }, { name: '/toshiba_1tb', usedGb: 0, totalGb: 916 }],
+    containers: [{ name: '[app 1]', status: 'running', cpu: 2.1 }, { name: '[app 2]', status: 'running', cpu: 0.4 }, { name: '[app 3]', status: 'exited', cpu: 0 }],
   });
   tick();
   setInterval(tick, 5000);

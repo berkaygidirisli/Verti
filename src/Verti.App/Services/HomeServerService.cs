@@ -99,6 +99,7 @@ public sealed class HomeServerService
         var system = Get(root, auth, "system");
         var sensors = Get(root, auth, "sensors");
         var uptime = Get(root, auth, "uptime");
+        var containers = Containers(root, auth);
         await Task.WhenAll(quick, mem, fs, system, sensors, uptime);
 
         using var q = quick.Result; using var m = mem.Result; using var f = fs.Result;
@@ -114,8 +115,33 @@ public sealed class HomeServerService
             cpuTemp = CpuTemp(t.RootElement),
             ram = new { usedGb = Gb(Number(m.RootElement, "used")), totalGb = Gb(Number(m.RootElement, "total")) },
             disks = Disks(f.RootElement),
+            containers = await containers,
         };
     }
+
+    /// <summary>
+    /// The Docker containers (CasaOS apps) as { name, status, cpu }, running ones first, busiest first; null when
+    /// Glances has no container data (its plugin is off or can't reach Docker). Glances 4 calls the plugin
+    /// "containers", Glances 3 "docker" (which wraps the list in { containers }).
+    /// </summary>
+    private static async Task<List<object>?> Containers(Uri root, AuthenticationHeaderValue? auth)
+    {
+        try
+        {
+            using var doc = await Get(root, auth, root.AbsolutePath.EndsWith("/3/") ? "docker" : "containers");
+            var list = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("containers", out var c) ? c : doc.RootElement;
+            if (list.ValueKind != JsonValueKind.Array) return null;
+            return list.EnumerateArray()
+                .Select(x => (Name: Text(x, "name")?.TrimStart('/'), Status: Text(x, "status") ?? Text(x, "Status") ?? "", Cpu: Number(x, "cpu_percent")))
+                .Where(x => !string.IsNullOrEmpty(x.Name))
+                .OrderByDescending(x => x.Status == "running").ThenByDescending(x => x.Cpu).ThenBy(x => x.Name)
+                .Select(x => (object)new { name = x.Name, status = x.Status, cpu = Math.Round(x.Cpu, 1) }).ToList();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException) { return null; }
+    }
+
+    private static string? Text(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     private static async Task<JsonDocument> Get(Uri root, AuthenticationHeaderValue? auth, string path)
     {

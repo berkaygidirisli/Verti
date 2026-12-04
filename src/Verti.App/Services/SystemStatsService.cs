@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using LibreHardwareMonitor.Hardware;
@@ -8,11 +10,14 @@ namespace Verti.Services;
 /// <summary>
 /// Samples CPU, RAM and fixed-disk usage with plain Win32 calls, and GPU load and temperatures with
 /// LibreHardwareMonitorLib. Without admin rights (Verti starts without them) only the GPU is readable, through its
-/// driver; CPU temperature needs LibreHardwareMonitor's kernel driver and admin, so it is usually null.
+/// driver; CPU temperature needs LibreHardwareMonitor's kernel driver and admin, so it is usually null. Also the
+/// processes using the most CPU since the last sample.
 /// </summary>
 public sealed class SystemStatsService
 {
     private ulong _prevIdle, _prevTotal;
+    private Dictionary<int, TimeSpan> _prevProcessCpu = [];
+    private long _prevProcessStamp;
     private volatile Computer? _sensors; // opened in the background: it takes a moment
 
     public SystemStatsService() => Task.Run(() =>
@@ -37,6 +42,7 @@ public sealed class SystemStatsService
             gpu,
             ram = Ram(),
             disks = Disks(),
+            processes = TopProcesses(),
         };
     }
 
@@ -85,6 +91,38 @@ public sealed class SystemStatsService
         _prevIdle = idleNow;
         _prevTotal = totalNow;
         return dTotal == 0 ? 0 : Math.Round(100.0 * (dTotal - dIdle) / dTotal, 1);
+    }
+
+    /// <summary>
+    /// The three programs using the most CPU since the last sample, as { name, cpu } with cpu in % of the whole CPU
+    /// (like Task Manager). Processes of the same program (chrome, msedgewebview2…) count together.
+    /// </summary>
+    private object[] TopProcesses()
+    {
+        var now = Stopwatch.GetTimestamp();
+        var budget = Stopwatch.GetElapsedTime(_prevProcessStamp, now).TotalMilliseconds * Environment.ProcessorCount;
+        var cpu = new Dictionary<int, TimeSpan>();
+        var byName = new Dictionary<string, double>();
+        foreach (var p in Process.GetProcesses())
+        {
+            using (p)
+            {
+                try
+                {
+                    var used = p.TotalProcessorTime;
+                    cpu[p.Id] = used;
+                    if (_prevProcessCpu.TryGetValue(p.Id, out var before) && used >= before) // a reused id would go backwards
+                        byName[p.ProcessName] = byName.GetValueOrDefault(p.ProcessName) + (used - before).TotalMilliseconds;
+                }
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { } // system processes need admin; or it just ended
+            }
+        }
+        var first = _prevProcessStamp == 0;
+        _prevProcessCpu = cpu;
+        _prevProcessStamp = now;
+        if (first) return [];
+        return byName.Where(x => x.Value > 0 && x.Key != "Idle").OrderByDescending(x => x.Value).Take(3)
+            .Select(x => (object)new { name = x.Key, cpu = Math.Round(100 * x.Value / budget, 1) }).ToArray();
     }
 
     private static object Ram()

@@ -17,20 +17,20 @@ const TALL = [
   { id: 'plans', x: 2, y: 23, w: 2, h: 11 },
   { id: 'music', x: 0, y: 34, w: 2, h: 11 },
   { id: 'photos', x: 2, y: 34, w: 2, h: 11 },
-  { id: 'pc', x: 0, y: 45, w: 2, h: 10 },
-  { id: 'server', x: 2, y: 45, w: 2, h: 10 },
+  { id: 'pc', x: 0, y: 45, w: 2, h: 12 },
+  { id: 'server', x: 2, y: 45, w: 2, h: 12 },
 ];
-// Wide screens: cards side by side, 28 rows: the height of a 1080p screen under the clock.
+// Wide screens: cards side by side, 30 rows (rows shrink a little to fit a 1080p screen under the clock).
 const WIDE = [
   { id: 'calendar', x: 0, y: 0, w: 1, h: 13 },
   { id: 'today', x: 1, y: 0, w: 1, h: 13 },
   { id: 'music', x: 2, y: 0, w: 1, h: 13 },
   { id: 'photos', x: 3, y: 0, w: 1, h: 13 },
   { id: 'week', x: 0, y: 13, w: 2, h: 7 },
-  { id: 'todo', x: 0, y: 20, w: 1, h: 8 },
-  { id: 'plans', x: 1, y: 20, w: 1, h: 8 },
-  { id: 'pc', x: 2, y: 13, w: 1, h: 15 },
-  { id: 'server', x: 3, y: 13, w: 1, h: 15 },
+  { id: 'todo', x: 0, y: 20, w: 1, h: 10 },
+  { id: 'plans', x: 1, y: 20, w: 1, h: 10 },
+  { id: 'pc', x: 2, y: 13, w: 1, h: 17 },
+  { id: 'server', x: 3, y: 13, w: 1, h: 17 },
 ];
 // Each monitor orientation has its own saved layout (host: layouts\<monitor>-<orientation>.json).
 const defaults = () => (innerWidth > innerHeight ? WIDE : TALL);
