@@ -29,5 +29,8 @@ internal static class SqliteSchema
             mark.ExecuteNonQuery();
         }
         AddColumn(db, table, "deleted", "INTEGER NOT NULL DEFAULT 0"); // deleted here; kept until Google has the delete
+        using var index = db.CreateCommand(); // each pulled item is looked up by its Google id
+        index.CommandText = $"CREATE INDEX IF NOT EXISTS {table}_google ON {table}(google_id)";
+        index.ExecuteNonQuery();
     }
 }

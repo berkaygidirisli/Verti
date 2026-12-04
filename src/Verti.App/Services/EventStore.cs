@@ -97,9 +97,11 @@ public sealed class EventStore : IDisposable
         if (localId is not null)
         {
             if (dirty > 0) return;
+            // Only when something changed: an unchanged row writes nothing (every pull sees every event again).
             Exec("""
                 UPDATE events SET title = $title, date = $date, start_time = $start, end_time = $end, note = $note, account = $a
-                WHERE id = $id
+                WHERE id = $id AND (title IS NOT $title OR date IS NOT $date OR start_time IS NOT $start
+                  OR end_time IS NOT $end OR note IS NOT $note OR account IS NOT $a)
                 """, ("$id", localId), ("$title", title), ("$date", date), ("$start", start), ("$end", end), ("$note", note), ("$a", account));
             return;
         }

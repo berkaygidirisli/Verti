@@ -91,7 +91,8 @@ public sealed class TodoStore : IDisposable
             Exec("INSERT INTO todos (id, text, done, google_id, account, dirty) VALUES ($id, $text, $done, $g, $a, 0)",
                 ("$id", Guid.NewGuid().ToString()), ("$text", text), ("$done", done ? 1 : 0), ("$g", googleId), ("$a", account));
         else if (dirty == 0)
-            Exec("UPDATE todos SET text = $text, done = $done, account = $a WHERE id = $id",
+            // Only when something changed: an unchanged row writes nothing (every pull sees every to-do again).
+            Exec("UPDATE todos SET text = $text, done = $done, account = $a WHERE id = $id AND (text IS NOT $text OR done IS NOT $done OR account IS NOT $a)",
                 ("$id", localId), ("$text", text), ("$done", done ? 1 : 0), ("$a", account));
     }
 
