@@ -6,8 +6,8 @@ namespace Verti.Desktop;
 /// <summary>
 /// Puts the Verti window behind the desktop icons, like a live wallpaper.
 ///
-/// STATUS: untested on real hardware. Windows 11 24H2 changed the desktop window
-/// layout, so two strategies are tried:
+/// Windows 11 24H2 changed the desktop window layout, so two strategies are tried
+/// (the first is the one in use on the owner's 24H2+ PC):
 ///  1. 24H2+: SHELLDLL_DefView (icons) and a WorkerW are children of Progman.
 ///     We become a child of Progman, z-ordered just below the icon layer.
 ///  2. Older builds: a separate top-level WorkerW sits behind the icons; we become its child.

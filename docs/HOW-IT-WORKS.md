@@ -210,7 +210,9 @@ and hands over what's meant for it.
 **Mouse** (`Desktop/DesktopMouseWatcher.cs` + `MainWindow.OnDesktopMouse`)
 
 - A low-level mouse hook runs on **its own thread**, because Windows drops a hook that answers too slowly.
-  It only checks "is the pointer over Verti's monitor?" and queues the event onto the UI thread.
+  It only checks "is the pointer over Verti's monitor?" and queues the event onto the UI thread. Moves are passed
+  on at most about 60 times a second (always ending with the latest point): a 1000 Hz gaming mouse would otherwise
+  cost two-thirds of a CPU core.
 - `OnDesktopMouse` asks `WallpaperHost.IsDesktopAt(p)`: is there an empty desktop under the pointer, rather than
   another window? If yes, it **posts** the mouse message to WebView2's inner window
   (`Chrome_RenderWidgetHostHWND`), so Chromium thinks it was clicked.
@@ -264,7 +266,7 @@ All under `src/Verti.App/`.
 | `Hotkey.cs` | Which hotkeys are allowed, and their readable name ("Win + Shift + D"). |
 | `TrayIcon.cs` | The notification-area icon and its menu (WinForms `NotifyIcon`). |
 | **Services/** | |
-| `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`. |
+| `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`, and `WriteSafely`: writes a temp file, flushes it to the disk, then swaps it in, so a crash mid-save never leaves an empty file. |
 | `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
 | `GoogleSync.cs` | Two-way sync: push local changes (`dirty` > 0), then pull Google's copy. A local edit not pushed yet wins. |
@@ -278,6 +280,7 @@ All under `src/Verti.App/`.
 | `Strings.cs` | Host-side translation (`Strings.T("…")`), from the same `tr.json` as the page. |
 | `SunTimes.cs` | Sunrise/sunset for "Ember after sunset". |
 | `Startup.cs` | The `HKCU\…\Run` registry value for start with Windows. |
+| `ErrorLog.cs` | Every build: unexpected errors to `%AppData%\Verti\error.log`. `App.xaml.cs` catches them, logs them and keeps Verti running. |
 | `DebugLog.cs` | Debug builds only: lines to `%AppData%\Verti\debug.log`. |
 
 ---
@@ -327,6 +330,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `google-client.json` | Your Google Cloud OAuth client. You download it once; it's never committed. |
 | `glances.pwd` | The Glances password, encrypted. |
 | `WebView2\` | WebView2's own cache and `localStorage`. |
+| `error.log` | Unexpected errors, if any. Look here first if Verti misbehaves. |
 | `debug.log` | Debug builds only. |
 
 ---
@@ -358,6 +362,17 @@ dotnet run --project src/Verti.App
 The `wwwroot` files are copied next to the exe when you build, so **rebuild after changing HTML/CSS/JS**.
 Quit the running Verti first (tray → Quit), or the build can't replace the exe.
 
+**Run the tests** (`tests/Verti.Tests`, xUnit): they check the photo path guard, accent keys, event parsing,
+Google pull rules and safe saves.
+
+```powershell
+dotnet test
+```
+
+A test is a method marked `[Fact]` (or `[Theory]` with `[InlineData]` rows for several inputs) that calls the
+real code and checks the result with `Assert`. If you change one of those areas, run them; add a case when you fix
+a bug there.
+
 **Work on the UI in a normal browser** (fast, with fake data, no rebuilds):
 
 ```powershell
@@ -387,6 +402,15 @@ Edge and choose the Verti page. You get the console, the element inspector and b
 
 **Add or change a text.** Write the English text in the code (`t('My text')` in JS, `Strings.T("My text")` in C#,
 or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwroot/i18n/tr.json`.
+
+**Set up another PC** (a laptop, say)
+
+1. Install [Git](https://git-scm.com/download/win) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+2. `git clone https://github.com/berkaygidirisli/Verti.git` (sign in to GitHub when asked; the repo is private).
+3. In the `Verti` folder: `dotnet test`, then the release build below.
+
+Your settings, to-dos and Google sign-in are per PC (`%AppData%\Verti`); to sync with Google there, copy
+`google-client.json` into that PC's `%AppData%\Verti` and add the account in Settings.
 
 **Make a release build**
 

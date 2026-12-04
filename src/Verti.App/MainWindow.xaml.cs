@@ -12,11 +12,10 @@ using Verti.Services;
 namespace Verti;
 
 /// <summary>
-/// Hosts the web dashboard. Three states:
+/// Hosts the web dashboard. Two states:
 ///  - Wallpaper: attached behind the desktop icons, and usable: the mouse over Verti (where no icon or window
-///    covers it) is posted to WebView2, so cards can be clicked, hovered and scrolled while the icons stay on top.
-///  - In use: clicking a text field lifts Verti into a normal window, so keys reach it. When another window takes
-///    focus, it goes back to wallpaper.
+///    covers it) is posted to WebView2, so cards can be clicked, hovered and scrolled while the icons stay on top;
+///    keys reach a focused text field through <see cref="DesktopKeyboard"/>.
 ///  - Layout mode (a hotkey, Win + Shift + D by default): a topmost window for moving, resizing, hiding and showing cards.
 /// </summary>
 public partial class MainWindow : Window
@@ -483,7 +482,6 @@ public partial class MainWindow : Window
 
     // ---------- Messaging with the web UI ----------
 
-    // Start with Windows lives in the registry, not settings.json.
     /// <summary>Sends the URLs of the photo folders' pictures.</summary>
     private async void SendPhotos()
     {
@@ -625,7 +623,7 @@ public partial class MainWindow : Window
 
             case "saveEvent" when data.ValueKind == JsonValueKind.Object:
                 if (EventStore.TryParse(data, out var ev)) { _events.Save(ev); _google.LocalChanged(); }
-                else System.Diagnostics.Debug.WriteLine("Verti: rejected an invalid event from the UI");
+                else DebugLog.Write("rejected an invalid event from the UI");
                 break;
 
             case "getTodos":

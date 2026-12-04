@@ -43,6 +43,12 @@ dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 - **Home server:** run [Glances](https://github.com/nicolargo/glances) in web mode (`glances -w`) on the server
   and enter its address in Settings → Layout and devices.
 
+## Tests
+
+```powershell
+dotnet test
+```
+
 ## Working on the UI in a browser
 
 The web UI also runs without the host, with fake data:
@@ -63,6 +69,7 @@ src/Verti.App/
   Services/                settings, SQLite stores, Google, media, stats, home server, photos, language
   Native/Win32.cs          P/Invoke
   wwwroot/                 the dashboard UI (HTML/CSS/JS modules, fonts, Turkish texts)
+tests/Verti.Tests/         xUnit tests (photo path guard, typing, events, safe saves)
 docs/HOW-IT-WORKS.md       a guided tour of the code
 ```
 
