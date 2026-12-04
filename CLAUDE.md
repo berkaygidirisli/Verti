@@ -14,7 +14,7 @@ Requirements from the owner:
 - Widgets: **Calendar, To-do list, Plans, Weekly/Monthly schedule, Photo album, Music (YouTube Music / Spotify), Device list and status** (CPU, GPU, RAM, storage and running processes for this PC *and* his home server).
 - Widgets should be **movable and resizable** (edit mode), and **themes customizable**.
 - **Subtle animations**, switchable off.
-- A **settings button in the top-right corner** (alone, not next to the greeting). Settings cover account switching (Google), theme, sound levels, animations on/off, layout, devices, and general options.
+- A **settings button in the top-right corner** (alone, not next to the greeting). Settings cover account switching (Google), theme, animations on/off, layout, devices, and general options. No sound settings: the owner controls volume from the music card.
 
 The design mockup (Cream, Ember and the Settings panel) is on Claude: https://claude.ai/artifact/DvfW6Z51yJssEQmtG3kZ8E. Match it.
 
@@ -33,6 +33,7 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | PC sensors | CPU / RAM / disk via Win32; **GPU load and temperatures via LibreHardwareMonitorLib**. Verti runs **without admin**, so CPU, motherboard and disk temperatures (kernel driver) stay unread | It's a .NET library; asking for admin at every login isn't worth one number |
 | Fonts | **Space Grotesk** (headings, numbers, clock) + **Inter** (body). The owner likes these | |
 | Week start | Monday | Owner is in Türkiye |
+| Language | **English or Türkçe** (Settings → General). English is written in the code; `wwwroot/i18n/tr.json` maps each English text to Turkish, for the page (`js/i18n.js`: `t('…', args)`, `translatePage()` for index.html's fixed texts, `num`, `pct`) and the host (`Services/Strings.cs`: `Strings.T`). A new language reloads the page | One table for both sides; no build step |
 
 ### Theme tokens (in `wwwroot/js/themes.js`)
 
@@ -57,7 +58,9 @@ Keep text contrast at **4.5:1** or better when adding colors.
 - Turn everything off with `body.no-anim` (a setting) and `prefers-reduced-motion`.
 - While a fullscreen app, game or presentation runs (`SHQueryUserNotificationState`), the host stops stats and server polls and sends `paused`; the UI holds its animations and the slideshow (a setting, on by default). The reduced-motion rule only applies with the "Follow reduce motion" setting (`body.follow-rm`).
 
-## What exists now (skeleton)
+## What exists now
+
+This was the starting skeleton; everything has grown since. For a full tour of the code see `docs/HOW-IT-WORKS.md`; tests are in `tests/Verti.Tests` (`dotnet test`).
 
 ```
 Verti.sln
@@ -79,7 +82,6 @@ src/Verti.App/
   wwwroot/js/widgets/       clock.js, calendar.js, todo.js (localStorage), stats.js (+ mock stats for browser)
 ```
 
-**This skeleton was written without compiling or running it.** Expect to fix small build errors on the first `dotnet build`.
 
 ### Host ↔ UI message protocol
 
@@ -87,7 +89,7 @@ Every message is `{ "type": string, "data": object }`.
 
 **UI → host**
 - `ready`: the host replies with `settings`, `mode` and `stats`
-- `saveSettings { theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, backgroundOn?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
+- `saveSettings { language?, theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, backgroundOn?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `language` is `en` or `tr`: the host rebuilds the tray menu and reloads the page in it (the language is injected before the page loads, as `window.vertiLang`); `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
 - `setEditMode { edit: bool }`
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
 - `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
@@ -115,19 +117,19 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, backgroundImage, backgroundOn, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". The background image is served at `https://photos.verti.local/background` (the UI adds `?v=` per file)
+- `settings { language, theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, backgroundImage, backgroundOn, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". The background image is served at `https://photos.verti.local/background` (the UI adds `?v=` per file)
 - `hotkey { error }`: after `setHotkey`; `error` null = registered, else why not (the old hotkey stays)
 - `paused { active }`: a fullscreen app started or ended (only with `pauseWhenFullscreen`)
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
-- `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] }`: GPU and temperatures come from LibreHardwareMonitorLib. Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
+- `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }], processes: [{ name, cpu }] }`: GPU and temperatures come from LibreHardwareMonitorLib. `processes` are the three programs using the most CPU since the last sample (% of the whole CPU, a program's processes summed; empty on the first sample). Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
 - `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)
 - `google { configured, accounts: [{ key, email }], active, busy, signingIn, status, lastSync }`: sent after `ready` and whenever it changes. `configured` = `%AppData%\Verti\google-client.json` exists
 - `media { app, title, artist, playing, canPlayPause, canNext, canPrevious, canRepeat, repeat: 'none' | 'list' | 'track', canShuffle, shuffle, volume, positionMs, durationMs, updatedAt, art } | null`: now playing from Windows' media session (`Services/MediaService.cs`). It stays with the shown player, paused or not, until another player starts playing. `art` is a data: URL or null; the UI moves the position on from `updatedAt` while playing. `volume` is null while the player has no sound output. null = nothing playing
 - `youtube { configured, account, connected, connecting, busy, error, playlists: [{ id, title, count }] }`: the active account's YouTube playlists plus Liked videos (`count` null) (`Services/YouTubeLibrary.cs`). The music card's YouTube tab plays them in YouTube's embedded player (`js/widgets/youtube.js`), which must stay visible (200 × 200), so leaving the tab pauses it
-- `server { address, online, error, machine, uptime, cpu, cpuTemp, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }] } | null`: the home server from Glances' API v4, or v3 for Glances 3 as apt installs it (`Services/HomeServerService.cs`), every 5 s while an address is set. A bare address means port 61208. Offline: only `address`, `online: false` and `error`. Disks are one per device (Docker bind mounts dropped), named by mount point. null = no address
+- `server { address, online, error, machine, uptime, cpu, cpuTemp, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }], containers: [{ name, status, cpu }] | null } | null`: the home server from Glances' API v4, or v3 for Glances 3 as apt installs it (`Services/HomeServerService.cs`), every 5 s while an address is set. A bare address means port 61208. Offline: only `address`, `online: false` and `error`. Disks are one per device (Docker bind mounts dropped), named by mount point. `containers` are the Docker containers (CasaOS apps), running and busiest first, from Glances' `containers` plugin (`docker` in v3); null when Glances has none. null = no address
 - `photos { folders, items: [url] }`: every image (jpg, png, webp, gif, bmp, avif) in the photo folders and their subfolders, up to 10,000. The URLs are `https://photos.verti.local/<folder index>/<path>`, answered by the host itself (`Services/PhotoLibrary.cs`), which serves only images inside a chosen folder. The card shuffles them and crossfades every 30 s (`js/widgets/photos.js`); after a full round it asks again, to pick up new files
 - `wheel { x, y, delta }`: the wheel over Verti as wallpaper, at window pixels (divide by `devicePixelRatio`); the page scrolls what is under the point
 - `keyCommand { name, text? }`: a Ctrl shortcut typed into the focused text field: `selectAll`, `copy`, `cut`, `paste` (with the clipboard's `text`), `undo`, `redo`
@@ -159,26 +161,27 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
 
 ## Roadmap (do these in order unless the owner says otherwise)
 
-1. **Make it build and run.** `dotnet build`, fix errors, and confirm attach works on the portrait monitor. Show the attach strategy somewhere in debug builds.
-2. **Tray icon** (show edit mode, settings, quit) and **start with Windows**.
-3. **Edit-mode layout:** drag to move and resize widgets on a grid (e.g. gridstack.js, or a small custom grid); add/remove widgets; save the layout per monitor and orientation in `%AppData%\Verti\layouts\`.
-4. **Data layer:** SQLite in the host (Microsoft.Data.Sqlite) for to-dos, plans and events. Move the to-do list off localStorage.
-5. **Plans widget:** goals with milestones and progress bars; milestones can create to-dos.
-6. **Calendar:** local events (create/edit in edit mode), week and month views, then **Google Calendar + Google Tasks sync** (OAuth desktop flow, account switching in Settings). Credentials stay out of git (see `.gitignore`).
-7. **Music:** an SMTC now-playing card with album art and controls (Browser tab), plus a YouTube tab with playlists in YouTube's embedded player.
-8. **Devices:**
-   - LibreHardwareMonitorLib for GPU and temperatures, plus top processes
-   - Home server card through the Glances API (address in Settings)
-9. **Photo album:** crossfading slideshow from a chosen folder.
-10. **Settings panel:** match the mockup.
-    - **Accounts:** switch / add / sign out
-    - **Appearance:** themes, custom theme editor, Ember after sunset, background image
-    - **Sound:** master, music and alert volume sliders; click sounds
-    - **Animations:** on/off, follow reduce-motion, pause when fullscreen
-    - **Layout and devices:** hotkey, monitor picker, server address
-    - **General:** start with Windows, language (English / Türkçe)
-11. **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
-12. **Landscape layouts.** Started: the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and rows that shrink so any layout fits the screen (`js/layout.js`). Still open: tuning cards for wide sizes.
+✅ = done. What is still open is marked **Open**.
+
+1. ✅ **Make it build and run.** `dotnet build`, fix errors, and confirm attach works on the portrait monitor. Show the attach strategy somewhere in debug builds.
+2. ✅ **Tray icon** (show edit mode, settings, quit) and **start with Windows**.
+3. ✅ **Edit-mode layout:** drag to move and resize widgets on a grid (e.g. gridstack.js, or a small custom grid); add/remove widgets; save the layout per monitor and orientation in `%AppData%\Verti\layouts\`.
+4. ✅ **Data layer:** SQLite in the host (Microsoft.Data.Sqlite) for to-dos, plans and events. Move the to-do list off localStorage.
+5. ✅ **Plans widget:** goals with milestones and progress bars; milestones can create to-dos.
+6. ✅ **Calendar:** local events (create/edit in edit mode), week and month views, then **Google Calendar + Google Tasks sync** (OAuth desktop flow, account switching in Settings). Credentials stay out of git (see `.gitignore`).
+7. ✅ **Music:** an SMTC now-playing card with album art and controls (Browser tab), plus a YouTube tab with playlists in YouTube's embedded player.
+8. ✅ **Devices:**
+   - ✅ LibreHardwareMonitorLib for GPU and temperatures, plus top processes (PC) and containers (server)
+   - ✅ Home server card through the Glances API (address in Settings)
+9. ✅ **Photo album:** crossfading slideshow from a chosen folder.
+10. ✅ **Settings panel:** match the mockup. (Sound was dropped: the music card has the volume.)
+    - ✅ **Accounts:** switch / add / sign out
+    - ✅ **Appearance:** themes, custom theme editor, Ember after sunset, background image
+    - ✅ **Animations:** on/off, follow reduce-motion, pause when fullscreen
+    - ✅ **Layout and devices:** hotkey, monitor picker, server address
+    - ✅ **General:** start with Windows, language (English / Türkçe)
+11. ✅ **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
+12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and rows that shrink so any layout fits the screen (`js/layout.js`).
 
 ## Conventions
 
@@ -190,4 +193,4 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
 
 ## Git
 
-The repo was initialized locally with no commits yet. The owner will push it to GitHub (user `berkaygidirisli`) later. Never commit secrets (Google / Spotify client secrets, tokens).
+Private repo: https://github.com/berkaygidirisli/Verti (`main`; releases tagged `v1.0`, `v1.0.1`). License: PolyForm Noncommercial 1.0.0. Never commit secrets (Google client file, tokens, passwords). The owner's daily copy is a Release build in `%LOCALAPPDATA%\Programs\Verti` (`dotnet publish -c Release`); running a Debug build re-points start with Windows at it.
