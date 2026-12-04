@@ -176,12 +176,52 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 // ---------- Edit mode ----------
 
 function setMode({ edit, attach }) {
+  // Back to wallpaper (or into layout mode): a field left focused would not ask for the keys again when clicked.
+  document.activeElement?.blur();
   $('editBanner').hidden = !edit;
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
 }
 bridge.on('mode', setMode);
+
+// As wallpaper, Verti sits below the desktop icons; while a text field has focus the host hands it the keys
+// (Desktop/DesktopKeyboard.cs). Ctrl shortcuts arrive as keyCommand, since Chromium can't see Ctrl held for them.
+const TYPING = 'textarea, select, [contenteditable], input:not([type="checkbox"], [type="radio"], [type="button"], [type="range"], [type="color"])';
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches(TYPING)) bridge.send('keyboard', { active: true });
+});
+document.addEventListener('focusout', (e) => {
+  if (e.target.matches(TYPING)) bridge.send('keyboard', { active: false });
+});
+bridge.on('blurField', () => document.activeElement?.blur()); // a click outside Verti ends the typing
+bridge.on('keyCommand', ({ name, text }) => {
+  const el = document.activeElement;
+  if (!el?.matches(TYPING)) return;
+  const selected = () => (typeof el.selectionStart === 'number' ? el.value.slice(el.selectionStart, el.selectionEnd) : getSelection().toString());
+  if (name === 'paste') document.execCommand('insertText', false, text);
+  else if (name === 'copy' || name === 'cut') {
+    const t = selected();
+    if (t) bridge.send('setClipboard', { text: t });
+    if (t && name === 'cut') document.execCommand('delete');
+  } else document.execCommand(name); // selectAll, undo, redo
+});
+// Hover over Verti as wallpaper: Windows ends Chromium's own hover at once (the cursor is really over the icon
+// layer), so the host sends the pointer position (null = gone) and .hovered stands in for :hover (app.css).
+let hovered = [];
+bridge.on('pointer', (p) => {
+  const now = [];
+  for (let el = p && document.elementFromPoint(p.x / devicePixelRatio, p.y / devicePixelRatio); el; el = el.parentElement) now.push(el);
+  for (const el of hovered) if (!now.includes(el)) el.classList.remove('hovered');
+  for (const el of now) el.classList.add('hovered');
+  hovered = now;
+});
+// The wheel over Verti as wallpaper: x, y in window pixels, delta as Windows gives it (120 a notch, + = up).
+bridge.on('wheel', ({ x, y, delta }) => {
+  let el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
+  while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+  el?.scrollBy({ top: -delta / 120 * 100, behavior: document.body.classList.contains('no-anim') ? 'instant' : 'smooth' });
+});
 
 $('doneEditing').addEventListener('click', () => {
   if (bridge.isHosted) bridge.send('setEditMode', { edit: false });

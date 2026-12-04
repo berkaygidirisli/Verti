@@ -112,39 +112,12 @@ internal static class WallpaperHost
         Marshal.StructureToPtr(pos, lParam, false);
     }
 
-    /// <summary>
-    /// Back to a normal top-level window: always on top for layout mode, else, for using the widgets, a window
-    /// just above the desktop, so other apps' windows stay in front of it (the caller keeps it there).
-    /// </summary>
-    public static void Detach(IntPtr hwnd, Win32.RECT bounds, bool topmost)
+    /// <summary>Back to a normal top-level window, always on top, for layout mode.</summary>
+    public static void Detach(IntPtr hwnd, Win32.RECT bounds)
     {
-        if (topmost)
-        {
-            if (Win32.GetParent(hwnd) != IntPtr.Zero) Reparent(hwnd, IntPtr.Zero, bounds, Win32.HWND_TOPMOST);
-            SetChildStyle(hwnd, false);
-            PlaceOnScreen(hwnd, bounds, bottom: false);
-            return;
-        }
-
-        // insertAfter = the window right above the desktop (Progman) puts us between it and the desktop.
-        // Our own windows (e.g. the IME window Verti owns) are skipped: placing Verti after a window it owns
-        // makes Windows move them as a group, which lifted Verti above other apps. If we reach Verti itself,
-        // it is already just above the desktop and stays where it is.
-        var progman = Win32.FindWindow("Progman", null);
-        var above = progman == IntPtr.Zero ? IntPtr.Zero : Win32.GetWindow(progman, Win32.GW_HWNDPREV);
-        while (above != IntPtr.Zero && above != hwnd && IsOurs(above)) above = Win32.GetWindow(above, Win32.GW_HWNDPREV);
-        var insertAfter = above == IntPtr.Zero ? Win32.HWND_NOTOPMOST : above;
-        if (Win32.GetParent(hwnd) != IntPtr.Zero) Reparent(hwnd, IntPtr.Zero, bounds, insertAfter);
+        if (Win32.GetParent(hwnd) != IntPtr.Zero) Reparent(hwnd, IntPtr.Zero, bounds, Win32.HWND_TOPMOST);
         SetChildStyle(hwnd, false);
-        var flags = Win32.SWP_SHOWWINDOW | Win32.SWP_NOACTIVATE | (above == hwnd ? Win32.SWP_NOZORDER : 0);
-        Win32.SetWindowPos(hwnd, insertAfter,
-            bounds.Left, bounds.Top, bounds.Width, bounds.Height, flags);
-    }
-
-    private static bool IsOurs(IntPtr hwnd)
-    {
-        Win32.GetWindowThreadProcessId(hwnd, out var pid);
-        return pid == Environment.ProcessId;
+        PlaceOnScreen(hwnd, bounds, bottom: false);
     }
 
     /// <summary>
@@ -167,24 +140,16 @@ internal static class WallpaperHost
         return ClassOf(hwnd) == "SysListView32" && ClassOf(Win32.GetParent(hwnd)) == "SHELLDLL_DefView";
     }
 
-    /// <summary>A real left click at the point. Windows activates the window under it, as for a user click.</summary>
-    public static void ClickAt(Win32.POINT p)
+    /// <summary>The first window of this class inside `parent` (any depth), or zero.</summary>
+    public static IntPtr FindChild(IntPtr parent, string className)
     {
-        Win32.SetCursorPos(p.X, p.Y);
-        var inputs = new[]
+        var found = IntPtr.Zero;
+        Win32.EnumChildWindows(parent, (h, _) =>
         {
-            new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_LEFTDOWN, extraInfo = DesktopClickWatcher.ReplayTag },
-            new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_LEFTUP, extraInfo = DesktopClickWatcher.ReplayTag },
-        };
-        Win32.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Win32.INPUT>());
-    }
-
-    /// <summary>Replays a mouse wheel turn (delta as in WM_MOUSEWHEEL) at the cursor.</summary>
-    public static void WheelAt(Win32.POINT p, int delta)
-    {
-        Win32.SetCursorPos(p.X, p.Y);
-        var inputs = new[] { new Win32.INPUT { type = Win32.INPUT_MOUSE, dwFlags = Win32.MOUSEEVENTF_WHEEL, mouseData = unchecked((uint)delta), extraInfo = DesktopClickWatcher.ReplayTag } };
-        Win32.SendInput(1, inputs, Marshal.SizeOf<Win32.INPUT>());
+            if (ClassOf(h) == className) found = h;
+            return found == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return found;
     }
 
     private static string ClassOf(IntPtr hwnd)

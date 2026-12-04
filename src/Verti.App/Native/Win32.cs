@@ -17,7 +17,6 @@ internal static class Win32
     public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_SHOWWINDOW = 0x0040;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
-    public static readonly IntPtr HWND_NOTOPMOST = new(-2);
     public static readonly IntPtr HWND_BOTTOM = new(1);
 
     public const uint SMTO_NORMAL = 0x0000;
@@ -26,13 +25,11 @@ internal static class Win32
     public const int WM_LBUTTONDOWN = 0x0201;
     public const int WM_LBUTTONUP = 0x0202;
     public const int WM_MOUSEWHEEL = 0x020A;
+    public const int WM_MOUSEMOVE = 0x0200;
+    public const int WM_MOUSELEAVE = 0x02A3;
+    public const int MK_LBUTTON = 0x0001;
     public const int WM_WINDOWPOSCHANGING = 0x0046;
-    public const uint GW_HWNDPREV = 3;
     public const uint LVM_GETSELECTEDCOUNT = 0x1032;
-    public const uint INPUT_MOUSE = 0;
-    public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
-    public const uint MOUSEEVENTF_LEFTUP = 0x0004;
-    public const uint MOUSEEVENTF_WHEEL = 0x0800;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct WINDOWPOS
@@ -56,17 +53,33 @@ internal static class Win32
         public IntPtr extraInfo;
     }
 
-    // MOUSEINPUT is the largest member of INPUT's union, so this layout has the right size.
+    public delegate IntPtr LowLevelMouseProc(int code, IntPtr wParam, IntPtr lParam);
+    public delegate IntPtr LowLevelKeyboardProc(int code, IntPtr wParam, IntPtr lParam);
+
+    public const int WH_KEYBOARD_LL = 13;
+    public const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102, WM_SYSKEYDOWN = 0x0104;
+
     [StructLayout(LayoutKind.Sequential)]
-    public struct INPUT
+    public struct KBDLLHOOKSTRUCT
     {
-        public uint type;
-        public int dx, dy;
-        public uint mouseData, dwFlags, time;
+        public uint vkCode, scanCode, flags, time;
         public IntPtr extraInfo;
     }
 
-    public delegate IntPtr LowLevelMouseProc(int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc callback, IntPtr module, uint threadId);
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vk);
+
+    [DllImport("user32.dll")]
+    public static extern short GetKeyState(int vk);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetKeyboardLayout(uint threadId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int ToUnicodeEx(uint vk, uint scanCode, byte[] keyState, System.Text.StringBuilder buffer, int size, uint flags, IntPtr layout);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
@@ -167,6 +180,27 @@ internal static class Win32
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr GetModuleHandle(string? name);
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSG
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam, lParam;
+        public uint time;
+        public POINT pt;
+    }
+
+    public const uint WM_QUIT = 0x0012;
+
+    [DllImport("user32.dll")]
+    public static extern int GetMessage(out MSG msg, IntPtr hWnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    public static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll")]
+    public static extern uint GetCurrentThreadId();
+
     [DllImport("user32.dll")]
     public static extern IntPtr WindowFromPoint(POINT point);
 
@@ -179,10 +213,8 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr hWnd);
 
-    public const int WM_DESTROY = 0x0002;
 
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    public const int WM_DESTROY = 0x0002;
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmFlush();
@@ -196,11 +228,14 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
-    [DllImport("user32.dll")]
-    public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")]
+    public static extern bool ScreenToClient(IntPtr hWnd, ref POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
 
     [DllImport("kernel32.dll")]
     public static extern bool GetSystemTimes(out FILETIME idle, out FILETIME kernel, out FILETIME user);

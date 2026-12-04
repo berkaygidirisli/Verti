@@ -171,7 +171,7 @@ button, input { font: inherit; color: inherit; }
 .agenda-item .event-time { margin-right: 6px; }
 .agenda-row { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 12px; background: var(--soft); }
 .agenda-row .agenda-item { flex: 1; min-width: 0; background: transparent; }
-.agenda-row:hover .agenda-remove, .agenda-remove[data-armed] { opacity: 1; }
+.agenda-row:hover .agenda-remove, .agenda-row.hovered .agenda-remove, .agenda-remove[data-armed] { opacity: 1; }
 .agenda-remove { flex-shrink: 0; }
 .agenda-remove[data-armed] { width: auto; padding: 0 10px; color: var(--accent); font-weight: 600; }
 
@@ -184,7 +184,7 @@ button, input { font: inherit; color: inherit; }
 .todo-item.done label { color: var(--muted); text-decoration: line-through; }
 .todo-item.just-done { animation: settle .35s ease; }
 .todo-remove { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; opacity: 0; transition: opacity .2s; }
-.todo-item:hover .todo-remove, .todo-remove:focus-visible { opacity: 1; }
+.todo-item:hover .todo-remove, .todo-item.hovered .todo-remove, .todo-remove:focus-visible { opacity: 1; }
 @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(.98); } 100% { transform: scale(1); } }
 
 .todo-form { margin-top: 12px; }
@@ -204,7 +204,7 @@ button, input { font: inherit; color: inherit; }
   width: 100%; padding: 8px 10px; margin: 0; box-sizing: border-box;
   border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.plan-open:hover, .plan-open:focus-visible { background: var(--soft); }
+.plan-open:hover, .plan-open.hovered, .plan-open:focus-visible { background: var(--soft); }
 .plan-open .meter-row { font-size: 15px; margin-bottom: 8px; }
 .plan-open .meter-track { height: 8px; border-radius: 4px; }
 .plan-open .meter-track, .plan-open .meter-fill { display: block; }
@@ -245,7 +245,7 @@ button, input { font: inherit; color: inherit; }
 }
 .photo-nav.prev { left: 10px; }
 .photo-nav.next { right: 10px; }
-.photo-frame:hover .photo-nav, .photo-nav:focus-visible { opacity: .9; }
+.photo-frame:hover .photo-nav, .photo-frame.hovered .photo-nav, .photo-nav:focus-visible { opacity: .9; }
 .folder-list { list-style: none; margin: 0 0 8px; padding: 0; }
 .folder-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 14px; }
 .folder-item .todo-remove { opacity: 1; }
@@ -269,7 +269,7 @@ body.no-anim .marquee > span { display: inline; }
    and the volume bar, and the buttons span the bars' width. */
 .music-controls { display: flex; justify-content: space-between; margin: auto 0; }
 .music-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.music-btn:hover:not(:disabled) { background: var(--soft); }
+.music-btn:is(:hover, .hovered):not(:disabled) { background: var(--soft); }
 .music-btn.play { background: var(--accent); color: var(--on-accent); }
 .music-btn:disabled { opacity: .4; cursor: default; }
 .music-btn.toggle { color: var(--muted); }

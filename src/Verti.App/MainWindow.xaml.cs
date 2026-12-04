@@ -1,5 +1,4 @@
 ﻿using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -14,9 +13,10 @@ namespace Verti;
 
 /// <summary>
 /// Hosts the web dashboard. Three states:
-///  - Wallpaper: attached behind the desktop icons.
-///  - In use: a click on empty desktop over Verti lifts it into a normal window and replays the click,
-///    so widgets can be clicked and typed in. When another window takes focus, it goes back to wallpaper.
+///  - Wallpaper: attached behind the desktop icons, and usable: the mouse over Verti (where no icon or window
+///    covers it) is posted to WebView2, so cards can be clicked, hovered and scrolled while the icons stay on top.
+///  - In use: clicking a text field lifts Verti into a normal window, so keys reach it. When another window takes
+///    focus, it goes back to wallpaper.
 ///  - Layout mode (a hotkey, Win + Shift + D by default): a topmost window for moving, resizing, hiding and showing cards.
 /// </summary>
 public partial class MainWindow : Window
@@ -41,11 +41,14 @@ public partial class MainWindow : Window
     private Win32.RECT _monitor;
     private string _layoutPath = "";
     private bool _editMode;
-    private bool _inUse;
-    private DesktopClickWatcher? _clicks;
+    private DesktopMouseWatcher? _mouse;
+    private DesktopKeyboard? _keyboard;
+    private IntPtr _input; // WebView2's input window, where the mouse is posted while Verti is wallpaper
+    private Task<bool>? _press; // a left press over Verti: true once it was forwarded
+    private bool _pressing, _hovering;
     private TrayIcon? _tray;
     private string _attachMethod = "none";
-    private string _monitorText = "";
+    private string _monitorDevice = "";
     private (double Lat, double Lon)? _where; // for sunset; null = fixed 07:00 / 19:00
     private bool _night;
     private bool _relaunching;
@@ -80,7 +83,6 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await InitWebViewAsync();
         Closing += (_, _) => _closing = true;
         Closed += OnClosed;
-        Deactivated += OnDeactivated;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
     }
@@ -136,7 +138,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void ReattachIfLost()
     {
-        if (_editMode || _inUse) return;
+        if (_editMode) return;
         var parent = Win32.GetParent(_hwnd);
         if (parent != IntPtr.Zero && Win32.IsWindow(parent) || !WallpaperHost.DesktopReady()) return;
         // Explorer going down takes WebView2's window with it, even when ours survives: then only a fresh start helps.
@@ -220,17 +222,27 @@ public partial class MainWindow : Window
         if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
             DebugLog.Write($"could not register {Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey)} (already in use?)");
 
-        var monitor = MonitorService.Pick(_settings.MonitorDevice);
-        _monitorText = $"{monitor.Device.Replace(@"\\.\DISPLAY", "Display ")} · {monitor.Bounds.Width}×{monitor.Bounds.Height} {(monitor.IsPortrait ? "portrait" : "landscape")}";
+        UseMonitor(MonitorService.Pick(_settings.MonitorDevice));
+        EnterWallpaperMode();
+        _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
+        _keyboard = new DesktopKeyboard(OnKeyCommand);
+        _tray = new TrayIcon(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
+    }
+
+    /// <summary>Takes this monitor's area and its own saved layout.</summary>
+    private void UseMonitor(MonitorInfo monitor)
+    {
+        _monitorDevice = monitor.Device;
         _monitor = monitor.Bounds;
         // One pixel short of the monitor: a focused window covering a whole monitor counts as fullscreen, and
         // Windows then drops that monitor's taskbar behind it. The missing row is under the taskbar anyway.
         _monitor.Bottom -= 1;
-        _layoutPath = LayoutStore.PathFor(monitor.Device, _monitor.Height > _monitor.Width);
-        EnterWallpaperMode();
-        _clicks = new DesktopClickWatcher(OnDesktopClick, OnDesktopWheel);
-        _tray = new TrayIcon(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
+        _layoutPath = LayoutStore.PathFor(monitor.Device, monitor.IsPortrait);
+        if (_mouse is not null) _mouse.Area = _monitor;
     }
+
+    private static string MonitorText(MonitorInfo m) =>
+        $"{m.Device.Replace(@"\\.\DISPLAY", "Display ")} · {m.Bounds.Width}×{m.Bounds.Height} {(m.IsPortrait ? "portrait" : "landscape")}{(m.IsPrimary ? " · main" : "")}";
 
     private async Task InitWebViewAsync()
     {
@@ -270,7 +282,6 @@ public partial class MainWindow : Window
     private void EnterWallpaperMode()
     {
         _editMode = false;
-        _inUse = false;
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; // e.g. after Win + D
         if (!WallpaperHost.Attach(_hwnd, _monitor, out _attachMethod))
         {
@@ -285,30 +296,21 @@ public partial class MainWindow : Window
     private void EnterEditMode()
     {
         _editMode = true;
-        _inUse = false;
-        WallpaperHost.Detach(_hwnd, _monitor, topmost: true);
+        if (_keyboard is not null) _keyboard.Active = false;
+        WallpaperHost.Detach(_hwnd, _monitor);
         Activate();
         Post("mode", new { edit = true, attach = AttachForUi });
         UpdateMemoryLevel();
     }
 
-    /// <summary>Out of the wallpaper into a normal window, to click and type in the widgets.</summary>
-    private void EnterUseMode()
-    {
-        WallpaperHost.Detach(_hwnd, _monitor, topmost: false);
-        _inUse = true; // from here on, WndProc keeps it from rising above other windows
-        UpdateMemoryLevel();
-        Activate();
-    }
-
     /// <summary>
     /// As wallpaper, WebView2 is told to keep its memory low (it trims caches; pages keep running); while the widgets
-    /// are in use or being arranged it works normally, so they respond at full speed.
+    /// are being arranged it works normally, so they respond at full speed.
     /// </summary>
     private void UpdateMemoryLevel()
     {
         if (Web.CoreWebView2 is not { } core) return;
-        core.MemoryUsageTargetLevel = _inUse || _editMode ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+        core.MemoryUsageTargetLevel = _editMode ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
     }
 
     private void ToggleLayoutMode()
@@ -317,52 +319,118 @@ public partial class MainWindow : Window
         else EnterEditMode();
     }
 
-    private void OpenSettings()
+    private void OpenSettings() => Post("openSettings", new { });
+
+    /// <summary>
+    /// The mouse over Verti while it is wallpaper: Verti stays below the desktop icons and gets the mouse posted to
+    /// WebView2's input window, wherever no icon or window covers it. Keys reach a focused text field through
+    /// <see cref="DesktopKeyboard"/>; any press that doesn't go to Verti ends the typing (blurField).
+    /// </summary>
+    private void OnDesktopMouse(int msg, Win32.POINT p, int wheel)
     {
-        if (!_editMode && !_inUse) EnterUseMode();
-        Post("openSettings", new { });
+        if (_editMode) return;
+        var over = p.X >= _monitor.Left && p.X < _monitor.Right && p.Y >= _monitor.Top && p.Y < _monitor.Bottom && WallpaperHost.IsDesktopAt(p);
+        switch (msg)
+        {
+            case Win32.WM_MOUSEMOVE when over:
+                Forward(msg, p, _pressing ? Win32.MK_LBUTTON : 0);
+                // Windows ends Chromium's own hover at once (the cursor is really over the icon layer), so the page
+                // gets the position and marks what is under it (.hovered, app.js).
+                Win32.ScreenToClient(_hwnd, ref p);
+                Post("pointer", new { x = p.X, y = p.Y });
+                _hovering = true;
+                break;
+            case Win32.WM_MOUSEMOVE when _hovering:
+                EndHover();
+                break;
+            case Win32.WM_LBUTTONDOWN when over:
+                _press = PressAsync(p);
+                break;
+            case Win32.WM_LBUTTONDOWN when !OursAt(p): // not Verti's own popups, like a dropdown's list
+                EndTyping();
+                break;
+            case Win32.WM_LBUTTONUP when _press is { } press:
+                _press = null;
+                ReleaseAsync(press, p);
+                break;
+            case Win32.WM_MOUSEWHEEL when over:
+                // A posted wheel is lost: Chromium re-routes it to the window under the cursor, the icon layer.
+                // The page scrolls whatever is under the point instead.
+                Win32.ScreenToClient(_hwnd, ref p);
+                Post("wheel", new { x = p.X, y = p.Y, delta = wheel });
+                break;
+        }
     }
 
-    /// <summary>A click landed on empty desktop over Verti: lift it out of the wallpaper and replay the click on it.</summary>
-    private async void OnDesktopClick(Win32.POINT p)
+    private void EndHover()
     {
-        if (_editMode || _inUse || p.X < _monitor.Left || p.X >= _monitor.Right || p.Y < _monitor.Top || p.Y >= _monitor.Bottom) return;
-        await Task.Delay(60); // let Explorer finish the click first: it selects an icon, or clears the selection
-        if (_editMode || _inUse || !WallpaperHost.IsEmptyDesktopAt(p)) return;
-        EnterUseMode();
-        WallpaperHost.ClickAt(p); // activates Verti if EnterUseMode couldn't, like a user click would
-        DebugLog.Write("lifted and replayed click");
+        if (!_hovering) return;
+        Win32.PostMessage(InputWindow(), Win32.WM_MOUSELEAVE, IntPtr.Zero, IntPtr.Zero);
+        Post("pointer", null);
+        _hovering = false;
     }
 
-    /// <summary>The wheel turned over empty desktop on Verti: lift it and replay the turn, so lists scroll without a click first.</summary>
-    private void OnDesktopWheel(Win32.POINT p, int delta)
+    /// <summary>Forwards a press unless it selected an icon: Explorer handles the click first (selects, or clears the selection).</summary>
+    private async Task<bool> PressAsync(Win32.POINT p)
     {
-        if (_editMode || _inUse || p.X < _monitor.Left || p.X >= _monitor.Right || p.Y < _monitor.Top || p.Y >= _monitor.Bottom) return;
-        if (!WallpaperHost.IsDesktopAt(p)) return;
-        EnterUseMode();
-        WallpaperHost.WheelAt(p, delta);
+        await Task.Delay(60);
+        if (_editMode) return false;
+        if (!WallpaperHost.IsEmptyDesktopAt(p))
+        {
+            EndTyping(); // an icon was clicked
+            return false;
+        }
+        Forward(Win32.WM_LBUTTONDOWN, p, Win32.MK_LBUTTON);
+        _pressing = true;
+        return true;
     }
 
-    /// <summary>Back to the wallpaper once focus moves to another app (not to Verti's own popups, like a date picker).</summary>
-    private async void OnDeactivated(object? sender, EventArgs e)
+    private async void ReleaseAsync(Task<bool> press, Win32.POINT p)
     {
-        if (!_inUse) return;
-        await Task.Delay(150);
-        DebugLog.Write($"deactivated; active={IsActive} foreground={ForegroundProcess()}");
-        if (!_inUse || IsActive || IsOursForeground()) return;
-        EnterWallpaperMode();
+        if (!await press) return;
+        _pressing = false;
+        Forward(Win32.WM_LBUTTONUP, p, 0);
     }
 
-    private static string ForegroundProcess()
+    /// <summary>Posts a mouse message to WebView2's input window, at a point given on screen.</summary>
+    private void Forward(int msg, Win32.POINT p, int wParam)
     {
-        Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out var pid);
-        try { return System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return pid.ToString(); }
+        var target = InputWindow();
+        if (target == IntPtr.Zero) return;
+        Win32.ScreenToClient(target, ref p);
+        Win32.PostMessage(target, msg, wParam, (p.Y & 0xFFFF) << 16 | p.X & 0xFFFF);
     }
 
-    private bool IsOursForeground()
+    private bool OursAt(Win32.POINT p)
     {
-        Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out var pid);
+        Win32.GetWindowThreadProcessId(Win32.WindowFromPoint(p), out var pid);
         return pid == Environment.ProcessId || pid == Web.CoreWebView2?.BrowserProcessId;
+    }
+
+    private void EndTyping()
+    {
+        if (_keyboard is not { Active: true }) return;
+        _keyboard.Active = false;
+        Post("blurField", new { });
+    }
+
+    /// <summary>A Ctrl shortcut typed into a Verti text field; the page carries it out (paste brings the clipboard's text).</summary>
+    private void OnKeyCommand(string name)
+    {
+        string? text = null;
+        if (name == "paste")
+        {
+            try { text = Clipboard.ContainsText() ? Clipboard.GetText() : null; } catch (Exception ex) { DebugLog.Write($"clipboard: {ex.Message}"); }
+            if (text is null) return;
+        }
+        Post("keyCommand", new { name, text });
+    }
+
+    /// <summary>WebView2's input window (Chromium's), found again when WebView2 makes a new one.</summary>
+    private IntPtr InputWindow()
+    {
+        if (!Win32.IsWindow(_input)) _input = WallpaperHost.FindChild(_hwnd, "Chrome_RenderWidgetHostHWND");
+        return _input;
     }
 
     // ---------- Messaging with the web UI ----------
@@ -417,7 +485,7 @@ public partial class MainWindow : Window
         night = _night,
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
-        monitor = _monitorText,
+        monitor = MonitorText(MonitorService.Pick(_monitorDevice)),
     };
 
     private void Post(string type, object? payload)
@@ -574,6 +642,16 @@ public partial class MainWindow : Window
                 break;
             }
 
+            case "keyboard" when data.ValueKind == JsonValueKind.Object && _keyboard is not null: // a text field got or lost focus
+                _keyboard.Target = InputWindow();
+                _keyboard.Active = !_editMode && data.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.True;
+                break;
+
+            case "setClipboard" when data.ValueKind == JsonValueKind.Object: // Ctrl + C / X in a text field
+                if (data.TryGetProperty("text", out var clip) && clip.ValueKind == JsonValueKind.String && clip.GetString() is { Length: > 0 and <= 100_000 } copied)
+                    try { Clipboard.SetText(copied); } catch (Exception ex) { DebugLog.Write($"clipboard: {ex.Message}"); }
+                break;
+
             case "setHotkey" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("modifiers", out var mods) && mods.ValueKind == JsonValueKind.Number && mods.TryGetUInt32(out var m)
                     && data.TryGetProperty("key", out var vk) && vk.ValueKind == JsonValueKind.Number && vk.TryGetUInt32(out var k))
@@ -655,16 +733,9 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        // In use, Verti takes clicks and keys but stays behind other windows, like the wallpaper it is.
         if (msg == Win32.WM_DESTROY && !_closing) Relaunch();
         if (msg == Win32.WM_WINDOWPOSCHANGING) WallpaperHost.OnWindowPosChanging(hwnd, lParam);
-        if (msg == Win32.WM_WINDOWPOSCHANGING && _inUse)
-        {
-            var pos = Marshal.PtrToStructure<Win32.WINDOWPOS>(lParam);
-            pos.flags |= Win32.SWP_NOZORDER;
-            Marshal.StructureToPtr(pos, lParam, false);
-        }
-        else if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
+        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
         {
             ToggleLayoutMode();
             handled = true;
@@ -676,7 +747,8 @@ public partial class MainWindow : Window
     {
         _statsTimer.Stop();
         _serverTimer.Stop();
-        _clicks?.Dispose();
+        _mouse?.Dispose();
+        _keyboard?.Dispose();
         _tray?.Dispose();
         _events.Dispose();
         _todos.Dispose();

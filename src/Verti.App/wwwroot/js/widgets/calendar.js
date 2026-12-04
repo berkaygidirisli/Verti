@@ -117,6 +117,14 @@ function fitWeek() {
   }
 }
 
+// Leaving the row cancels an armed delete. Not 'mouseleave': as wallpaper, Windows reports a leave after every
+// mouse move the host forwards (app.js), so this checks where the pointer actually is.
+document.addEventListener('pointermove', (e) => {
+  for (const b of document.querySelectorAll('.agenda-remove[data-armed]')) {
+    if (!b.closest('.agenda-row').contains(e.target)) b.dispatchEvent(new Event('disarm'));
+  }
+});
+
 function renderAgenda() {
   const isToday = selected === dayKey(today);
   $('agendaTitle').textContent = isToday
@@ -139,7 +147,7 @@ function renderAgenda() {
       remove.setAttribute('aria-label', `Delete "${ev.title}"`);
     };
     remove.addEventListener('blur', disarm);
-    li.addEventListener('mouseleave', disarm);
+    remove.addEventListener('disarm', disarm);
     li.append(eventButton(ev, 'agenda-item'), remove);
     return li;
   }));

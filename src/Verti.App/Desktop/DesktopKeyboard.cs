@@ -1,0 +1,115 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Threading;
+using Verti.Native;
+
+namespace Verti.Desktop;
+
+/// <summary>
+/// Typing into Verti while it stays below the desktop icons. While a Verti text field has focus (<see cref="Active"/>)
+/// and the desktop is the active window, a low-level keyboard hook takes the keys and posts them to WebView2's input
+/// window: characters as WM_CHAR, made with the real keyboard layout and Shift/AltGr/Caps Lock state, other keys
+/// (Backspace, arrows, Enter, Tab, Escape…) as key presses. Ctrl shortcuts go to the page (<c>onCommand</c>), since
+/// Chromium can't see Ctrl held for a posted key. Win and Alt shortcuts stay with Windows. The hook runs on its own
+/// thread, like <see cref="DesktopMouseWatcher"/>.
+/// </summary>
+internal sealed class DesktopKeyboard : IDisposable
+{
+    private static readonly Dictionary<uint, string> Commands = new()
+    {
+        [0x41] = "selectAll", [0x43] = "copy", [0x58] = "cut", [0x56] = "paste", [0x5A] = "undo", [0x59] = "redo",
+    };
+
+    private readonly Win32.LowLevelKeyboardProc _proc; // kept in a field: Windows holds a pointer to it
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly Action<string> _onCommand;
+    private readonly HashSet<uint> _charKeys = []; // keys sent as WM_CHAR: their release is swallowed, not posted
+    private IntPtr _hook;
+    private uint _threadId;
+
+    /// <summary>A Verti text field has focus. Set from the UI thread.</summary>
+    public volatile bool Active;
+    /// <summary>WebView2's input window. Set from the UI thread.</summary>
+    public IntPtr Target;
+
+    public DesktopKeyboard(Action<string> onCommand)
+    {
+        _proc = Hook;
+        _onCommand = onCommand;
+        new Thread(Run) { IsBackground = true, Name = "Verti keyboard hook" }.Start();
+    }
+
+    private void Run()
+    {
+        _threadId = Win32.GetCurrentThreadId();
+        _hook = Win32.SetWindowsHookEx(Win32.WH_KEYBOARD_LL, _proc, Win32.GetModuleHandle(null), 0);
+        if (_hook == IntPtr.Zero)
+        {
+            Services.DebugLog.Write($"keyboard hook failed ({Marshal.GetLastWin32Error()})");
+            return;
+        }
+        while (Win32.GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { } // the hook is called from this loop
+        Win32.UnhookWindowsHookEx(_hook);
+    }
+
+    private IntPtr Hook(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code < 0 || !Active || Target == IntPtr.Zero || !DesktopInFront()) return Win32.CallNextHookEx(_hook, code, wParam, lParam);
+        var k = Marshal.PtrToStructure<Win32.KBDLLHOOKSTRUCT>(lParam);
+        var down = (int)wParam is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN;
+        var vk = k.vkCode;
+
+        // Modifiers pass, so Windows keeps their state; so do Win and Alt shortcuts (Alt+Tab, Win+D…).
+        bool Held(int key) => Win32.GetAsyncKeyState(key) < 0;
+        var ctrl = Held(0x11);
+        var alt = Held(0x12);
+        if (vk is >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 || Held(0x5B) || Held(0x5C) || alt && !ctrl)
+            return Win32.CallNextHookEx(_hook, code, wParam, lParam);
+
+        if (ctrl && !alt) // Ctrl alone (Ctrl + Alt is AltGr, which makes characters)
+        {
+            if (down && Commands.TryGetValue(vk, out var command)) _dispatcher.BeginInvoke(_onCommand, command);
+            return 1;
+        }
+
+        var keyLParam = (IntPtr)(1 | (k.scanCode & 0xFF) << 16 | (k.flags & 1) << 24);
+        if (down)
+        {
+            // VK_PACKET: a character sent as such (touch keyboard, SendInput's Unicode keys); it sits in scanCode.
+            var text = vk == 0xE7 ? ((char)k.scanCode).ToString() : Translate(vk, k.scanCode);
+            if (text.Length > 0 && !char.IsControl(text[0]))
+            {
+                _charKeys.Add(vk);
+                foreach (var c in text) Win32.PostMessage(Target, Win32.WM_CHAR, c, keyLParam);
+            }
+            else Win32.PostMessage(Target, Win32.WM_KEYDOWN, (IntPtr)vk, keyLParam);
+        }
+        else if (!_charKeys.Remove(vk))
+            Win32.PostMessage(Target, Win32.WM_KEYUP, (IntPtr)vk, keyLParam | unchecked((IntPtr)0xC0000000));
+        return 1; // the desktop doesn't get it (it would select icons by name)
+    }
+
+    /// <summary>The characters this key makes now, in the active window's keyboard layout ("" for a dead or non-character key).</summary>
+    private static string Translate(uint vk, uint scanCode)
+    {
+        var state = new byte[256];
+        foreach (var key in new[] { 0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 })
+            if (Win32.GetAsyncKeyState(key) < 0) state[key] = 0x80;
+        if ((Win32.GetKeyState(0x14) & 1) != 0) state[0x14] = 1; // Caps Lock on
+        var layout = Win32.GetKeyboardLayout(Win32.GetWindowThreadProcessId(Win32.GetForegroundWindow(), out _));
+        var buffer = new StringBuilder(8);
+        // Flag 4: leave the keyboard state alone, so dead keys still work in other apps.
+        var n = Win32.ToUnicodeEx(vk, scanCode, state, buffer, buffer.Capacity, 4, layout);
+        return n > 0 ? buffer.ToString(0, n) : "";
+    }
+
+    /// <summary>The desktop (no app window) is the active window: where keys go after a click on Verti.</summary>
+    private static bool DesktopInFront()
+    {
+        var name = new StringBuilder(32);
+        Win32.GetClassName(Win32.GetForegroundWindow(), name, name.Capacity);
+        return name.ToString() is "Progman" or "WorkerW";
+    }
+
+    public void Dispose() => Win32.PostThreadMessage(_threadId, Win32.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+}
