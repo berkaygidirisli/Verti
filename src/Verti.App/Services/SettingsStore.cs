@@ -69,6 +69,21 @@ public static class SettingsStore
         return new AppSettings();
     }
 
-    public static void Save(AppSettings settings) =>
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, Options));
+    public static void Save(AppSettings settings) => WriteSafely(FilePath, JsonSerializer.Serialize(settings, Options));
+
+    /// <summary>
+    /// Writes a whole file so a crash or power cut mid-write leaves the old file, never an empty one: the text goes to
+    /// a temporary file first, which then replaces the real one in one step.
+    /// </summary>
+    public static void WriteSafely(string path, string text)
+    {
+        var temp = path + ".tmp";
+        using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            file.Write(bytes);
+            file.Flush(flushToDisk: true); // on the disk before the swap, not only in Windows' cache
+        }
+        File.Move(temp, path, overwrite: true);
+    }
 }
