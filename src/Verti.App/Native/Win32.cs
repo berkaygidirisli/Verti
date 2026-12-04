@@ -213,6 +213,8 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
 
     public const int WM_DESTROY = 0x0002;
 

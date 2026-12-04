@@ -140,7 +140,12 @@ public partial class MainWindow : Window
     {
         if (_editMode) return;
         var parent = Win32.GetParent(_hwnd);
-        if (parent != IntPtr.Zero && Win32.IsWindow(parent) || !WallpaperHost.DesktopReady()) return;
+        if (parent != IntPtr.Zero && Win32.IsWindow(parent))
+        {
+            KeepOnMonitor();
+            return;
+        }
+        if (!WallpaperHost.DesktopReady()) return;
         // Explorer going down takes WebView2's window with it, even when ours survives: then only a fresh start helps.
         if (!Win32.IsWindow(_hwnd) || !WebViewAlive())
         {
@@ -149,6 +154,24 @@ public partial class MainWindow : Window
         }
         DebugLog.Write($"wallpaper not attached ({_attachMethod}); attaching again");
         EnterWallpaperMode();
+    }
+
+    /// <summary>
+    /// Follows the monitor when screens change under Verti: at login a second monitor can come up (or move) after
+    /// Verti placed itself, which left it off its screen.
+    /// </summary>
+    private void KeepOnMonitor()
+    {
+        var monitor = MonitorService.Pick(_settings.MonitorDevice);
+        var want = monitor.Bounds;
+        want.Bottom -= 1; // as UseMonitor
+        Win32.GetWindowRect(_hwnd, out var now);
+        if (monitor.Device == _monitorDevice && now.Equals(want)) return;
+        DebugLog.Write($"screens changed: {monitor.Device} at {want.Left},{want.Top}; was at {now.Left},{now.Top}; placing again");
+        UseMonitor(monitor);
+        EnterWallpaperMode();
+        Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+        Post("settings", SettingsMessage());
     }
 
     private bool WebViewAlive()
