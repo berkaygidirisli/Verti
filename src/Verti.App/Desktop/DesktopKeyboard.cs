@@ -24,8 +24,17 @@ internal sealed class DesktopKeyboard : IDisposable
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly Action<string> _onCommand;
     private readonly HashSet<uint> _charKeys = []; // keys sent as WM_CHAR: their release is swallowed, not posted
+    // Accent (dead) key → its combining mark. ' and " are US-International's.
+    private static readonly Dictionary<char, char> Marks = new()
+    {
+        ['`'] = '̀', ['´'] = '́', ['\''] = '́', ['^'] = '̂', ['~'] = '̃', ['¨'] = '̈',
+        ['"'] = '̈', ['˘'] = '̆', ['˙'] = '̇', ['°'] = '̊', ['˝'] = '̋', ['ˇ'] = '̌',
+        ['¸'] = '̧', ['˛'] = '̨',
+    };
+
     private IntPtr _hook;
     private uint _threadId;
+    private char _dead; // the accent key waiting for its character; hook thread only
 
     /// <summary>A Verti text field has focus. Set from the UI thread.</summary>
     public volatile bool Active;
@@ -76,7 +85,16 @@ internal sealed class DesktopKeyboard : IDisposable
         if (down)
         {
             // VK_PACKET: a character sent as such (touch keyboard, SendInput's Unicode keys); it sits in scanCode.
-            var text = vk == 0xE7 ? ((char)k.scanCode).ToString() : Translate(vk, k.scanCode);
+            var dead = '\0';
+            var text = vk == 0xE7 ? ((char)k.scanCode).ToString() : Translate(vk, k.scanCode, out dead);
+            if (dead != '\0') // an accent key (^ on Turkish Q): it waits for the next character
+            {
+                _charKeys.Add(vk);
+                _dead = dead;
+                return 1;
+            }
+            if (_dead != '\0' && text.Length > 0 && !char.IsControl(text[0])) text = Compose(_dead, text);
+            _dead = '\0';
             if (text.Length > 0 && !char.IsControl(text[0]))
             {
                 _charKeys.Add(vk);
@@ -89,9 +107,28 @@ internal sealed class DesktopKeyboard : IDisposable
         return 1; // the desktop doesn't get it (it would select icons by name)
     }
 
-    /// <summary>The characters this key makes now, in the active window's keyboard layout ("" for a dead or non-character key).</summary>
-    private static string Translate(uint vk, uint scanCode)
+    /// <summary>
+    /// An accent key's character with the next one, as Windows would: ^ then a → â, ^ then space → ^, ^ then x → ^x.
+    /// Composed here because the hook leaves Windows' own dead-key state alone (flag 4 in <see cref="Translate"/>).
+    /// </summary>
+    internal static string Compose(char dead, string text)
     {
+        if (text == " ") return dead.ToString();
+        if (Marks.TryGetValue(dead, out var mark))
+        {
+            var composed = (text[0] + mark.ToString()).Normalize(NormalizationForm.FormC);
+            if (composed.Length == 1) return composed + text[1..];
+        }
+        return dead + text;
+    }
+
+    /// <summary>
+    /// The characters this key makes now, in the active window's keyboard layout ("" for a non-character key).
+    /// An accent (dead) key gives "" and its own character in <paramref name="dead"/>.
+    /// </summary>
+    private static string Translate(uint vk, uint scanCode, out char dead)
+    {
+        dead = '\0';
         var state = new byte[256];
         foreach (var key in new[] { 0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 })
             if (Win32.GetAsyncKeyState(key) < 0) state[key] = 0x80;
@@ -100,6 +137,7 @@ internal sealed class DesktopKeyboard : IDisposable
         var buffer = new StringBuilder(8);
         // Flag 4: leave the keyboard state alone, so dead keys still work in other apps.
         var n = Win32.ToUnicodeEx(vk, scanCode, state, buffer, buffer.Capacity, 4, layout);
+        if (n < 0 && buffer.Length > 0) dead = buffer[0];
         return n > 0 ? buffer.ToString(0, n) : "";
     }
 
