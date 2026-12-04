@@ -1,14 +1,15 @@
 // Settings › Accounts: Google sign-in, switching and sync status. The host does the work (GoogleSync.cs).
 import * as bridge from './bridge.js';
+import { t, locale } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
 
 const ago = (iso) => {
   const min = Math.round((Date.now() - new Date(iso)) / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  return `at ${new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  if (min < 1) return t('just now');
+  if (min < 60) return t('{0} min ago', min);
+  return t('at {0}', new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
 };
 
 export function renderGoogle(s) {
@@ -19,23 +20,23 @@ export function renderGoogle(s) {
   $('googleName').textContent = active ? `Google · ${active.email}` : 'Google';
   $('googleAvatar').textContent = (active?.email ?? 'G')[0].toUpperCase();
   $('googleStatus').textContent =
-    s.busy ? (active ? 'Syncing…' : s.status || 'Signing in…') :
+    s.busy ? (active ? t('Syncing…') : s.status || t('Signing in…')) :
     s.status ? s.status :
-    !s.configured ? 'Not set up yet: google-client.json is missing from %AppData%\\Verti.' :
-    !active ? 'Not connected. Calendar and to-dos stay on this PC.' :
-    `Calendar and Tasks syncing · last sync ${s.lastSync ? ago(s.lastSync) : 'pending'}`;
+    !s.configured ? t('Not set up yet: google-client.json is missing from %AppData%\\Verti.') :
+    !active ? t('Not connected. Calendar and to-dos stay on this PC.') :
+    t('Calendar and Tasks syncing · last sync {0}', s.lastSync ? ago(s.lastSync) : t('pending'));
 
   $('googleSwitch').hidden = others.length === 0;
   $('googleSyncNow').hidden = !active;
   $('googleSignOut').hidden = !active;
   for (const id of ['googleSyncNow', 'googleSignOut', 'googleSwitch']) $(id).disabled = s.busy;
   // While the browser sign-in is open, Add becomes Cancel (e.g. the tab was closed).
-  $('googleAdd').textContent = s.signingIn ? 'Cancel sign-in' : 'Add account';
+  $('googleAdd').textContent = s.signingIn ? t('Cancel sign-in') : t('Add account');
   $('googleAdd').disabled = s.busy && !s.signingIn;
 
   $('googleOthers').replaceChildren(...others.map((a) => {
     const li = document.createElement('li');
-    const use = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: `Use ${a.email}` });
+    const use = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: t('Use {0}', a.email) });
     use.disabled = s.busy;
     use.addEventListener('click', () => bridge.send('googleUseAccount', { key: a.key }));
     li.append(use);
@@ -63,8 +64,8 @@ export function initAccounts() {
   const signOut = $('googleSignOut');
   signOut.addEventListener('click', () => {
     if (!signOut.dataset.armed) {
-      Object.assign(signOut, { textContent: 'Sure? Sign out' }).dataset.armed = '1';
-      setTimeout(() => { delete signOut.dataset.armed; signOut.textContent = 'Sign out'; }, 4000);
+      Object.assign(signOut, { textContent: t('Sure? Sign out') }).dataset.armed = '1';
+      setTimeout(() => { delete signOut.dataset.armed; signOut.textContent = t('Sign out'); }, 4000);
       return;
     }
     bridge.send('googleSignOut', { key: state.active });

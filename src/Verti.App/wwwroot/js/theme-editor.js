@@ -1,17 +1,18 @@
 // Custom theme editor (Settings → Appearance → Custom…): a color per theme token, previewed live, with a note
 // when a text color falls under the 4.5:1 contrast the themes keep.
 import { themes, applyTheme } from './themes.js';
+import { t, num } from './i18n.js';
 
-const LABELS = {
+const LABELS = Object.fromEntries(Object.entries({
   bg: 'Background', card: 'Cards', line: 'Lines', text: 'Text', muted: 'Muted text', accent: 'Accent',
   'on-accent': 'On accent', track: 'Bar track', soft: 'Soft fill',
-};
+}).map(([k, v]) => [k, t(v)]));
 // [foreground, background, what it is]
 const PAIRS = [
   ['text', 'bg', 'Text on background'], ['text', 'card', 'Text on cards'],
   ['muted', 'bg', 'Muted text on background'], ['muted', 'card', 'Muted text on cards'],
   ['on-accent', 'accent', 'Text on accent'], ['accent', 'card', 'Accent on cards'],
-];
+].map(([fg, bg, what]) => [fg, bg, t(what)]);
 
 function luminance(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => {
@@ -54,8 +55,8 @@ function read() {
 function note(tokens) {
   const low = PAIRS.map(([fg, bg, what]) => [what, contrast(tokens[fg], tokens[bg])]).filter(([, r]) => r < 4.5);
   document.getElementById('contrastNote').textContent = low.length
-    ? `Hard to read (under 4.5:1): ${low.map(([what, r]) => `${what} ${r.toFixed(1)}:1`).join(', ')}.`
-    : 'All text colors are easy to read.';
+    ? t('Hard to read (under 4.5:1): {0}.', low.map(([what, r]) => `${what} ${num(r)}:1`).join(', '))
+    : t('All text colors are easy to read.');
 }
 
 /** Fills the editor with the custom theme's colors. */

@@ -4,9 +4,11 @@
 // x hides it, and the banner lists hidden cards to bring back.
 // Cards always fall upward to fill gaps.
 
+import { t } from './i18n.js';
+
 const COLS = 4;
 const MIN_H = 4;
-const NAMES = { calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server' };
+const NAMES = Object.fromEntries(Object.entries({ calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server' }).map(([k, v]) => [k, t(v)]));
 
 // Tall screens: matches the original two-column look.
 const TALL = [
@@ -91,10 +93,10 @@ function render() {
   }
   const hidden = items.filter((i) => i.hidden);
   shelf.hidden = !hidden.length;
-  shelf.replaceChildren('Hidden:', ...hidden.map((it) => {
+  shelf.replaceChildren(t('Hidden:'), ...hidden.map((it) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[it.id]}` });
     b.dataset.widget = it.id;
-    b.setAttribute('aria-label', `Show ${NAMES[it.id]}`);
+    b.setAttribute('aria-label', t('Show {0}', NAMES[it.id]));
     return b;
   }));
 }
@@ -122,7 +124,7 @@ export function initLayout(onSave) {
   save = onSave;
   for (const card of cards.values()) {
     card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div>'
-      + `<button type="button" class="card-hide" aria-label="Hide ${NAMES[card.dataset.widget]}">×</button>`);
+      + `<button type="button" class="card-hide" aria-label="${t('Hide {0}', NAMES[card.dataset.widget])}">×</button>`);
   }
   grid.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-hide');

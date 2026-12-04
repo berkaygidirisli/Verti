@@ -1,5 +1,6 @@
 // To-do list. Hosted: stored in SQLite by the host. In a plain browser: localStorage.
 import * as bridge from '../bridge.js';
+import { t as tx } from '../i18n.js';
 
 const KEY = 'verti.todos';
 
@@ -57,7 +58,7 @@ export function initTodo() {
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
       removeBtn.className = 'todo-remove';
-      removeBtn.setAttribute('aria-label', `Remove "${t.text}"`);
+      removeBtn.setAttribute('aria-label', tx('Remove "{0}"', t.text));
       removeBtn.textContent = '×';
       removeBtn.addEventListener('click', () => {
         remove(t.id);
@@ -69,7 +70,7 @@ export function initTodo() {
     }));
 
     const done = todos.filter((t) => t.done).length;
-    count.textContent = todos.length ? `${done} of ${todos.length} done` : '';
+    count.textContent = todos.length ? tx('{0} of {1} done', done, todos.length) : '';
   };
 
   add = (text) => {

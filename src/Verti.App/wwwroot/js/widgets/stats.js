@@ -1,4 +1,5 @@
 import { setFill } from '../fill.js';
+import { t, num, pct } from '../i18n.js';
 
 // "This PC" meters (the home server card uses the same ones). Elements are created once and then updated, so the bars glide.
 // Order on the card: CPU, GPU, RAM, then the drives side by side in one row.
@@ -37,7 +38,7 @@ export function createMeters(container) {
   /** Shows CPU (with temperature), RAM and drives from a stats-shaped object; order 2 is left for the GPU. */
   function render(data) {
     set('cpu', 'CPU', data.cpu, withTemp(data.cpu, data.cpuTemp), 1);
-    set('ram', 'RAM', data.ram.totalGb ? (data.ram.usedGb / data.ram.totalGb) * 100 : 0, `${data.ram.usedGb} / ${data.ram.totalGb} GB`, 3);
+    set('ram', 'RAM', data.ram.totalGb ? (data.ram.usedGb / data.ram.totalGb) * 100 : 0, `${num(data.ram.usedGb)} / ${num(data.ram.totalGb)} GB`, 3);
     for (const disk of data.disks ?? []) {
       set(`disk:${disk.name}`, disk.name, (disk.usedGb / disk.totalGb) * 100,
         `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`, 4);
@@ -86,12 +87,12 @@ export function renderStats(data) {
   document.getElementById('pcName').textContent = data.machine ?? '';
   pc.render(data);
   if (data.gpu) pc.set('gpu', 'GPU', data.gpu.load, withTemp(data.gpu.load, data.gpu.temp), 2);
-  processes ??= createList(document.getElementById('pcStats'), 'Top processes');
-  processes.render((data.processes ?? []).map((p) => ({ name: p.name, value: `${p.cpu}%` })));
+  processes ??= createList(document.getElementById('pcStats'), t('Top processes'));
+  processes.render((data.processes ?? []).map((p) => ({ name: p.name, value: pct(p.cpu, 1) })));
 }
 
 /** "24%", or "24% · 34°C" when the temperature is known. */
-const withTemp = (load, temp) => `${Math.round(load)}%` + (temp == null ? '' : ` · ${Math.round(temp)}°C`);
+const withTemp = (load, temp) => pct(load) + (temp == null ? '' : ` · ${Math.round(temp)}°C`);
 
 // Browser preview only: fake numbers so the layout can be worked on without the host.
 export function startMockStats() {

@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     private Task<bool>? _press; // a left press over Verti: true once it was forwarded
     private bool _pressing, _hovering;
     private TrayIcon? _tray;
+    private string? _bootScript; // the script that hands the page its theme and language before it loads
     private string _attachMethod = "none";
     private string _monitorDevice = "";
     private (double Lat, double Lon)? _where; // for sunset; null = fixed 07:00 / 19:00
@@ -64,6 +65,7 @@ public partial class MainWindow : Window
     public MainWindow(AppSettings settings)
     {
         _settings = settings;
+        Strings.Language = settings.Language == "tr" ? "tr" : "en";
         // Start in the theme's background, so launch shows no other color: the window, WebView2's own surface
         // (the variable applies from its very first frame) and, through the injected script below, the page.
         _night = IsNight();
@@ -201,7 +203,7 @@ public partial class MainWindow : Window
     {
         string? error = null;
         if (!Hotkey.IsValid(modifiers, key))
-            error = "Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.";
+            error = Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         else
         {
             Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
@@ -214,7 +216,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                error = $"{Hotkey.Text(modifiers, key)} is taken by Windows or another app.";
+                error = Strings.T("{0} is taken by Windows or another app.", Hotkey.Text(modifiers, key));
                 RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey);
             }
         }
@@ -249,7 +251,7 @@ public partial class MainWindow : Window
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
         _keyboard = new DesktopKeyboard(OnKeyCommand);
-        _tray = new TrayIcon(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
+        _tray = NewTray();
     }
 
     /// <summary>Takes this monitor's area and its own saved layout.</summary>
@@ -265,7 +267,32 @@ public partial class MainWindow : Window
     }
 
     private static string MonitorText(MonitorInfo m) =>
-        $"{m.Device.Replace(@"\\.\DISPLAY", "Display ")} · {m.Bounds.Width}×{m.Bounds.Height} {(m.IsPortrait ? "portrait" : "landscape")}{(m.IsPrimary ? " · main" : "")}";
+        Strings.T("Display {0}", m.Device.Replace(@"\\.\DISPLAY", "")) + $" · {m.Bounds.Width}×{m.Bounds.Height} "
+        + Strings.T(m.IsPortrait ? "portrait" : "landscape") + (m.IsPrimary ? " · " + Strings.T("main") : "");
+
+    /// <summary>
+    /// The page applies the theme and language before it shows anything (app.js, i18n.js), instead of waiting for
+    /// the settings message. Set again when the language changes, as the page then reloads.
+    /// </summary>
+    private async Task SetBootScriptAsync()
+    {
+        var core = Web.CoreWebView2;
+        if (_bootScript is not null) core.RemoveScriptToExecuteOnDocumentCreated(_bootScript);
+        _bootScript = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomTheme)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};");
+    }
+
+    /// <summary>A new language: the tray menu is made again and the page reloads in it (it asks for its data again).</summary>
+    private async void ChangeLanguage()
+    {
+        _tray?.Dispose();
+        _tray = NewTray();
+        await SetBootScriptAsync();
+        Web.CoreWebView2.Reload();
+    }
+
+    private TrayIcon NewTray() =>
+        new(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), ToggleLayoutMode, OpenSettings, () => Application.Current.Shutdown());
 
     private async Task InitWebViewAsync()
     {
@@ -289,9 +316,7 @@ public partial class MainWindow : Window
         core.WebMessageReceived += OnWebMessage;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
-        // The page applies this before it shows anything (app.js), instead of waiting for the settings message.
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomTheme)};");
+        await SetBootScriptAsync();
         core.Navigate("https://verti.local/index.html");
         UpdateMemoryLevel();
         _statsTimer.Start();
@@ -500,7 +525,7 @@ public partial class MainWindow : Window
 
     private object SettingsMessage() => new
     {
-        _settings.Theme, _settings.Animations, _settings.UserName, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
+        _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
         _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen,
@@ -628,7 +653,7 @@ public partial class MainWindow : Window
             {
                 var dialog = new Microsoft.Win32.OpenFolderDialog
                 {
-                    Title = "Add a folder to the photo album",
+                    Title = Strings.T("Add a folder to the photo album"),
                     InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
                 };
                 if (dialog.ShowDialog(this) != true) break;
@@ -654,8 +679,8 @@ public partial class MainWindow : Window
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = "Choose a background image",
-                    Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.avif",
+                    Title = Strings.T("Choose a background image"),
+                    Filter = Strings.T("Images") + "|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.avif",
                     InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
                 };
                 if (dialog.ShowDialog(this) != true) break;
@@ -738,6 +763,12 @@ public partial class MainWindow : Window
                 if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && _settings.BackgroundImage.Length > 0;
                 if (data.TryGetProperty("animations", out var anim)) _settings.Animations = anim.GetBoolean();
                 if (data.TryGetProperty("userName", out var name)) _settings.UserName = name.GetString() ?? "";
+                if (data.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String
+                    && language.GetString() is "en" or "tr" && language.GetString() != _settings.Language)
+                {
+                    _settings.Language = Strings.Language = language.GetString()!;
+                    ChangeLanguage();
+                }
                 if (data.TryGetProperty("serverAddress", out var server) && server.ValueKind == JsonValueKind.String && server.GetString()!.Trim() is { Length: <= 200 } address)
                 {
                     _settings.ServerAddress = address;

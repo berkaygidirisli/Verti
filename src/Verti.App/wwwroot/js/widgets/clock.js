@@ -1,4 +1,6 @@
 // Clock, date and greeting. Ticks on the minute; calls onDayChange at start and at midnight.
+import { t, locale } from '../i18n.js';
+
 export function startClock({ getName, onDayChange } = {}) {
   const clock = document.getElementById('clock');
   const date = document.getElementById('date');
@@ -7,11 +9,11 @@ export function startClock({ getName, onDayChange } = {}) {
 
   const tick = () => {
     const now = new Date();
-    clock.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    date.textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    clock.textContent = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+    date.textContent = now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
     const h = now.getHours();
-    const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    const part = t(h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
     const name = getName?.();
     greeting.textContent = name ? `${part}, ${name}` : part;
 

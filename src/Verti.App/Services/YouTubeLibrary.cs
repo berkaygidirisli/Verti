@@ -44,7 +44,7 @@ public sealed class YouTubeLibrary(AppSettings settings, Action<object> post)
         }
         catch (Exception ex)
         {
-            _error = ex is HttpRequestException ? ex.Message : "Couldn't load YouTube playlists.";
+            _error = ex is HttpRequestException ? ex.Message : Strings.T("Couldn't load YouTube playlists.");
             DebugLog.Write($"youtube load failed: {ex.Message}");
         }
         finally
@@ -64,7 +64,7 @@ public sealed class YouTubeLibrary(AppSettings settings, Action<object> post)
         try { await GoogleAuth.ConnectYouTubeAsync(account.Key, _connecting.Token); }
         catch (Exception ex)
         {
-            if (ex is not OperationCanceledException) _error = "YouTube sign-in didn't finish.";
+            if (ex is not OperationCanceledException) _error = Strings.T("YouTube sign-in didn't finish.");
             DebugLog.Write($"youtube connect failed: {ex.Message}");
         }
         finally { _connecting = null; }
@@ -94,7 +94,7 @@ public sealed class YouTubeLibrary(AppSettings settings, Action<object> post)
             if (items.GetArrayLength() > 0
                 && items[0].GetProperty("contentDetails").GetProperty("relatedPlaylists").TryGetProperty("likes", out var likes)
                 && likes.GetString() is { Length: > 0 } likesId)
-                result.Add(new { id = likesId, title = "Liked videos", count = (int?)null });
+                result.Add(new { id = likesId, title = Strings.T("Liked videos"), count = (int?)null });
         }
 
         string? page = null;

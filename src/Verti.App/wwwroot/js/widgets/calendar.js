@@ -2,7 +2,9 @@
 // Click a day (month or week) to list its events in the agenda; double-click it, or "+ Add", to add and remove events.
 // TODO: Google Calendar sync.
 
-const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+import { t, locale } from '../i18n.js';
+
+const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => t(d));
 const mondayIndex = (d) => (d.getDay() + 6) % 7;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const pad = (n) => String(n).padStart(2, '0');
@@ -54,7 +56,7 @@ export function visibleRange() {
 }
 
 function renderMonth() {
-  $('calTitle').textContent = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  $('calTitle').textContent = month.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   const { start, cells } = monthGrid();
   const todayKey = dayKey(today);
   const grid = $('calGrid');
@@ -70,8 +72,8 @@ function renderMonth() {
     cell.classList.toggle('today', key === todayKey);
     cell.classList.toggle('selected', key === selected && key !== todayKey);
     cell.setAttribute('aria-pressed', String(key === selected));
-    cell.setAttribute('aria-label', day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-      + (count ? `, ${count} event${count > 1 ? 's' : ''}` : ''));
+    cell.setAttribute('aria-label', day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+      + (count ? ', ' + (count > 1 ? t('{0} events', count) : t('1 event')) : ''));
     cell.append(el('span', '', String(day.getDate())));
     if (count) cell.append(el('span', 'cal-dot'));
     grid.append(cell);
@@ -82,7 +84,7 @@ function renderWeek() {
   const monday = weekStart();
   const sunday = addDays(monday, 6);
   const fmt = { day: 'numeric', month: 'short' };
-  $('weekRange').textContent = `${monday.toLocaleDateString(undefined, fmt)} – ${sunday.toLocaleDateString(undefined, fmt)}`;
+  $('weekRange').textContent = `${monday.toLocaleDateString(locale, fmt)} – ${sunday.toLocaleDateString(locale, fmt)}`;
 
   const todayKey = dayKey(today);
   $('week').replaceChildren(...DOW.map((name, i) => {
@@ -111,9 +113,9 @@ function fitWeek() {
     let hidden = 0;
     for (let i = chips.length - 1; i >= 0 && (hidden === 0 || slot.scrollHeight > slot.clientHeight); i--) {
       chips[i].hidden = true;
-      more.textContent = `+${++hidden} more`;
+      more.textContent = t('+{0} more', ++hidden);
     }
-    more.setAttribute('aria-label', `${hidden} more on this day, show them in the agenda`);
+    more.setAttribute('aria-label', t('{0} more on this day, show them in the agenda', hidden));
   }
 }
 
@@ -128,9 +130,9 @@ document.addEventListener('pointermove', (e) => {
 function renderAgenda() {
   const isToday = selected === dayKey(today);
   $('agendaTitle').textContent = isToday
-    ? 'Today'
-    : fromKey(selected).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('addEvent').setAttribute('aria-label', `Add an event on ${isToday ? 'today' : $('agendaTitle').textContent}`);
+    ? t('Today')
+    : fromKey(selected).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : $('agendaTitle').textContent));
   const list = eventsOn(selected);
   $('agendaEmpty').hidden = list.length > 0;
   $('agenda').replaceChildren(...list.map((ev) => {
@@ -139,12 +141,12 @@ function renderAgenda() {
     const remove = el('button', 'todo-remove agenda-remove', '×');
     remove.type = 'button';
     remove.dataset.removeId = ev.id;
-    remove.setAttribute('aria-label', `Delete "${ev.title}"`);
+    remove.setAttribute('aria-label', t('Delete "{0}"', ev.title));
     const disarm = () => {
       if (!remove.dataset.armed) return;
       delete remove.dataset.armed;
       remove.textContent = '×';
-      remove.setAttribute('aria-label', `Delete "${ev.title}"`);
+      remove.setAttribute('aria-label', t('Delete "{0}"', ev.title));
     };
     remove.addEventListener('blur', disarm);
     remove.addEventListener('disarm', disarm);
@@ -223,8 +225,8 @@ export function initCalendar(options) {
     if (remove) {
       if (remove.dataset.armed) { opts.onDelete(remove.dataset.removeId); return; }
       remove.dataset.armed = '1';
-      remove.textContent = 'Delete?';
-      remove.setAttribute('aria-label', 'Click again to delete');
+      remove.textContent = t('Delete?');
+      remove.setAttribute('aria-label', t('Click again to delete'));
       return;
     }
     const ev = findEvent(e.target);

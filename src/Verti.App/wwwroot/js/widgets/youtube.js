@@ -3,11 +3,12 @@
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
 import { setFill } from '../fill.js';
+import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
 const PAUSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
-const REPEAT_LABEL = { none: 'Repeat: off', list: 'Repeat: all', track: 'Repeat: this song' };
+const REPEAT_LABEL = { none: t('Repeat: off'), list: t('Repeat: all'), track: t('Repeat: this song') };
 const PLAYLIST_KEY = 'verti.ytPlaylist';
 
 let state = null;      // last `youtube` message from the host
@@ -41,12 +42,12 @@ function renderState(s) {
   const ready = Boolean(s?.connected && s.playlists?.length);
   $('ytSetup').hidden = ready;
   $('ytMain').hidden = !ready;
-  if (!s?.configured || !s.account) setStatus('Sign in with Google in Settings first.');
-  else if (s.connecting) setStatus('Finish in your browser…', 'Cancel');
-  else if (s.busy) setStatus('Loading playlists…');
-  else if (s.error) setStatus(s.error, 'Try again');
-  else if (!s.connected) setStatus(`Let Verti read the YouTube playlists of ${s.account}.`, 'Connect YouTube');
-  else if (!s.playlists.length) setStatus('This account has no YouTube playlists.');
+  if (!s?.configured || !s.account) setStatus(t('Sign in with Google in Settings first.'));
+  else if (s.connecting) setStatus(t('Finish in your browser…'), t('Cancel'));
+  else if (s.busy) setStatus(t('Loading playlists…'));
+  else if (s.error) setStatus(s.error, t('Try again'));
+  else if (!s.connected) setStatus(t('Let Verti read the YouTube playlists of {0}.', s.account), t('Connect YouTube'));
+  else if (!s.playlists.length) setStatus(t('This account has no YouTube playlists.'));
   if (!ready) return;
 
   const select = $('ytPlaylist');
@@ -78,7 +79,7 @@ async function ensurePlayer() {
         render();
       },
       onStateChange: onPlayerState,
-      onError: (e) => { $('ytArtist').textContent = `Can't play this one (YouTube error ${e.data}).`; },
+      onError: (e) => { $('ytArtist').textContent = t("Can't play this one (YouTube error {0}).", e.data); },
     },
   });
 }
@@ -110,7 +111,7 @@ function render() {
   setText('ytArtist', data.author || '');
   const isPlaying = playing();
   $('ytPlay').innerHTML = isPlaying ? PAUSE : PLAY;
-  $('ytPlay').setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
+  $('ytPlay').setAttribute('aria-label', t(isPlaying ? 'Pause' : 'Play'));
   $('ytShuffle').classList.toggle('on', shuffle);
   $('ytShuffle').setAttribute('aria-pressed', String(shuffle));
   $('ytRepeat').classList.toggle('on', repeat !== 'none');

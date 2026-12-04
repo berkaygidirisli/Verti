@@ -1,6 +1,7 @@
 // Photo album: a slideshow of the chosen folders (listed by the host, Services/PhotoLibrary.cs), shuffled, one photo
 // every INTERVAL. The next photo loads and decodes on the hidden layer first, then the layers crossfade.
 import * as bridge from '../bridge.js';
+import { t as tx } from '../i18n.js';
 
 const INTERVAL = 30_000;
 const $ = (id) => document.getElementById(id);
@@ -23,7 +24,7 @@ function render(folders) {
   const has = items.length > 0;
   $('photoFrame').hidden = !has;
   $('photoEmpty').hidden = has;
-  $('photoEmpty').textContent = !folders.length ? 'Add a folder in Settings.' : 'No photos in these folders.';
+  $('photoEmpty').textContent = tx(!folders.length ? 'Add a folder in Settings.' : 'No photos in these folders.');
   if (!has) $('photoCount').textContent = '';
 }
 

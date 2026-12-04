@@ -68,7 +68,7 @@ public sealed class HomeServerService
     /// <summary>The <c>server</c> message: null without an address, else the status or why it couldn't be read.</summary>
     public async Task<object?> Sample(string? address)
     {
-        if (ApiRoot(address) is not { } root) return string.IsNullOrWhiteSpace(address) ? null : new { address, online = false, error = "That address doesn't look right." };
+        if (ApiRoot(address) is not { } root) return string.IsNullOrWhiteSpace(address) ? null : new { address, online = false, error = Strings.T("That address doesn't look right.") };
         if (_busy) return null; // the previous poll still runs; the caller skips null while an address is set
         _busy = true;
         try
@@ -82,11 +82,11 @@ public sealed class HomeServerService
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
-            return new { address, online = false, error = _auth is null ? "Glances asks for a password. Add it in Settings." : "Glances didn't accept the password." };
+            return new { address, online = false, error = Strings.T(_auth is null ? "Glances asks for a password. Add it in Settings." : "Glances didn't accept the password.") };
         }
         catch (Exception ex)
         {
-            return new { address, online = false, error = ex is HttpRequestException or TaskCanceledException ? $"Can't reach Glances at {root.Authority}." : "Glances answered something unexpected." };
+            return new { address, online = false, error = ex is HttpRequestException or TaskCanceledException ? Strings.T("Can't reach Glances at {0}.", root.Authority) : Strings.T("Glances answered something unexpected.") };
         }
         finally { _busy = false; }
     }

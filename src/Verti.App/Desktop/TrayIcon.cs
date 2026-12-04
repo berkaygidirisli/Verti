@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using Verti.Services;
 
 namespace Verti.Desktop;
 
@@ -15,15 +16,15 @@ internal sealed class TrayIcon : IDisposable
         var menu = new ContextMenuStrip();
         _edit = menu.Items.Add("", null, (_, _) => editLayout());
         SetHotkey(hotkey);
-        menu.Items.Add("Settings", null, (_, _) => openSettings());
+        menu.Items.Add(Strings.T("Settings"), null, (_, _) => openSettings());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit Verti", null, (_, _) => quit());
+        menu.Items.Add(Strings.T("Quit Verti"), null, (_, _) => quit());
 
         _icon = new NotifyIcon { Icon = DrawIcon(), Text = "Verti", ContextMenuStrip = menu, Visible = true };
         _icon.DoubleClick += (_, _) => openSettings();
     }
 
-    public void SetHotkey(string hotkey) => _edit.Text = $"Edit layout ({hotkey})";
+    public void SetHotkey(string hotkey) => _edit.Text = Strings.T("Edit layout ({0})", hotkey);
 
     // shortcut: icon drawn in code (Cream accent circle with a V); swap for a designed .ico when there is one.
     private static Icon DrawIcon()

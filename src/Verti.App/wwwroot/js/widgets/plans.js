@@ -2,6 +2,7 @@
 import * as bridge from '../bridge.js';
 import { addTodo } from './todo.js';
 import { setFill } from '../fill.js';
+import { t, pct as percent } from '../i18n.js';
 
 const KEY = 'verti.plans';
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ let isNew = false;  // not saved yet: it gets saved once it has a name
 const progress = (p) => (p.milestones.length ? Math.round((p.milestones.filter((m) => m.done).length / p.milestones.length) * 100) : 0);
 const nextText = (p) => {
   const next = p.milestones.find((m) => !m.done);
-  return next ? `Next: ${next.text}` : p.milestones.length ? 'All milestones done' : 'No milestones yet';
+  return next ? t('Next: {0}', next.text) : t(p.milestones.length ? 'All milestones done' : 'No milestones yet');
 };
 
 function persist(p) {
@@ -41,7 +42,7 @@ function saveCurrent() {
 
 function renderCard() {
   const active = plans.filter((p) => progress(p) < 100).length;
-  $('plansCount').textContent = plans.length ? `${active} active` : '';
+  $('plansCount').textContent = plans.length ? t('{0} active', active) : '';
   $('plansEmpty').hidden = plans.length > 0;
   $('plansList').replaceChildren(...plans.map((p) => {
     const pct = progress(p);
@@ -52,10 +53,10 @@ function renderCard() {
       '<span class="meter-track"><span class="meter-fill"></span></span>' +
       '<span class="plan-next"></span>';
     open.querySelector('.meter-label').textContent = p.title;
-    open.querySelector('.meter-value').textContent = `${pct}%`;
+    open.querySelector('.meter-value').textContent = percent(pct);
     setFill(open.querySelector('.meter-fill'), pct);
     open.querySelector('.plan-next').textContent = nextText(p);
-    open.setAttribute('aria-label', `${p.title}, ${pct}% done. ${nextText(p)}`);
+    open.setAttribute('aria-label', t('{0}, {1} done. {2}', p.title, percent(pct), nextText(p)));
     open.addEventListener('click', () => openPlan(p));
     li.append(open);
     return li;
@@ -77,15 +78,15 @@ function renderDialog(justDoneId) {
     label.append(box, document.createTextNode(m.text));
 
     // Copies the milestone into the to-do list; the two aren't linked afterwards.
-    const toTodo = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small milestone-todo', textContent: '+ To-do' });
-    toTodo.setAttribute('aria-label', `Add "${m.text}" to the to-do list`);
+    const toTodo = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small milestone-todo', textContent: t('+ To-do') });
+    toTodo.setAttribute('aria-label', t('Add "{0}" to the to-do list', m.text));
     toTodo.addEventListener('click', () => {
       addTodo(m.text);
-      Object.assign(toTodo, { textContent: 'Added', disabled: true });
+      Object.assign(toTodo, { textContent: t('Added'), disabled: true });
     });
 
     const removeBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'todo-remove', textContent: '×' });
-    removeBtn.setAttribute('aria-label', `Remove milestone "${m.text}"`);
+    removeBtn.setAttribute('aria-label', t('Remove milestone "{0}"', m.text));
     removeBtn.addEventListener('click', () => {
       current.milestones = current.milestones.filter((x) => x.id !== m.id);
       saveCurrent();
@@ -100,13 +101,13 @@ function renderDialog(justDoneId) {
 function openPlan(p) {
   isNew = !p;
   current = p ?? { id: crypto.randomUUID(), title: '', milestones: [] };
-  $('planDialogTitle').textContent = isNew ? 'New plan' : 'Plan';
+  $('planDialogTitle').textContent = t(isNew ? 'New plan' : 'Plan');
   titleInput.value = current.title;
   form.reset();
   $('planError').textContent = '';
   const del = $('deletePlan');
   del.hidden = isNew;
-  del.textContent = 'Delete plan';
+  del.textContent = t('Delete plan');
   delete del.dataset.armed;
   renderDialog();
   dialog.showModal();
@@ -117,7 +118,7 @@ titleInput.addEventListener('change', () => {
   const title = titleInput.value.trim();
   if (!title && !isNew) {
     titleInput.value = current.title; // a plan always keeps a name
-    $('planError').textContent = 'A plan needs a name.';
+    $('planError').textContent = t('A plan needs a name.');
     return;
   }
   $('planError').textContent = '';
@@ -131,7 +132,7 @@ form.addEventListener('submit', (e) => {
   if (!text) return;
   current.title = titleInput.value.trim() || current.title;
   if (!current.title) {
-    $('planError').textContent = 'Give the plan a name first.';
+    $('planError').textContent = t('Give the plan a name first.');
     titleInput.focus();
     return;
   }
@@ -147,7 +148,7 @@ form.addEventListener('submit', (e) => {
 $('deletePlan').addEventListener('click', (e) => {
   const del = e.currentTarget;
   if (!del.dataset.armed) {
-    Object.assign(del, { textContent: 'Sure? Delete' }).dataset.armed = '1';
+    Object.assign(del, { textContent: t('Sure? Delete') }).dataset.armed = '1';
     return;
   }
   remove(current.id);

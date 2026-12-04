@@ -21,6 +21,8 @@ public sealed class AppSettings
     public string Theme { get; set; } = "cream";
     public bool Animations { get; set; } = true;
     public string UserName { get; set; } = "";
+    /// <summary>"en" or "tr" (Services/Strings.cs, wwwroot/i18n/tr.json).</summary>
+    public string Language { get; set; } = "en";
     /// <summary>Device name like \\.\DISPLAY2. Null = first portrait monitor.</summary>
     public string? MonitorDevice { get; set; }
     /// <summary>Home server running Glances, e.g. "192.168.1.20" (port 61208 when none is given). Empty = no card data.</summary>

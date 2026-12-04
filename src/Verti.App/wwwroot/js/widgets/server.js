@@ -1,6 +1,7 @@
 // Home server card: CPU, RAM and drives read from Glances by the host (Services/HomeServerService.cs) every 5 s.
 import * as bridge from '../bridge.js';
 import { createList, createMeters } from './stats.js';
+import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 let meters = null;
@@ -13,7 +14,7 @@ export function renderServer(s) {
   $('serverStatus').hidden = online;
   if (!s) {
     $('serverName').textContent = '';
-    $('serverStatus').textContent = 'Add the server address in Settings.';
+    $('serverStatus').textContent = t('Add the server address in Settings.');
     return;
   }
   if (!online) {
@@ -22,15 +23,15 @@ export function renderServer(s) {
     return;
   }
   // Glances' uptime reads like "5 days, 3:22:11"; the seconds are noise on a wallpaper.
-  const uptime = s.uptime ? ` · up ${s.uptime.replace(/:\d\d$/, '')}` : '';
+  const uptime = s.uptime ? ' · ' + t('up {0}', s.uptime.replace(/:\d\d$/, '').replace(/(\d+) days?/, (_, n) => t(n === '1' ? '1 day' : '{0} days', n))) : '';
   $('serverName').textContent = (s.machine ?? s.address) + uptime;
   meters ??= createMeters($('serverStats'));
   meters.render(s);
   // The containers (CasaOS apps), running and busiest first: the first three, and how many run.
-  containers ??= createList($('serverStats'), 'Containers');
+  containers ??= createList($('serverStats'), t('Containers'));
   const list = s.containers ?? [];
   const running = list.filter((c) => c.status === 'running').length;
-  containers.render(list.slice(0, 3).map((c) => ({ name: c.name, value: c.status })), `${running} of ${list.length} running`);
+  containers.render(list.slice(0, 3).map((c) => ({ name: c.name, value: t(c.status) })), t('{0} of {1} running', running, list.length));
 }
 
 export function initServer() {

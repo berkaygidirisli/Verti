@@ -68,10 +68,10 @@ public sealed class GoogleSync
     public async void AddAccount()
     {
         if (_signIn is not null) return;
-        if (!GoogleAuth.IsConfigured) { SetStatus("Google isn't set up yet: google-client.json is missing."); return; }
+        if (!GoogleAuth.IsConfigured) { SetStatus(Strings.T("Google isn't set up yet: google-client.json is missing.")); return; }
         _signIn = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         _cancelled = false;
-        SetStatus("Finish signing in in your browser…");
+        SetStatus(Strings.T("Finish signing in in your browser…"));
         try
         {
             var account = await GoogleAuth.SignInAsync(_signIn.Token);
@@ -86,11 +86,11 @@ public sealed class GoogleSync
             SettingsStore.Save(_settings);
             _status = "";
         }
-        catch (OperationCanceledException) { _status = _cancelled ? "" : "Sign-in timed out. Try again."; }
+        catch (OperationCanceledException) { _status = _cancelled ? "" : Strings.T("Sign-in timed out. Try again."); }
         catch (Exception ex)
         {
             DebugLog.Write($"google sign-in failed: {ex}");
-            _status = $"Sign-in failed: {ex.Message}";
+            _status = Strings.T("Sign-in failed: {0}", ex.Message);
         }
         finally
         {
@@ -145,7 +145,7 @@ public sealed class GoogleSync
             {
                 _again = false;
                 var cred = await GoogleAuth.LoadAsync(account.Key, CancellationToken.None);
-                if (cred is null) { _status = "Signed out at Google. Sign in again."; break; }
+                if (cred is null) { _status = Strings.T("Signed out at Google. Sign in again."); break; }
                 var init = new BaseClientService.Initializer { HttpClientInitializer = cred, ApplicationName = "Verti" };
                 using var calendar = new CalendarService(init);
                 using var tasks = new TasksService(init);
@@ -159,12 +159,12 @@ public sealed class GoogleSync
         catch (TokenResponseException ex)
         {
             DebugLog.Write($"google token: {ex.Message}");
-            _status = "Google sign-in expired. Add the account again.";
+            _status = Strings.T("Google sign-in expired. Add the account again.");
         }
         catch (Exception ex)
         {
             DebugLog.Write($"google sync failed: {ex}");
-            _status = ex is HttpRequestException ? "Offline. Will retry." : $"Sync failed: {ex.Message}";
+            _status = ex is HttpRequestException ? Strings.T("Offline. Will retry.") : Strings.T("Sync failed: {0}", ex.Message);
             _onData(); // a partial run may have changed things
         }
         finally

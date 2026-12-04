@@ -1,6 +1,7 @@
 import { themes, applyTheme } from './themes.js';
 import { initThemeEditor, showThemeEditor } from './theme-editor.js';
 import * as bridge from './bridge.js';
+import { t, lang, translatePage } from './i18n.js';
 import { startClock } from './widgets/clock.js';
 import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
 import { initEvents, loadEvents, deleteEvent } from './events.js';
@@ -20,6 +21,7 @@ const state = { theme: 'cream', animations: true, userName: '', followReducedMot
 const LOCAL = ['theme', 'animations', 'userName', 'customTheme', 'emberAtNight', 'followReducedMotion'];
 const $ = (id) => document.getElementById(id);
 let tickClock = null;
+translatePage(); // before any widget draws
 
 // ---------- Settings ----------
 
@@ -53,12 +55,11 @@ function syncSettingsUi() {
   $('emberAtNight').checked = Boolean(state.emberAtNight);
   $('sunNote').hidden = !state.emberAtNight || !state.sun;
   if (state.sun) {
-    $('sunNote').textContent = `Ember from ${state.sun.set} to ${state.sun.rise}`
-      + (state.sun.located ? ' (sunset and sunrise here).' : '. Turn on Windows location for real sunset times.');
+    $('sunNote').textContent = t(state.sun.located ? 'Ember from {0} to {1} (sunset and sunrise here).' : 'Ember from {0} to {1}. Turn on Windows location for real sunset times.', state.sun.set, state.sun.rise);
   }
   $('backgroundOn').checked = Boolean(state.backgroundOn);
   $('backgroundOn').disabled = !state.backgroundImage;
-  $('backgroundName').textContent = state.backgroundImage || 'No image chosen';
+  $('backgroundName').textContent = state.backgroundImage || t('No image chosen');
   $('backgroundName').title = state.backgroundImage ?? '';
   $('removeBackground').hidden = !state.backgroundImage;
   $('animToggle').checked = state.animations;
@@ -75,10 +76,11 @@ function syncSettingsUi() {
   $('monitorSelect').value = state.monitor ?? '';
   $('monitorSelect').disabled = monitors.length < 2;
   $('startupToggle').checked = Boolean(state.startWithWindows);
+  $('languageSelect').value = lang;
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
   renderPhotoFolders(state.photoFolders ?? []);
-  $('serverPassword').placeholder = state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if Glances asks for one';
+  $('serverPassword').placeholder = t(state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if Glances asks for one');
   $('forgetServerPassword').hidden = !state.serverPassword;
 }
 
@@ -121,7 +123,7 @@ $('hotkeyKey').append(...[
 ].map(([vk, name]) => new Option(name, String(vk))));
 $('saveHotkey').addEventListener('click', () => {
   const modifiers = [...document.querySelectorAll('[data-mod]')].reduce((m, box) => (box.checked ? m | Number(box.dataset.mod) : m), 0);
-  $('hotkeyError').textContent = modifiers ? '' : 'Pick at least one of Win, Ctrl, Alt or Shift.';
+  $('hotkeyError').textContent = modifiers ? '' : t('Pick at least one of Win, Ctrl, Alt or Shift.');
   if (modifiers) bridge.send('setHotkey', { modifiers, key: Number($('hotkeyKey').value) });
 });
 bridge.on('hotkey', ({ error }) => {
@@ -162,7 +164,7 @@ function renderPhotoFolders(folders) {
     li.className = 'folder-item';
     const path = Object.assign(document.createElement('span'), { className: 'setting-path', textContent: folder, title: folder });
     const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'todo-remove', textContent: '×' });
-    remove.setAttribute('aria-label', `Remove ${folder} from the photo album`);
+    remove.setAttribute('aria-label', t('Remove {0} from the photo album', folder));
     remove.addEventListener('click', () => bridge.send('removePhotoFolder', { folder }));
     li.append(path, remove);
     return li;
@@ -170,6 +172,12 @@ function renderPhotoFolders(folders) {
 }
 $('addPhotoFolder').addEventListener('click', () => bridge.send('addPhotoFolder'));
 $('startupToggle').addEventListener('change', (e) => bridge.send('saveSettings', { startWithWindows: e.target.checked }));
+// A new language reloads the page: hosted, the host does it once it has the new language (MainWindow.ChangeLanguage).
+$('languageSelect').addEventListener('change', (e) => {
+  localStorage.setItem('verti.lang', e.target.value);
+  if (bridge.isHosted) bridge.send('saveSettings', { language: e.target.value });
+  else location.reload();
+});
 bridge.on('openSettings', () => openSettings(true));
 
 initAccounts();

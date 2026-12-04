@@ -4,13 +4,14 @@ import * as bridge from '../bridge.js';
 import { fitMarquee, setMarqueeText } from '../marquee.js';
 import { setFill } from '../fill.js';
 import { initYoutube, setYoutubeVisible } from './youtube.js';
+import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
 const PAUSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
 
-const REPEAT_LABEL = { none: 'Repeat: off', list: 'Repeat: all', track: 'Repeat: this song' };
-const NOT_SUPPORTED = "This player doesn't let Windows change this";
+const REPEAT_LABEL = { none: t('Repeat: off'), list: t('Repeat: all'), track: t('Repeat: this song') };
+const NOT_SUPPORTED = t("This player doesn't let Windows change this");
 
 let state = null;
 let receivedAt = 0;
@@ -64,7 +65,7 @@ export function renderMusic(s) {
   $('musicApp').textContent = s?.app ?? '';
   if (!has) return;
 
-  setText('musicTitle', s.title || 'Unknown title');
+  setText('musicTitle', s.title || t('Unknown title'));
   setText('musicArtist', s.artist);
   const art = $('musicArt');
   if (s.art) {
@@ -77,12 +78,12 @@ export function renderMusic(s) {
 
   const play = $('musicPlay');
   play.innerHTML = s.playing ? PAUSE : PLAY;
-  play.setAttribute('aria-label', s.playing ? 'Pause' : 'Play');
+  play.setAttribute('aria-label', t(s.playing ? 'Pause' : 'Play'));
   play.disabled = !s.canPlayPause;
   $('musicPrev').disabled = !s.canPrevious;
   $('musicNext').disabled = !s.canNext;
 
-  toggle($('musicShuffle'), s.canShuffle, s.shuffle, 'Shuffle');
+  toggle($('musicShuffle'), s.canShuffle, s.shuffle, t('Shuffle'));
   $('musicShuffle').setAttribute('aria-pressed', String(Boolean(s.canShuffle && s.shuffle)));
   const repeat = s.canRepeat ? (s.repeat ?? 'none') : 'none';
   toggle($('musicRepeat'), s.canRepeat, repeat !== 'none', REPEAT_LABEL[repeat] ?? REPEAT_LABEL.none);
