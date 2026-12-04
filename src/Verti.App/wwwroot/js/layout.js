@@ -1,4 +1,5 @@
-// Widget grid. Each card has { id, x, y, w, h, hidden? } in grid units (4 columns, 10px rows + 20px gap).
+// Widget grid. Each card has { id, x, y, w, h, hidden? } in grid units (4 columns, 10px rows + 20px gap; both rows
+// and row gaps shrink when the layout is taller than the screen, so every card fits).
 // In layout mode (Win + Shift + D): drag a card's header to move it, drag its corner handle to resize it,
 // x hides it, and the banner lists hidden cards to bring back.
 // Cards always fall upward to fill gaps.
@@ -7,8 +8,8 @@ const COLS = 4;
 const MIN_H = 4;
 const NAMES = { calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server' };
 
-// Matches the original two-column look.
-const DEFAULT = [
+// Tall screens: matches the original two-column look.
+const TALL = [
   { id: 'calendar', x: 0, y: 0, w: 2, h: 13 },
   { id: 'today', x: 2, y: 0, w: 2, h: 13 },
   { id: 'week', x: 0, y: 13, w: 4, h: 10 },
@@ -19,6 +20,20 @@ const DEFAULT = [
   { id: 'pc', x: 0, y: 45, w: 2, h: 10 },
   { id: 'server', x: 2, y: 45, w: 2, h: 10 },
 ];
+// Wide screens: cards side by side, 28 rows: the height of a 1080p screen under the clock.
+const WIDE = [
+  { id: 'calendar', x: 0, y: 0, w: 1, h: 13 },
+  { id: 'today', x: 1, y: 0, w: 1, h: 13 },
+  { id: 'music', x: 2, y: 0, w: 1, h: 13 },
+  { id: 'photos', x: 3, y: 0, w: 1, h: 13 },
+  { id: 'week', x: 0, y: 13, w: 2, h: 7 },
+  { id: 'todo', x: 0, y: 20, w: 1, h: 8 },
+  { id: 'plans', x: 1, y: 20, w: 1, h: 8 },
+  { id: 'pc', x: 2, y: 13, w: 1, h: 15 },
+  { id: 'server', x: 3, y: 13, w: 1, h: 15 },
+];
+// Each monitor orientation has its own saved layout (host: layouts\<monitor>-<orientation>.json).
+const defaults = () => (innerWidth > innerHeight ? WIDE : TALL);
 
 const grid = document.querySelector('.grid');
 const cards = new Map([...grid.querySelectorAll('.card')].map((c) => [c.dataset.widget, c]));
@@ -47,7 +62,7 @@ function compact(list, pinned) {
 function sanitize(saved) {
   const byId = new Map(saved.map((s) => [s?.id, s]));
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? clamp(v, min, max) : fallback);
-  return DEFAULT.map((d) => {
+  return defaults().map((d) => {
     const s = byId.get(d.id);
     if (!s) return { ...d, y: 1000 };
     const w = int(s.w, 1, COLS, d.w);
@@ -60,7 +75,15 @@ function place(el, it) {
   el.style.gridRow = `${it.y + 1} / span ${it.h}`;
 }
 
+/** Row height that fits the whole layout in the grid: 10px, or less (row gaps are 2 rows, see app.css). */
+function fit() {
+  const rows = Math.max(1, ...items.filter((i) => !i.hidden).map((i) => i.y + i.h));
+  grid.style.setProperty('--row', `${Math.min(10, Math.floor(grid.clientHeight / (3 * rows - 2) * 100) / 100)}px`);
+}
+new ResizeObserver(() => fit()).observe(grid);
+
 function render() {
+  fit();
   for (const it of items) {
     const card = cards.get(it.id);
     card.hidden = Boolean(it.hidden);
@@ -86,7 +109,7 @@ function setHidden(id, hidden) {
 }
 
 export function setLayout(saved) {
-  items = compact(Array.isArray(saved) && saved.length ? sanitize(saved) : DEFAULT.map((d) => ({ ...d })));
+  items = compact(Array.isArray(saved) && saved.length ? sanitize(saved) : defaults().map((d) => ({ ...d })));
   render();
 }
 
