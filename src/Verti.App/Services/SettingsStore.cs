@@ -37,6 +37,8 @@ public sealed class AppSettings
     public bool FollowReducedMotion { get; set; } = true;
     /// <summary>Animations and polling pause while a fullscreen app, game or presentation is in front.</summary>
     public bool PauseWhenFullscreen { get; set; } = true;
+    /// <summary>Size of the whole dashboard on top of Windows' own display scaling (WebView2 zoom), 0.5..2.</summary>
+    public double Scale { get; set; } = 1;
     /// <summary>Layout-mode hotkey: RegisterHotKey modifiers (Alt 1, Ctrl 2, Shift 4, Win 8) and virtual key.</summary>
     public uint HotkeyModifiers { get; set; } = 0x8 | 0x4;
     public uint HotkeyKey { get; set; } = 0x44; // D

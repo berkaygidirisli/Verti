@@ -1,8 +1,10 @@
 ﻿using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Verti.Desktop;
@@ -167,12 +169,26 @@ public partial class MainWindow : Window
         var want = monitor.Bounds;
         want.Bottom -= 1; // as UseMonitor
         Win32.GetWindowRect(_hwnd, out var now);
+        if (Web.ActualHeight * VisualTreeHelper.GetDpi(this).DpiScaleY < now.Height - 2) LiftSizeCap();
         if (monitor.Device == _monitorDevice && now.Equals(want)) return;
         DebugLog.Write($"screens changed: {monitor.Device} at {want.Left},{want.Top}; was at {now.Left},{now.Top}; placing again");
         UseMonitor(monitor);
         EnterWallpaperMode();
         Post("layout", new { items = LayoutStore.Load(_layoutPath) });
         Post("settings", SettingsMessage());
+    }
+
+    /// <summary>
+    /// WPF keeps the page within the largest window size Windows last reported (WM_GETMINMAXINFO: all screens
+    /// together plus a frame), and a child window like the wallpaper rarely gets a new report. One from while the
+    /// portrait monitor was asleep kept the page 1100 px tall on its 1920 px screen. Our own report lifts that cap.
+    /// </summary>
+    private void LiftSizeCap()
+    {
+        DebugLog.Write($"page smaller than the window ({Web.ActualHeight}); lifting WPF's size cap");
+        var info = new Win32.MINMAXINFO { ptMaxTrackSize = new Win32.POINT { X = short.MaxValue, Y = short.MaxValue } };
+        Win32.SendMessage(_hwnd, Win32.WM_GETMINMAXINFO, IntPtr.Zero, ref info);
+        InvalidateMeasure();
     }
 
     private bool WebViewAlive()
@@ -312,6 +328,8 @@ public partial class MainWindow : Window
         core.Settings.AreDefaultContextMenusEnabled = false;
 #endif
 
+        core.Settings.IsZoomControlEnabled = false; // Ctrl + wheel would change it behind Settings → Size
+        Web.ZoomFactor = _settings.Scale is >= 0.5 and <= 2 ? _settings.Scale : 1;
         core.WebMessageReceived += OnWebMessage;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
@@ -417,7 +435,11 @@ public partial class MainWindow : Window
         _hovering = false;
     }
 
-    /// <summary>Forwards a press unless it selected an icon: Explorer handles the click first (selects, or clears the selection).</summary>
+    /// <summary>
+    /// Forwards a press unless it selected an icon (Explorer handles the click first: selects, or clears the selection)
+    /// or missed everything clickable on the page. A forwarded press takes the mouse from Explorer, which would end the
+    /// selection box a held press draws.
+    /// </summary>
     private async Task<bool> PressAsync(Win32.POINT p)
     {
         await Task.Delay(60);
@@ -427,12 +449,27 @@ public partial class MainWindow : Window
             EndTyping(); // an icon was clicked
             return false;
         }
+        if (!await ClickableAt(p))
+        {
+            EndTyping();
+            Post("blurField", new { }); // as a click on the empty page would
+            return false;
+        }
+        if (_editMode) return false;
         Forward(Win32.WM_LBUTTONDOWN, p, Win32.MK_LBUTTON);
         _pressing = true;
         return true;
     }
 
-    private async void ReleaseAsync(Task<bool> press, Win32.POINT p)
+    /// <summary>Asks the page (app.js, vertiClickable) whether a button, field or the like is at this screen point.</summary>
+    private async Task<bool> ClickableAt(Win32.POINT p)
+    {
+        Win32.ScreenToClient(_hwnd, ref p);
+        try { return await Web.ExecuteScriptAsync($"window.vertiClickable?.({p.X}, {p.Y}) ?? true") == "true"; }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException) { return false; } // WebView2 is gone
+    }
+
+        private async void ReleaseAsync(Task<bool> press, Win32.POINT p)
     {
         if (!await press) return;
         _pressing = false;
@@ -526,7 +563,7 @@ public partial class MainWindow : Window
         _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
-        _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen,
+        _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
         _settings.BackgroundImage, _settings.BackgroundOn,
         night = _night,
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
@@ -760,6 +797,8 @@ public partial class MainWindow : Window
                     (_settings.BackgroundImage, _settings.BackgroundOn) = ("", false);
                 if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && _settings.BackgroundImage.Length > 0;
                 if (Flag("animations") is { } anim) _settings.Animations = anim;
+                if (data.TryGetProperty("scale", out var scale) && scale.ValueKind == JsonValueKind.Number && scale.GetDouble() is >= 0.5 and <= 2 and var zoom)
+                    Web.ZoomFactor = _settings.Scale = zoom;
                 if (data.TryGetProperty("userName", out var name) && name.ValueKind == JsonValueKind.String && name.GetString() is { Length: <= 100 } userName)
                     _settings.UserName = userName;
                 if (data.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String

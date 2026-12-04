@@ -33,7 +33,10 @@ html, body {
   font-family: var(--font-body);
   overflow: hidden;
   transition: background-color .4s ease, color .4s ease;
+  /* A drag on the desktop (selecting icons) reaches the page too; it must not select the dashboard's text. */
+  user-select: none;
 }
+input, textarea, [contenteditable] { user-select: text; }
 
 h2, h3 { margin: 0; }
 button, input { font: inherit; color: inherit; }

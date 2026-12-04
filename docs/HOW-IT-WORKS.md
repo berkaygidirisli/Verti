@@ -195,10 +195,16 @@ Progman (the desktop)
 Since our window is a child of Explorer's, **when Explorer restarts our window can be destroyed with it**.
 Every 2 seconds `MainWindow.ReattachIfLost` checks that our parent still exists. If it's gone, it attaches again,
 or starts a fresh Verti (`Relaunch`) if WebView2 died with it. `KeepOnMonitor` in the same tick moves Verti back
-if monitors changed (for example a second screen coming up late at login).
+if monitors changed (for example a second screen coming up late at login). It also checks the page fills the
+window: WPF keeps its content within the largest window size Windows last reported, and a report from while the
+portrait monitor slept once left the page 1100 px tall; `LiftSizeCap` sends a fresh one.
 
 Positions are in **physical pixels**: `app.manifest` turns on *PerMonitorV2* DPI awareness, so Windows doesn't
 scale our coordinates.
+
+**Size** (Settings → Appearance) is WebView2's `ZoomFactor`, on top of Windows' own display scaling: 80% shows
+more on a small laptop screen. Chromium counts the zoom in `devicePixelRatio`, so the page's pixel maths (hover,
+wheel) needs no change. Ctrl + wheel zoom is turned off so only the setting changes it.
 
 ---
 
@@ -217,10 +223,14 @@ and hands over what's meant for it.
   another window? If yes, it **posts** the mouse message to WebView2's inner window
   (`Chrome_RenderWidgetHostHWND`), so Chromium thinks it was clicked.
 - A press waits **60 ms** first. If Explorer selected an icon with that click, the press is dropped, so clicking
-  an icon never also clicks a card under it.
+  an icon never also clicks a card under it. It is also dropped unless something clickable is under it (a button,
+  a field, a calendar day: the host asks the page's `vertiClickable`): a press Chromium gets takes the mouse from
+  Explorer, which would end the selection box you draw by holding the button on empty space.
 - **Wheel and hover** can't be posted (Chromium sends a posted wheel to the window under the cursor, which is the
   icon layer, and Windows ends hover right away). So the host sends `wheel` and `pointer` messages instead, and
   `app.js` scrolls the element under that point or adds a `.hovered` class, which the CSS treats like `:hover`.
+- A drag on empty desktop (Explorer's selection box for icons) also reaches the page as a press and moves. So the
+  page's text can't be selected (`user-select: none` in `app.css`); text fields still can.
 
 **Keyboard** (`Desktop/DesktopKeyboard.cs`)
 

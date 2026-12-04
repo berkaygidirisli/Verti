@@ -29,6 +29,7 @@ internal static class Win32
     public const int WM_MOUSELEAVE = 0x02A3;
     public const int MK_LBUTTON = 0x0001;
     public const int WM_WINDOWPOSCHANGING = 0x0046;
+    public const uint WM_GETMINMAXINFO = 0x0024;
     public const uint LVM_GETSELECTEDCOUNT = 0x1032;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -43,6 +44,12 @@ internal static class Win32
     public struct POINT
     {
         public int X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MINMAXINFO
+    {
+        public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -223,6 +230,9 @@ internal static class Win32
 
     [DllImport("user32.dll")]
     public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, ref MINMAXINFO lParam);
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();

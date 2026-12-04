@@ -77,6 +77,8 @@ function syncSettingsUi() {
   $('monitorSelect').disabled = monitors.length < 2;
   $('startupToggle').checked = Boolean(state.startWithWindows);
   $('languageSelect').value = lang;
+  $('scaleRow').hidden = !bridge.isHosted; // the host zooms; in a browser use Ctrl + / -
+  $('scaleSelect').value = String(state.scale ?? 1);
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
   renderPhotoFolders(state.photoFolders ?? []);
@@ -113,6 +115,7 @@ $('backgroundOn').addEventListener('change', (e) => saveSettings({ backgroundOn:
 $('monitorSelect').addEventListener('change', (e) => bridge.send('setMonitor', { device: e.target.value }));
 $('chooseBackground').addEventListener('click', () => bridge.send('pickBackground'));
 $('removeBackground').addEventListener('click', () => saveSettings({ backgroundImage: '', backgroundOn: false }));
+$('scaleSelect').addEventListener('change', (e) => saveSettings({ scale: Number(e.target.value) }));
 $('userName').addEventListener('change', (e) => saveSettings({ userName: e.target.value.trim() }));
 
 // Layout shortcut: modifiers + a letter, digit or F-key; the host registers it or says why it can't.
@@ -228,6 +231,13 @@ bridge.on('pointer', (p) => {
   for (const el of now) el.classList.add('hovered');
   hovered = now;
 });
+// A press on Verti as wallpaper reaches the page only on something it can use; anywhere else the desktop keeps it,
+// so a held press can draw Explorer's selection box. The host asks here first (window pixels, as `pointer`).
+window.vertiClickable = (x, y) => {
+  if (!$('settings').hidden || document.querySelector('dialog[open]')) return true; // a click outside closes them
+  const el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
+  return Boolean(el && (getComputedStyle(el).cursor === 'pointer' || el.closest('button, a, label, summary, input, select, textarea, iframe')));
+};
 // The wheel over Verti as wallpaper: x, y in window pixels, delta as Windows gives it (120 a notch, + = up).
 bridge.on('wheel', ({ x, y, delta }) => {
   let el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
