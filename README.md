@@ -65,3 +65,8 @@ src/Verti.App/
   wwwroot/                 the dashboard UI (HTML/CSS/JS modules, fonts, Turkish texts)
 docs/HOW-IT-WORKS.md       a guided tour of the code
 ```
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free to use, change and share for personal and other noncommercial
+purposes. Commercial use is not allowed without the author's permission.
