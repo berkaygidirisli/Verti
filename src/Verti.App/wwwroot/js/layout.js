@@ -110,10 +110,14 @@ function setHidden(id, hidden) {
   save(items);
 }
 
+let shownDefault = null; // the default layout on screen, while no saved one is
 export function setLayout(saved) {
-  items = compact(Array.isArray(saved) && saved.length ? sanitize(saved) : defaults().map((d) => ({ ...d })));
+  shownDefault = Array.isArray(saved) && saved.length ? null : defaults();
+  items = compact(shownDefault ? shownDefault.map((d) => ({ ...d })) : sanitize(saved));
   render();
 }
+// A new monitor's layout can arrive before the window has its new size: swap the default when the orientation flips.
+addEventListener('resize', () => { if (shownDefault && shownDefault !== defaults()) setLayout(null); });
 
 export function resetLayout() {
   setLayout(null);
