@@ -60,12 +60,40 @@ internal sealed class DesktopMouseWatcher : IDisposable
             // to end a press or the typing in a Verti text field.
             if (msg == Win32.WM_MOUSEMOVE ? inside || _inside : inside || msg is Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP)
             {
-                if (msg is Win32.WM_MOUSEMOVE or Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP or Win32.WM_MOUSEWHEEL)
+                if (msg == Win32.WM_MOUSEMOVE) QueueMove(info.pt);
+                else if (msg is Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP or Win32.WM_MOUSEWHEEL)
                     _dispatcher.BeginInvoke(_onMouse, msg, info.pt, (int)(short)(info.mouseData >> 16));
             }
             if (msg == Win32.WM_MOUSEMOVE) _inside = inside;
         }
         return Win32.CallNextHookEx(_hook, code, wParam, lParam);
+    }
+
+    // Moves are passed on at most about 60 times a second, always ending with the latest point: a 1000 Hz mouse would
+    // otherwise cost the page two-thirds of a CPU core in messages and hit tests.
+    private Win32.POINT _move;
+    private int _movePending; // 1 while a move is queued or cooling down
+
+    private Win32.POINT LatestMove
+    {
+        get { lock (_proc) return _move; }
+        set { lock (_proc) _move = value; }
+    }
+
+    private void QueueMove(Win32.POINT p)
+    {
+        LatestMove = p;
+        if (Interlocked.Exchange(ref _movePending, 1) == 0) _dispatcher.BeginInvoke(SendMove);
+    }
+
+    private async void SendMove() // UI thread
+    {
+        var sent = LatestMove;
+        _onMouse(Win32.WM_MOUSEMOVE, sent, 0);
+        await Task.Delay(15);
+        Volatile.Write(ref _movePending, 0);
+        // Moved during the pause: send where it ended up (unless the hook just queued that itself).
+        if (!LatestMove.Equals(sent) && Interlocked.Exchange(ref _movePending, 1) == 0) SendMove();
     }
 
     public void Dispose() => Win32.PostThreadMessage(_threadId, Win32.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
