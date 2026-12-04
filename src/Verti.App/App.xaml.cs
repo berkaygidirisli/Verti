@@ -11,6 +11,15 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // A wallpaper should survive a bug: log it and keep running (a UI-thread error, async void ones included).
+        DispatcherUnhandledException += (_, args) =>
+        {
+            ErrorLog.Write(args.Exception);
+            args.Handled = true;
+        };
+        // Other threads can't be kept alive; at least say why Verti closed.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => ErrorLog.Write(args.ExceptionObject);
+
         // Only one Verti may run at a time.
         _singleInstance = new Mutex(true, "Verti.SingleInstance", out bool isFirst);
         if (!isFirst)

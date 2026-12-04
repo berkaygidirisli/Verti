@@ -761,8 +761,9 @@ public partial class MainWindow : Window
                 if (data.TryGetProperty("backgroundImage", out var bgImage) && bgImage.ValueKind == JsonValueKind.String && bgImage.GetString() == "")
                     (_settings.BackgroundImage, _settings.BackgroundOn) = ("", false);
                 if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && _settings.BackgroundImage.Length > 0;
-                if (data.TryGetProperty("animations", out var anim)) _settings.Animations = anim.GetBoolean();
-                if (data.TryGetProperty("userName", out var name)) _settings.UserName = name.GetString() ?? "";
+                if (Flag("animations") is { } anim) _settings.Animations = anim;
+                if (data.TryGetProperty("userName", out var name) && name.ValueKind == JsonValueKind.String && name.GetString() is { Length: <= 100 } userName)
+                    _settings.UserName = userName;
                 if (data.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String
                     && language.GetString() is "en" or "tr" && language.GetString() != _settings.Language)
                 {
@@ -786,7 +787,7 @@ public partial class MainWindow : Window
             }
 
             case "setEditMode" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("edit", out var edit))
+                if (data.TryGetProperty("edit", out var edit) && edit.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 {
                     if (edit.GetBoolean()) EnterEditMode();
                     else EnterWallpaperMode();
