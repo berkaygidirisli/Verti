@@ -69,8 +69,11 @@ function syncSettingsUi() {
   $('bannerHotkey').textContent = hotkey;
   for (const box of document.querySelectorAll('[data-mod]')) box.checked = (state.hotkeyModifiers & Number(box.dataset.mod)) !== 0;
   $('hotkeyKey').value = String(state.hotkeyKey);
-  $('monitorRow').hidden = !state.monitor;
-  $('monitorText').textContent = state.monitor ?? '';
+  const monitors = state.monitors ?? [];
+  $('monitorRow').hidden = !monitors.length;
+  $('monitorSelect').replaceChildren(...monitors.map((m) => new Option(m.text, m.device)));
+  $('monitorSelect').value = state.monitor ?? '';
+  $('monitorSelect').disabled = monitors.length < 2;
   $('startupToggle').checked = Boolean(state.startWithWindows);
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
@@ -105,6 +108,7 @@ $('followRm').addEventListener('change', (e) => saveSettings({ followReducedMoti
 $('pauseFullscreen').addEventListener('change', (e) => saveSettings({ pauseWhenFullscreen: e.target.checked }));
 $('emberAtNight').addEventListener('change', (e) => saveSettings({ emberAtNight: e.target.checked }));
 $('backgroundOn').addEventListener('change', (e) => saveSettings({ backgroundOn: e.target.checked }));
+$('monitorSelect').addEventListener('change', (e) => bridge.send('setMonitor', { device: e.target.value }));
 $('chooseBackground').addEventListener('click', () => bridge.send('pickBackground'));
 $('removeBackground').addEventListener('click', () => saveSettings({ backgroundImage: '', backgroundOn: false }));
 $('userName').addEventListener('change', (e) => saveSettings({ userName: e.target.value.trim() }));

@@ -338,6 +338,7 @@ body.no-anim .marquee > span { display: inline; }
 .hotkey-keys input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
 .hotkey-keys select { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
 kbd { font: inherit; }
+.setting-row select { width: auto; font: inherit; color: inherit; }
 #backgroundPick .btn { flex: none; white-space: nowrap; }
 /* Background image (Settings): the picture behind everything, cards slightly see-through over it. */
 body.has-bg { background: var(--bg) var(--bg-image) center / cover no-repeat; }

@@ -90,6 +90,7 @@ Every message is `{ "type": string, "data": object }`.
 - `saveSettings { theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, backgroundOn?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
 - `setEditMode { edit: bool }`
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
+- `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
 - `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
 - `saveLayout { items: [{ id, x, y, w, h, hidden }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
@@ -114,7 +115,7 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, backgroundImage, backgroundOn, hotkey, hotkeyModifiers, hotkeyKey, monitor, animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` e.g. "Display 2 · 1080×1920 portrait". The background image is served at `https://photos.verti.local/background` (the UI adds `?v=` per file)
+- `settings { theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, backgroundImage, backgroundOn, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". The background image is served at `https://photos.verti.local/background` (the UI adds `?v=` per file)
 - `hotkey { error }`: after `setHotkey`; `error` null = registered, else why not (the old hotkey stays)
 - `paused { active }`: a fullscreen app started or ended (only with `pauseWhenFullscreen`)
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
@@ -177,7 +178,7 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
     - **Layout and devices:** hotkey, monitor picker, server address
     - **General:** start with Windows, language (English / Türkçe)
 11. **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
-12. **Landscape layouts** and multi-monitor choice.
+12. **Landscape layouts.** Started: the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and rows that shrink so any layout fits the screen (`js/layout.js`). Still open: tuning cards for wide sizes.
 
 ## Conventions
 

@@ -485,7 +485,8 @@ public partial class MainWindow : Window
         night = _night,
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
-        monitor = MonitorText(MonitorService.Pick(_monitorDevice)),
+        monitor = _monitorDevice,
+        monitors = MonitorService.All().Select(m => new { device = m.Device, text = MonitorText(m) }),
     };
 
     private void Post(string type, object? payload)
@@ -641,6 +642,21 @@ public partial class MainWindow : Window
                 Post("settings", SettingsMessage());
                 break;
             }
+
+            case "setMonitor" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("device", out var device) && device.ValueKind == JsonValueKind.String
+                    && MonitorService.All().FirstOrDefault(m => m.Device == device.GetString()) is { } chosen)
+                {
+                    _settings.MonitorDevice = chosen.Device;
+                    SettingsStore.Save(_settings);
+                    UseMonitor(chosen);
+                    // Same mode, new place.
+                    if (_editMode) EnterEditMode();
+                    else EnterWallpaperMode();
+                    Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+                    Post("settings", SettingsMessage());
+                }
+                break;
 
             case "keyboard" when data.ValueKind == JsonValueKind.Object && _keyboard is not null: // a text field got or lost focus
                 _keyboard.Target = InputWindow();
