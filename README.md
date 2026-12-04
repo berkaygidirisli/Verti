@@ -1,19 +1,17 @@
 # Verti
 
-A desktop dashboard and personal agenda that lives on your monitor like a live wallpaper. It's built for a vertical (portrait) monitor first, with landscape support planned.
+A desktop dashboard and personal agenda that lives on your monitor like a live wallpaper. It sits behind the
+desktop icons and stays usable there: click, scroll and type into it without lifting it above your windows.
+Built for a vertical (portrait) monitor first; landscape screens get their own wide layout.
 
-Widgets: clock, calendar, week schedule, to-do, plans, now playing (YouTube Music / Spotify), photo album, and live status for this PC and a home server.
+**Widgets:** clock and greeting, month calendar, today's agenda, this week, to-do list, plans with milestones,
+music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
+top processes) and Home server (via Glances, with Docker containers).
 
-## Status
+**Also:** Cream, Ember and custom themes, Ember after sunset, background image, subtle animations (can be turned
+off, pause while a game or video runs fullscreen), two-way Google Calendar and Google Tasks sync, English or Türkçe.
 
-Early skeleton. Working so far:
-
-- WPF host with WebView2 that attaches behind the desktop icons on the portrait monitor
-- **Win + Shift + D** toggles edit mode (a normal window you can click and type in)
-- Cream and Ember themes, animation on/off, and your name in the greeting, all saved to `%AppData%\Verti\settings.json`
-- Clock, month calendar, week strip, a working to-do list, and live CPU / RAM / disk meters
-
-Everything else is a placeholder card. See `CLAUDE.md` for the roadmap.
+New to the code? Read **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**.
 
 ## Requirements
 
@@ -27,15 +25,27 @@ Everything else is a placeholder card. See `CLAUDE.md` for the roadmap.
 dotnet run --project src/Verti.App
 ```
 
-Or open `Verti.sln` in Visual Studio / Rider.
+Or open `Verti.sln` in Visual Studio / Rider. For everyday use, make a release build:
 
-- **Edit mode:** Win + Shift + D, or the **Done** button in the banner to go back.
-- **Settings:** gear icon, top-right (in edit mode).
-- **Quit:** Settings → Quit Verti.
+```powershell
+dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
+```
 
-### Working on the UI in a browser
+- **Layout mode** (move, resize, hide cards): **Win + Shift + D**, or tray icon → Edit layout. Done or the hotkey again to go back.
+- **Settings:** the gear in the top-right corner, or double-click the tray icon.
+- **Quit:** tray icon → Quit.
 
-The web UI also runs without the host, using fake stats:
+## Optional setup
+
+- **Google Calendar / Tasks / YouTube:** create an OAuth client of type *Desktop app* in Google Cloud Console
+  (with the Calendar, Tasks and YouTube Data v3 APIs on), save it as `%AppData%\Verti\google-client.json`, then
+  Settings → Accounts → Add. The file and the tokens stay outside the repo.
+- **Home server:** run [Glances](https://github.com/nicolargo/glances) in web mode (`glances -w`) on the server
+  and enter its address in Settings → Layout and devices.
+
+## Working on the UI in a browser
+
+The web UI also runs without the host, with fake data:
 
 ```powershell
 cd src/Verti.App/wwwroot
@@ -48,10 +58,10 @@ python -m http.server 5173
 ```
 src/Verti.App/
   App.xaml(.cs)            startup, single instance
-  MainWindow.xaml(.cs)     WebView2 host, modes, hotkey, messages to/from the UI
-  Desktop/WallpaperHost.cs attach behind desktop icons (24H2 + classic strategies)
-  Desktop/MonitorService.cs pick the portrait monitor
-  Services/                settings, system stats
+  MainWindow.xaml(.cs)     WebView2 host, modes, mouse forwarding, messages to/from the UI
+  Desktop/                 wallpaper attach, monitors, mouse/keyboard hooks, hotkey, tray icon
+  Services/                settings, SQLite stores, Google, media, stats, home server, photos, language
   Native/Win32.cs          P/Invoke
-  wwwroot/                 the dashboard UI (HTML/CSS/JS modules)
+  wwwroot/                 the dashboard UI (HTML/CSS/JS modules, fonts, Turkish texts)
+docs/HOW-IT-WORKS.md       a guided tour of the code
 ```

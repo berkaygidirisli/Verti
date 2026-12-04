@@ -1,0 +1,399 @@
+# How Verti works
+
+A guided tour of the code for someone who knows C# (from Unity, say) but hasn't used WPF, WebView2, the Win32 API
+or browser JavaScript before. Read it top to bottom once; after that, use it as a map.
+
+- [1. The big picture](#1-the-big-picture)
+- [2. Words you will meet](#2-words-you-will-meet)
+- [3. What happens when Verti starts](#3-what-happens-when-verti-starts)
+- [4. The bridge: how C# and the page talk](#4-the-bridge-how-c-and-the-page-talk)
+- [5. One feature end to end: the to-do list](#5-one-feature-end-to-end-the-to-do-list)
+- [6. Becoming a wallpaper](#6-becoming-a-wallpaper)
+- [7. Using it under the desktop icons](#7-using-it-under-the-desktop-icons)
+- [8. Layout mode](#8-layout-mode)
+- [9. The host side, file by file](#9-the-host-side-file-by-file)
+- [10. The page side, file by file](#10-the-page-side-file-by-file)
+- [11. Where data lives](#11-where-data-lives)
+- [12. What runs on a timer](#12-what-runs-on-a-timer)
+- [13. How to…](#13-how-to)
+
+---
+
+## 1. The big picture
+
+Verti is **one Windows program with two halves**:
+
+```
+┌──────────────────────────── Verti.exe (one process) ────────────────────────────┐
+│                                                                                 │
+│   C# host (WPF)                                   Web page (inside WebView2)    │
+│   ─────────────                                   ──────────────────────────    │
+│   • the window and where it sits                  • everything you see          │
+│   • Windows APIs: monitors, mouse, keys,          • HTML = structure            │
+│     hotkey, tray icon, start with Windows         • CSS  = look, themes         │
+│   • data: SQLite, settings.json, files            • JS   = behaviour            │
+│   • network: Google, YouTube, Glances             • no file or network access   │
+│   • PC stats, media session, volume                 of its own                  │
+│                                                                                 │
+│                 ◄──── JSON messages { type, data } both ways ────►              │
+└─────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A Unity comparison: the **C# host is the engine** (it talks to the OS, owns the data, runs the timers) and the
+**web page is the UI**, like a Canvas built in HTML instead of in the editor. They never call each other's
+functions directly; they only send each other small JSON messages.
+
+Why this split (decided at the start, see `CLAUDE.md`):
+
+- Windows features (the desktop window tree, low-level hooks, media controls, hardware sensors) are easy from C#.
+- Themes, animations and a layout that fits any screen are easy in HTML/CSS.
+- The page also runs in a normal browser with fake data, which makes UI work fast (section 13).
+
+---
+
+## 2. Words you will meet
+
+| Word | What it means here |
+|---|---|
+| **WPF** | Windows Presentation Foundation, .NET's desktop UI framework. Verti only uses it for one window (`MainWindow`) that holds the WebView2 control. `.xaml` files are its layout markup; `.xaml.cs` is the code behind it. |
+| **WebView2** | Microsoft Edge's engine (Chromium) as a control you put in a window. It shows `wwwroot/index.html`. It runs in its own helper processes (`msedgewebview2.exe`), which is why you see those in Task Manager. |
+| **Win32 API** | Windows' original C API (`user32.dll`, `kernel32.dll` …). Everything about windows, the mouse, keys and monitors lives there. |
+| **P/Invoke** | How C# calls a C function in a Windows DLL: a `static extern` method with `[DllImport]`. All of them are in `Native/Win32.cs`. |
+| **HWND** | A *window handle*, Windows' id for a window. In C# it's an `IntPtr`. Buttons, the desktop, the icon layer and WebView2's inner surface are all windows with HWNDs. |
+| **Window message** (`WM_…`) | Windows tells a window things by sending it numbered messages: `WM_LBUTTONDOWN` (left press), `WM_CHAR` (a typed character), `WM_HOTKEY` … `PostMessage` puts one in a window's queue. |
+| **Low-level hook** | A function Windows calls for *every* mouse or keyboard event on the whole system, before any window gets it. Verti uses one for the mouse and one for keys (section 7). |
+| **Progman / WorkerW / SHELLDLL_DefView** | The window class names of Explorer's desktop: Progman is the desktop itself, SHELLDLL_DefView holds the icons, WorkerW is the layer the wallpaper is drawn on (section 6). |
+| **Dispatcher / UI thread** | WPF's version of Unity's main thread: UI objects may only be touched from it. `Dispatcher.BeginInvoke(…)` queues work onto it from another thread. |
+| **async / await** | Same as in modern Unity: `await` waits for slow work (network, disk) without freezing the UI thread. `async void` methods are "fire and forget". |
+| **SMTC** | System Media Transport Controls: the Windows media session you see in the volume flyout. Verti reads "now playing" from it. |
+| **DPAPI** | Windows' built-in encryption tied to your Windows user (`ProtectedData.Protect`). Google tokens and the Glances password are stored with it. |
+| **SQLite** | A database in one file (`verti.db`), used through `Microsoft.Data.Sqlite`. |
+| **ES module** | A JavaScript file that `import`s from and `export`s to other files. The page has no build step: the browser loads the `.js` files as they are. |
+| **DOM** | The page's tree of HTML elements, which JS reads and changes (`document.getElementById`, `element.textContent = …`). |
+| **CSS variable** | `--accent: #FF7A1A;` set once, used everywhere as `var(--accent)`. That's how themes work. |
+| **Virtual host** | WebView2 serves the `wwwroot` folder as `https://verti.local/…`, as if it were a website. Photos are served as `https://photos.verti.local/…` by C# code (section 9). |
+
+---
+
+## 3. What happens when Verti starts
+
+Follow along in the files named on each step.
+
+**In C#**
+
+1. **`App.xaml.cs` → `OnStartup`.** This is `Main`, more or less. It takes a named `Mutex` so only one Verti can
+   run (a second copy quits at once), loads `settings.json` (`SettingsStore.Load`), refreshes the start-with-Windows
+   registry entry, and creates `MainWindow`.
+2. **`MainWindow` constructor.** Sets the window's background to the theme color (so there's no white flash),
+   and creates the services: the three SQLite stores, `GoogleSync`, `MediaService`, `YouTubeLibrary`,
+   and the two timers (stats every 2 s, home server every 5 s).
+3. **`OnSourceInitialized`.** WPF calls this once the real Win32 window exists, so we have an HWND. It:
+   - adds `WndProc`, our handler for raw window messages (the hotkey arrives here as `WM_HOTKEY`);
+   - registers the layout hotkey (`RegisterHotKey`, default Win + Shift + D);
+   - picks the monitor (`MonitorService.Pick`: the saved one, else the first portrait one, else the main one);
+   - **attaches the window behind the desktop icons** (`EnterWallpaperMode` → `WallpaperHost.Attach`, section 6);
+   - starts the mouse and keyboard hooks (`DesktopMouseWatcher`, `DesktopKeyboard`) and the tray icon.
+4. **`Loaded` → `InitWebViewAsync`.** Starts WebView2, maps `wwwroot` to `https://verti.local/`, hooks up
+   `OnWebMessage` (messages from the page) and `OnPhotoRequested` (photo requests), injects a tiny *boot script*
+   that tells the page the theme and language before it draws, and navigates to `https://verti.local/index.html`.
+   Then it starts the timers and the media session.
+
+**In the page**
+
+5. **`index.html`** is loaded. All cards, the settings drawer and the dialogs are already in the HTML; JS only
+   fills them. The last line loads `js/app.js` as a module.
+6. **`js/app.js`** imports every other module, translates the fixed texts if the language is Turkish
+   (`translatePage`), starts each widget (`initTodo()`, `initCalendar()` …) and finally sends **`ready`**.
+7. **Back in C#, `OnWebMessage` → `case "ready"`** answers with `settings`, `mode`, `stats`, `layout`, `google`,
+   the media state and the server state. Each widget asks for its own data too (`getTodos`, `getEvents`,
+   `getPlans`, `getPhotos` …).
+
+From then on everything is driven by messages and timers.
+
+---
+
+## 4. The bridge: how C# and the page talk
+
+Every message, in both directions, is JSON shaped like `{ "type": "…", "data": { … } }`.
+The full list of types is in `CLAUDE.md` under *Host ↔ UI message protocol*.
+
+**Page → C#** (`wwwroot/js/bridge.js`)
+
+```js
+bridge.send('saveTodo', { id, text, done });        // calls window.chrome.webview.postMessage(...)
+```
+
+WebView2 raises `CoreWebView2.WebMessageReceived` in C#, which lands in `MainWindow.OnWebMessage`: one big
+`switch (type)`. Each case **checks the data before using it** (right kind of value, right length), because
+the page is treated as untrusted input:
+
+```csharp
+case "saveTodo" when data.ValueKind == JsonValueKind.Object:
+    if (TodoStore.TryParse(data, out var todo)) { _todos.Save(todo); _google.LocalChanged(); }
+    break;
+```
+
+**C# → page** (`MainWindow.Post`)
+
+```csharp
+Post("todos", new { items = _todos.All() });         // serialized to JSON, sent with PostWebMessageAsJson
+```
+
+The page side registers listeners by type:
+
+```js
+bridge.on('todos', ({ items }) => { todos = items; render(); });
+```
+
+Think of it like Unity events with a string name: `bridge.on(type, handler)` subscribes, `Post(type, data)` raises.
+
+**Without the host** (opened in a normal browser), `window.chrome.webview` doesn't exist, so `bridge.isHosted` is
+`false` and `send` does nothing. Widgets check `isHosted` and use `localStorage` or mock data instead.
+
+---
+
+## 5. One feature end to end: the to-do list
+
+You type "Buy milk" and press Enter.
+
+1. **Page** (`js/widgets/todo.js`): the form's `submit` listener runs `add(text)`, which makes
+   `{ id: crypto.randomUUID(), text, done: false }`, puts it in the local `todos` array, draws the list again
+   (`render`) and sends `saveTodo`. The page draws first and doesn't wait for C#.
+2. **Host** (`MainWindow.OnWebMessage`): `TodoStore.TryParse` checks the id and trims the text to 1–500 chars.
+   `TodoStore.Save` runs an `INSERT … ON CONFLICT DO UPDATE` (insert or update in one statement) and adds 1 to
+   the row's `dirty` counter, which means "changed here, Google doesn't know yet".
+3. **Host**: `_google.LocalChanged()` starts a 3-second timer, so several quick edits sync in one go.
+4. **Google sync** (`Services/GoogleSync.cs`, if an account is signed in): pushes the dirty rows to Google Tasks,
+   then pulls Google's list, then sends `todos` to the page so it shows the merged list.
+5. **Page**: `bridge.on('todos', …)` replaces the array and draws again.
+
+Every data feature (events, plans) follows this same pattern: **page draws → sends → host validates and stores →
+host may send the fresh list back.**
+
+---
+
+## 6. Becoming a wallpaper
+
+Windows' desktop is a few windows stacked on top of each other. On Windows 11 24H2 and later it looks like this:
+
+```
+Progman (the desktop)
+ ├─ SHELLDLL_DefView   ← the icons (on top)
+ ├─ Verti's window     ← we put ourselves here
+ └─ WorkerW            ← the normal wallpaper (at the back)
+```
+
+`Desktop/WallpaperHost.cs` → `Attach`:
+
+1. Sends Progman an undocumented message (`0x052C`) that asks Explorer to create the WorkerW layer. Every
+   wallpaper app (Wallpaper Engine, Lively) does this.
+2. **24H2+**: makes our window a *child* of Progman (`SetParent`) and orders it just below the icon layer
+   (`SetWindowPos(hwnd, defView, …)`).
+3. **Older Windows**: finds the separate top-level WorkerW behind the icons and becomes its child instead.
+4. If both fail, `MainWindow` falls back to a normal window kept at the bottom of all windows.
+
+Since our window is a child of Explorer's, **when Explorer restarts our window can be destroyed with it**.
+Every 2 seconds `MainWindow.ReattachIfLost` checks that our parent still exists. If it's gone, it attaches again,
+or starts a fresh Verti (`Relaunch`) if WebView2 died with it. `KeepOnMonitor` in the same tick moves Verti back
+if monitors changed (for example a second screen coming up late at login).
+
+Positions are in **physical pixels**: `app.manifest` turns on *PerMonitorV2* DPI awareness, so Windows doesn't
+scale our coordinates.
+
+---
+
+## 7. Using it under the desktop icons
+
+The icon layer sits **above** Verti and takes every click and key. So Verti listens to the whole system's input
+and hands over what's meant for it.
+
+**Mouse** (`Desktop/DesktopMouseWatcher.cs` + `MainWindow.OnDesktopMouse`)
+
+- A low-level mouse hook runs on **its own thread**, because Windows drops a hook that answers too slowly.
+  It only checks "is the pointer over Verti's monitor?" and queues the event onto the UI thread.
+- `OnDesktopMouse` asks `WallpaperHost.IsDesktopAt(p)`: is there an empty desktop under the pointer, rather than
+  another window? If yes, it **posts** the mouse message to WebView2's inner window
+  (`Chrome_RenderWidgetHostHWND`), so Chromium thinks it was clicked.
+- A press waits **60 ms** first. If Explorer selected an icon with that click, the press is dropped, so clicking
+  an icon never also clicks a card under it.
+- **Wheel and hover** can't be posted (Chromium sends a posted wheel to the window under the cursor, which is the
+  icon layer, and Windows ends hover right away). So the host sends `wheel` and `pointer` messages instead, and
+  `app.js` scrolls the element under that point or adds a `.hovered` class, which the CSS treats like `:hover`.
+
+**Keyboard** (`Desktop/DesktopKeyboard.cs`)
+
+- When a Verti text field gets focus, the page sends `keyboard { active: true }`.
+- While that's on **and** the desktop is the active window, a low-level keyboard hook (again on its own thread)
+  takes the keys. It turns each one into text with `ToUnicodeEx` in your **current keyboard layout** (so Turkish Q
+  gives ğ, ş, ı …), posts the characters as `WM_CHAR`, and returns `1` so the desktop doesn't get the key.
+- **Accent (dead) keys** such as `^` on Turkish Q are remembered and combined with the next key (`Compose`: ^ + a = â).
+- **Ctrl shortcuts** (A, C, X, V, Z, Y) can't be posted in a way Chromium understands, so they go to the page as
+  `keyCommand`, and the page does the copy, paste or undo itself (the clipboard goes through the host).
+- Win and Alt shortcuts are left alone. A click anywhere outside Verti sends `blurField`, which ends typing.
+
+---
+
+## 8. Layout mode
+
+The hotkey (Win + Shift + D, changeable in Settings) arrives as `WM_HOTKEY` in `MainWindow.WndProc` →
+`ToggleLayoutMode`. `EnterEditMode` detaches the window from the desktop (`WallpaperHost.Detach`) and makes it a
+normal topmost window, so it gets the mouse directly. The page gets `mode { edit: true }` and shows the banner,
+drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again re-attaches it.
+
+`js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h, hidden }` in grid units,
+and the layout goes to the host as `saveLayout`, which stores it **per monitor and orientation**. If no saved
+layout exists, a default is used: `TALL` for portrait, `WIDE` for landscape. Rows shrink so the whole layout
+always fits the screen.
+
+---
+
+## 9. The host side, file by file
+
+All under `src/Verti.App/`.
+
+| File | Job |
+|---|---|
+| `App.xaml.cs` | Start-up, single instance, restart after Explorer crashes. |
+| `MainWindow.xaml.cs` | The heart: WebView2 setup, wallpaper/layout modes, mouse forwarding, the message `switch`, the timers. |
+| `Native/Win32.cs` | Every Win32 function, struct and constant Verti uses (P/Invoke). |
+| **Desktop/** | |
+| `WallpaperHost.cs` | Attach behind the icons, detach, "is the desktop under this point?". |
+| `MonitorService.cs` | Lists monitors and picks one. |
+| `DesktopMouseWatcher.cs` | Low-level mouse hook thread. |
+| `DesktopKeyboard.cs` | Low-level keyboard hook thread: keys → characters, accents, Ctrl shortcuts. |
+| `Hotkey.cs` | Which hotkeys are allowed, and their readable name ("Win + Shift + D"). |
+| `TrayIcon.cs` | The notification-area icon and its menu (WinForms `NotifyIcon`). |
+| **Services/** | |
+| `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`. |
+| `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. |
+| `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
+| `GoogleSync.cs` | Two-way sync: push local changes (`dirty` > 0), then pull Google's copy. A local edit not pushed yet wins. |
+| `YouTubeLibrary.cs` | Your YouTube playlists for the music card's YouTube tab. |
+| `MediaService.cs` | Now playing from the Windows media session; play/pause/next/shuffle/repeat. |
+| `AppVolume.cs` | The playing app's volume in the Windows mixer (Core Audio COM interfaces). |
+| `SystemStatsService.cs` | CPU, RAM, disks, top processes; GPU and temperatures via LibreHardwareMonitorLib. |
+| `HomeServerService.cs` | Reads the home server from Glances' REST API (v4, or v3). |
+| `PhotoLibrary.cs` | Lists photos and resolves `https://photos.verti.local/<folder>/<path>` to a file, **only inside a chosen folder**. |
+| `LayoutStore.cs` | Saves/loads each layout file. |
+| `Strings.cs` | Host-side translation (`Strings.T("…")`), from the same `tr.json` as the page. |
+| `SunTimes.cs` | Sunrise/sunset for "Ember after sunset". |
+| `Startup.cs` | The `HKCU\…\Run` registry value for start with Windows. |
+| `DebugLog.cs` | Debug builds only: lines to `%AppData%\Verti\debug.log`. |
+
+---
+
+## 10. The page side, file by file
+
+All under `src/Verti.App/wwwroot/`.
+
+| File | Job |
+|---|---|
+| `index.html` | The whole page's structure: header (clock, greeting), the grid of `<article class="card" data-widget="…">`, the settings drawer, the dialogs. |
+| `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
+| `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
+| `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
+| `js/themes.js` | Cream and Ember colors; `applyTheme` sets them as CSS variables. `theme-editor.js` is the custom theme editor. |
+| `js/layout.js` | The grid, default layouts, drag/resize/hide in layout mode. |
+| `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
+| `js/events.js`, `event-editor.js`, `day-dialog.js` | Calendar events: loading ranges, the editor dialog, the day dialog. |
+| `js/accounts.js` | Settings → Accounts (Google). |
+| `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
+| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `music`, `youtube`, `photos`, `stats` (This PC), `server`. |
+
+**How a widget is written.** Each one exports an `init…()` that finds its elements by id, adds event listeners,
+subscribes with `bridge.on(…)` and asks the host for its data. Drawing is plain DOM work: build elements with
+`document.createElement`, set `textContent` (never HTML from data, so a song or event title can't inject code), and
+replace the list with `replaceChildren(...)`.
+
+**Themes.** `applyTheme('ember')` does `document.documentElement.style.setProperty('--accent', '#FF7A1A')` and so
+on for each token. The CSS only uses the variables, so the whole page recolors at once.
+
+**Animations** only move `transform`, `opacity` and bar widths (cheap for the GPU, since it runs all day), and
+stop with `body.no-anim`, with reduce-motion (if that setting is on), or with the `paused` message while a
+fullscreen game or video runs.
+
+---
+
+## 11. Where data lives
+
+Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None of it is in git.
+
+| Path | What |
+|---|---|
+| `settings.json` | All settings (theme, language, monitor, server address, photo folders, Google account list …). |
+| `verti.db` | SQLite: `events`, `todos`, `plans`, `milestones`. |
+| `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation. |
+| `google\` | Google tokens, encrypted for your Windows user. |
+| `google-client.json` | Your Google Cloud OAuth client. You download it once; it's never committed. |
+| `glances.pwd` | The Glances password, encrypted. |
+| `WebView2\` | WebView2's own cache and `localStorage`. |
+| `debug.log` | Debug builds only. |
+
+---
+
+## 12. What runs on a timer
+
+| Every | What | Where |
+|---|---|---|
+| 2 s | PC stats → `stats`; day/night switch; fullscreen check → `paused`; is the wallpaper still attached, still on its monitor? | `MainWindow.OnTick` |
+| 5 s | Home server → `server` (if an address is set, and not paused) | `_serverTimer` → `PollServer` |
+| 3 s | Media volume check (the mixer raises no event) | `MediaService` |
+| 5 min (and 3 s after an edit) | Google sync | `GoogleSync` |
+| 1 min | Clock text; at midnight the calendar moves on | `js/widgets/clock.js` |
+| 30 s | Next photo | `js/widgets/photos.js` |
+
+Media changes (new song, play/pause) don't poll: Windows raises events and `MediaService` reacts.
+
+---
+
+## 13. How to…
+
+**Run it**
+
+```powershell
+dotnet build src/Verti.App
+dotnet run --project src/Verti.App
+```
+
+The `wwwroot` files are copied next to the exe when you build, so **rebuild after changing HTML/CSS/JS**.
+Quit the running Verti first (tray → Quit), or the build can't replace the exe.
+
+**Work on the UI in a normal browser** (fast, with fake data, no rebuilds):
+
+```powershell
+cd src/Verti.App/wwwroot
+python -m http.server 5173
+```
+
+Then open `http://localhost:5173`.
+
+**Inspect the real page.** Debug builds allow DevTools. Start Verti with
+`$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333'` set, then open `edge://inspect` in
+Edge and choose the Verti page. You get the console, the element inspector and breakpoints in the JS.
+
+**Add a new message type**
+
+1. Page: `bridge.send('myThing', { … })` or `bridge.on('myThing', (data) => …)`.
+2. Host: a new `case "myThing" when data.ValueKind == JsonValueKind.Object:` in `OnWebMessage` that **checks every
+   field** before using it, or a `Post("myThing", new { … })` where the data is ready.
+3. Add it to the protocol list in `CLAUDE.md`.
+
+**Add a widget**
+
+1. `index.html`: a new `<article class="card" data-widget="mything">` inside the grid.
+2. `js/widgets/mything.js` with an `initMything()`; call it from `app.js`.
+3. `js/layout.js`: add it to `NAMES`, `TALL` and `WIDE`.
+4. Styles in `css/app.css`, colors only from the theme variables.
+
+**Add or change a text.** Write the English text in the code (`t('My text')` in JS, `Strings.T("My text")` in C#,
+or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwroot/i18n/tr.json`.
+
+**Make a release build**
+
+```powershell
+dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
+```
+
+Start that `Verti.exe` once. If *Start with Windows* is on, Verti points the login entry at whichever `Verti.exe`
+is running (`Startup.Refresh`), so from now on Windows starts the release copy. Careful: running a Debug build
+later points it back at the Debug one; start the release copy again afterwards.
