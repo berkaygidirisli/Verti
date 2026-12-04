@@ -17,6 +17,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The tests reach internal helpers such as DesktopKeyboard.Compose. -->
+    <InternalsVisibleTo Include="Verti.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Google's official clients: OAuth desktop sign-in, token refresh, Calendar and Tasks APIs. -->
     <PackageReference Include="Google.Apis.Calendar.v3" Version="1.78.0.4320" />
     <PackageReference Include="Google.Apis.Tasks.v1" Version="1.78.0.4331" />
