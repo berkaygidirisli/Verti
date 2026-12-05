@@ -60,7 +60,7 @@ Keep text contrast at **4.5:1** or better when adding colors.
 
 ## What exists now
 
-This was the starting skeleton; everything has grown since. For a full tour of the code see `docs/HOW-IT-WORKS.md`; tests are in `tests/Verti.Tests` (`dotnet test`).
+This was the starting skeleton; everything has grown since. For a full tour of the code see `docs/HOW-IT-WORKS.md`; tests are in `tests/Verti.Tests` (`dotnet test`, the host) and `tests/web` (`node tests/web/run.mjs`, the page: the real page in headless Edge behind a fake host, so tests send host messages and read what the page sends back).
 
 ```
 Verti.sln

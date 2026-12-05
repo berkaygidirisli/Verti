@@ -400,6 +400,19 @@ A test is a method marked `[Fact]` (or `[Theory]` with `[InlineData]` rows for s
 real code and checks the result with `Assert`. If you change one of those areas, run them; add a case when you fix
 a bug there.
 
+**Run the page tests** (`tests/web`): the layout (saved layouts, size limits, snapping, hiding, dragging, resizing,
+leaving layout mode mid-drag), every card, themes, the clock formats, Settings tabs and Turkish.
+
+```powershell
+node tests/web/run.mjs
+```
+
+`run.mjs` serves `wwwroot` and `tests/web`, opens `tests/web/index.html` in headless Edge at 1080 × 1920, at
+1920 × 1080 and in Turkish, and prints what failed. That page (`harness.js`) puts a fake host where WebView2 puts
+`window.chrome.webview`, loads the real `index.html` and `app.js`, then runs `layout.test.js`, `cards.test.js` and
+`general.test.js`. A test sends what MainWindow would (`host('stats', {...})`) and checks the page, or what the page
+sent back (`lastSent('saveTodo')`). Nothing to install but Node.js; Edge comes with Windows.
+
 **Work on the UI in a normal browser** (fast, with fake data, no rebuilds):
 
 ```powershell
@@ -434,7 +447,7 @@ or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwro
 
 1. Install [Git](https://git-scm.com/download/win) and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 2. `git clone https://github.com/berkaygidirisli/Verti.git` (sign in to GitHub when asked; the repo is private).
-3. In the `Verti` folder: `dotnet test`, then the release build below.
+3. In the `Verti` folder: `dotnet test` (and `node tests/web/run.mjs` if Node.js is installed), then the release build below.
 
 Your settings, to-dos and Google sign-in are per PC (`%AppData%\Verti`); to sync with Google there, copy
 `google-client.json` into that PC's `%AppData%\Verti` and add the account in Settings.

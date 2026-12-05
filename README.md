@@ -47,7 +47,11 @@ dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 
 ```powershell
 dotnet test
+node tests/web/run.mjs
 ```
+
+The first runs the host's tests (C#); the second runs the page's (layout and cards) in headless Edge, on a
+portrait and a landscape screen and in Turkish. It needs Node.js, nothing else.
 
 ## Working on the UI in a browser
 
@@ -70,6 +74,7 @@ src/Verti.App/
   Native/Win32.cs          P/Invoke
   wwwroot/                 the dashboard UI (HTML/CSS/JS modules, fonts, Turkish texts)
 tests/Verti.Tests/         xUnit tests (photo path guard, typing, events, safe saves)
+tests/web/                 page tests: layout, cards, themes, language (node tests/web/run.mjs)
 docs/HOW-IT-WORKS.md       a guided tour of the code
 ```
 

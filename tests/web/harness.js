@@ -1,0 +1,64 @@
+// Loads the real page (index.html's markup and js/app.js) behind a fake host, then runs the *.test.js files.
+// The fake host stands where WebView2 puts window.chrome.webview, so the page runs as it does in Verti: tests send
+// the messages MainWindow sends (host) and read what the page sent back (sent).
+
+const query = new URLSearchParams(location.search);
+if (query.get('lang')) window.vertiLang = query.get('lang'); // the host sets this before the page loads
+
+const listeners = [];
+/** Every { type, data } the page sent to the host, oldest first. */
+export const sent = [];
+window.chrome = {
+  webview: {
+    addEventListener: (type, fn) => type === 'message' && listeners.push(fn),
+    postMessage: (message) => sent.push(structuredClone(message)),
+  },
+};
+
+/** A message from the host, as MainWindow's Post sends it. */
+export const host = (type, data) => listeners.forEach((fn) => fn({ data: { type, data } }));
+/** What the page last sent of this type, or undefined. */
+export const lastSent = (type) => sent.findLast((m) => m.type === type)?.data;
+export const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+export const $ = (id) => document.getElementById(id);
+export const tall = () => innerHeight > innerWidth;
+export const english = () => document.documentElement.lang !== 'tr';
+
+const tests = [];
+/** A test; `when` says on which run it applies (portrait, landscape, Turkish). */
+export function test(name, fn, when = () => true) {
+  tests.push({ name, fn, when });
+}
+
+export function eq(actual, expected, what = 'value') {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
+}
+
+export function ok(condition, what) {
+  if (!condition) throw new Error(what);
+}
+
+window.vertiTests = (async () => {
+  const page = new DOMParser().parseFromString(await (await fetch('/index.html')).text(), 'text/html');
+  for (const script of page.querySelectorAll('script')) script.remove();
+  document.body.replaceWith(document.adoptNode(page.body));
+  await import('/js/app.js');
+  for (const file of ['layout', 'cards', 'general']) await import(`./${file}.test.js`);
+
+  const results = [];
+  for (const t of tests) {
+    if (!t.when()) continue;
+    try {
+      await t.fn();
+      results.push({ name: t.name, ok: true });
+    } catch (e) {
+      results.push({ name: t.name, ok: false, error: e?.message ?? String(e) });
+    }
+    // Back to the start state, so a test that failed halfway can't hide the next one's failure.
+    host('mode', { edit: false, attach: '' });
+    host('settings', { snapCards: false });
+  }
+  return results;
+})();

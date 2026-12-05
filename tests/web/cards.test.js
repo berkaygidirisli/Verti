@@ -1,0 +1,116 @@
+// The cards, fed the messages the host sends (CLAUDE.md, "Host ↔ UI message protocol"), and what they send back.
+import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
+
+const once = () => tall() && english(); // cards look the same on every screen: run them once
+const texts = (selector) => [...document.querySelectorAll(selector)].map((n) => n.textContent.trim());
+const pad = (n) => String(n).padStart(2, '0');
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+test('To-do: open items first, the count, and check, add, remove', () => {
+  host('todos', { items: [{ id: 'a', text: 'Milk', done: true }, { id: 'b', text: 'Bread', done: false }] });
+  eq(texts('#todoList .todo-item label'), ['Bread', 'Milk'], 'order');
+  eq($('todoCount').textContent, '1 of 2 done', 'count');
+
+  $('todoList').querySelector('.todo-item:not(.done) input').click();
+  eq(lastSent('saveTodo'), { id: 'b', text: 'Bread', done: true }, 'checked');
+
+  $('todoInput').value = '  Eggs  ';
+  $('todoForm').requestSubmit();
+  const added = lastSent('saveTodo');
+  eq([added.text, added.done], ['Eggs', false], 'added');
+  eq($('todoInput').value, '', 'input after adding');
+
+  const count = sent.length;
+  $('todoInput').value = '   ';
+  $('todoForm').requestSubmit();
+  eq(sent.length, count, 'messages after adding only spaces');
+
+  [...$('todoList').querySelectorAll('.todo-item')].find((li) => li.textContent.includes('Milk')).querySelector('.todo-remove').click();
+  eq(lastSent('deleteTodo'), { id: 'a' }, 'removed');
+}, once);
+
+test('Plans: progress, next milestone and active count', () => {
+  host('plans', { items: [
+    { id: 'p', title: 'Learn', milestones: [{ id: 'm1', text: 'Basics', done: true }, { id: 'm2', text: 'Project', done: false }] },
+    { id: 'q', title: 'Move', milestones: [{ id: 'm3', text: 'Pack', done: true }] },
+  ] });
+  eq($('plansCount').textContent, '1 active', 'count');
+  eq(texts('#plansList .meter-value'), ['50%', '100%'], 'progress');
+  eq(texts('#plansList .plan-next'), ['Next: Project', 'All milestones done'], 'next');
+}, once);
+
+test('This PC: meters, temperatures, GPU and top processes', () => {
+  host('stats', {
+    machine: 'DESK', cpu: 24, cpuTemp: 34.4, gpu: { name: 'GPU', load: 50, temp: null },
+    ram: { usedGb: 14.2, totalGb: 32 }, disks: [{ name: 'C:', usedGb: 400, totalGb: 466 }],
+    processes: [{ name: 'game', cpu: 8.44 }, { name: 'browser', cpu: 5.1 }],
+  });
+  eq($('pcName').textContent, 'DESK', 'name');
+  eq(texts('#pcStats .meter-label'), ['CPU', 'RAM', 'C:', 'GPU'], 'meters');
+  eq(texts('#pcStats .meter .meter-value'), ['24% · 34°C', '14.2 / 32 GB', '400 / 466 GB', '50%'], 'values');
+  eq(texts('#pcStats .item-name'), ['game', 'browser'], 'processes');
+}, once);
+
+test('Home server: no address, offline, online with containers', () => {
+  host('server', null);
+  eq($('serverStatus').textContent, 'Add the server address in Settings.', 'no address');
+  host('server', { address: '192.168.1.20', online: false, error: 'No answer' });
+  eq([$('serverName').textContent, $('serverStatus').textContent, $('serverStats').hidden], ['192.168.1.20', 'No answer', true], 'offline');
+  host('server', {
+    address: '192.168.1.20', online: true, machine: 'casa', uptime: '5 days, 3:22:11', cpu: 3, cpuTemp: null,
+    ram: { usedGb: 2, totalGb: 8 }, disks: [], containers: [{ name: 'jellyfin', status: 'running', cpu: 2 }, { name: 'old', status: 'exited', cpu: 0 }],
+  });
+  eq($('serverName').textContent, 'casa · up 5 days, 3:22', 'name and uptime');
+  ok($('serverStats').textContent.includes('1 of 2 running'), 'container count missing');
+}, once);
+
+test('Music: nothing playing, a track, disabled controls, buttons send controls', () => {
+  host('media', null);
+  ok(!$('musicEmpty').hidden && $('music').hidden, 'empty state not shown');
+  host('media', {
+    app: 'Spotify', title: 'Song', artist: 'Band', playing: true, canPlayPause: true, canNext: true, canPrevious: false,
+    canRepeat: true, repeat: 'track', canShuffle: false, shuffle: false, volume: null, positionMs: 0, durationMs: 1000,
+    updatedAt: null, art: null,
+  });
+  ok($('musicEmpty').hidden && !$('music').hidden, 'track not shown');
+  eq($('musicTitle').textContent, 'Song', 'title');
+  eq($('musicPlay').getAttribute('aria-label'), 'Pause', 'play button while playing');
+  ok($('musicPrev').disabled && $('musicShuffle').disabled && !$('musicNext').disabled, 'button states');
+  eq($('musicRepeat').getAttribute('aria-label'), 'Repeat: this song', 'repeat');
+  ok($('musicVolumeRow').hidden, 'volume shown without sound output');
+  $('musicNext').click();
+  eq(lastSent('mediaControl'), { action: 'next' }, 'next');
+}, once);
+
+test('Calendar: weeks start on Monday, events show in the day list', () => {
+  const first = $('calGrid').querySelector('[data-date]').dataset.date;
+  eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');
+  const asked = lastSent('getEvents');
+  ok(asked && asked.from <= todayKey() && asked.to >= todayKey(), 'events not asked for this month');
+  host('events', { ...asked, items: [{ id: 'e1', title: 'Dentist', date: todayKey(), start: '09:00', end: '10:00', note: '' }] });
+  ok($('agenda').textContent.includes('09:00–10:00') && $('agenda').textContent.includes('Dentist'), 'event not in the day list');
+}, once);
+
+test("Photos: a photo shaped like the card fills it; one that isn't is shown whole", async () => {
+  const frame = $('photoFrame');
+  const photo = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }).toDataURL();
+  host('photos', { folders: ['x'], items: [photo(10, 10)] }); // shows the frame, so it can be measured
+  const shown = async (url) => {
+    host('photos', { folders: ['x'], items: [url] });
+    for (let i = 0; i < 50 && !document.querySelector(`.photo-layer.on img[src="${url}"]`); i++) await wait(20);
+    return document.querySelector('.photo-layer.on');
+  };
+  ok(!(await shown(photo(frame.clientWidth, frame.clientHeight))).classList.contains('whole'), 'a photo the shape of the card was shown whole');
+  ok((await shown(photo(frame.clientWidth * 4, frame.clientHeight))).classList.contains('whole'), 'a much wider photo was cropped');
+  host('photos', { folders: [], items: [] });
+  eq($('photoEmpty').textContent, 'Add a folder in Settings.', 'no folders');
+}, once);
+
+test('YouTube tab: connect step, then the playlists', () => {
+  host('youtube', { configured: true, account: 'me@example.com', connected: false, connecting: false, busy: false, error: null, playlists: [] });
+  ok(!$('ytConnect').hidden && $('ytConnect').textContent === 'Connect YouTube', 'no connect button');
+  host('youtube', { configured: true, account: 'me@example.com', connected: true, connecting: false, busy: false, error: null,
+    playlists: [{ id: 'LL', title: 'Liked videos', count: null }, { id: 'PL1', title: 'Mix', count: 12 }] });
+  eq(texts('#ytPlaylist option'), ['Liked videos', 'Mix (12)'], 'playlists');
+  ok($('ytSetup').hidden, 'connect step still shown');
+}, once);
