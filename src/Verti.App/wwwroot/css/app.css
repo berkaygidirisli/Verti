@@ -357,6 +357,7 @@ body.no-anim .marquee > span { display: inline; }
 .account-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .btn.quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .setting-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.setting-row input[type="range"] { accent-color: var(--accent); }
 .theme-editor { display: flex; flex-direction: column; gap: 10px; }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
 .swatch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
