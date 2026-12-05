@@ -55,10 +55,21 @@ button, input { font: inherit; color: inherit; }
   gap: var(--gap);
 }
 
-.top { display: flex; justify-content: space-between; align-items: flex-end; }
-.clock { font-family: var(--font-display); font-size: 112px; font-weight: 500; line-height: 1; letter-spacing: -3px; }
-.date { font-size: 24px; margin-top: 10px; color: var(--muted); }
-.greeting { font-size: 22px; font-weight: 500; }
+/* Clock, date and greeting: bare grid items (no card around them). Their text grows with the item's size. */
+.card.bare {
+  background: none; border: 0; padding: 0 24px; overflow: visible; /* text lines up with the cards' content */
+  container-type: size; justify-content: flex-end; white-space: nowrap;
+}
+.card.bare[data-align="start"] { align-items: flex-start; }
+.card.bare[data-align="center"] { align-items: center; }
+.card.bare[data-align="end"] { align-items: flex-end; }
+.card.bare[data-valign="top"] { justify-content: flex-start; }
+.card.bare[data-valign="middle"] { justify-content: center; }
+.card.bare[data-align="center"] > :first-child { text-align: center; }
+.card.bare[data-align="end"] > :first-child { text-align: right; }
+.clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; }
+.date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
+.greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
 
 .grid {
   flex: 1;
@@ -70,7 +81,9 @@ button, input { font: inherit; color: inherit; }
   grid-auto-rows: var(--row, 10px);
   column-gap: var(--gap);
   row-gap: calc(var(--row, 10px) * 2);
-  overflow: hidden;
+  /* Clip, but leave room for layout mode's dashed outline (2px wide, 4px outside the card). */
+  overflow: clip;
+  overflow-clip-margin: 8px;
   position: relative;
 }
 
@@ -420,7 +433,45 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
 .hidden-widgets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; justify-content: center; }
 .card.dragging { z-index: 3; transition: none; cursor: grabbing; opacity: .92; }
+/* Bare text has no frame of its own; while it moves, one shows what is moving, apart from the drop hint. */
+body.editing .card.bare.dragging { background: var(--card); border-radius: var(--radius); outline: 2px solid var(--accent); }
+/* Arranging: cards glide to their new spot (layout.js sets a shift back to the old one, then removes it). */
+body.editing .card { transition: translate .25s ease, background-color .4s ease, border-color .4s ease; }
+body.editing .card.no-glide { transition: none; }
+/* Clock, date and greeting: click one to select it; the banner's second row aligns or hides it. */
+body.editing .card.bare { cursor: grab; }
+body.editing .card.bare.selected { outline: 2px solid var(--accent); }
+.align-tools { display: flex; align-items: center; gap: 2px; flex-basis: 100%; justify-content: center; }
+.align-tools[hidden] { display: none; }
+.align-name { margin-right: 8px; }
+.edit-banner .align-tools button[data-align], .edit-banner .align-tools button[data-valign] {
+  width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--on-accent);
+}
+.edit-banner .align-tools button[aria-pressed="true"] { background: var(--on-accent); color: var(--accent); }
+.align-tools span { width: 1px; height: 18px; background: var(--on-accent); opacity: .4; margin: 0 6px; }
+/* The grip shows where to hold a card; it lights up with the header, which is a handle too. */
+.grip { display: none; }
+body.editing .grip {
+  display: block; position: absolute; top: 0; left: 50%; width: 72px; height: 22px; margin-left: -36px;
+  cursor: grab; touch-action: none;
+}
+body.editing .grip::after {
+  content: ''; position: absolute; left: 16px; right: 16px; top: 8px; height: 5px; border-radius: 3px;
+  background: var(--muted); opacity: .6; transition: background-color .2s ease, opacity .2s ease;
+}
+body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::after { background: var(--accent); opacity: 1; }
+.card.bare.by-gear { padding-right: 48px; }
 .drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: var(--soft); }
+/* A spot that would push a card off the screen: dropping there puts the card back. */
+.drop-hint.blocked {
+  border-color: var(--muted); background: transparent;
+  position: relative; z-index: 4; pointer-events: none; /* above the held card (z-index 3), so its picture can't hide it */
+  display: flex; align-items: center; justify-content: center; color: var(--text); font-weight: 600;
+}
+.drop-hint.blocked::after { content: attr(data-label); padding: 4px 10px; border-radius: 8px; background: var(--card); }
+.drop-hint[hidden] { display: none; }
+.grid:has(.drop-hint.blocked:not([hidden])) .card.dragging { opacity: .5; }
 
 /* ---------- Motion switches ---------- */
 

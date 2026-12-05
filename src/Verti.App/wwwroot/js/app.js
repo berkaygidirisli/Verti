@@ -13,7 +13,7 @@ import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
-import { initLayout, setLayout, resetLayout } from './layout.js';
+import { initLayout, setLayout, resetLayout, endDrag, setSnap } from './layout.js';
 import { initAccounts } from './accounts.js';
 
 const state = { theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44 };
@@ -193,6 +193,7 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 function setMode({ edit, attach }) {
   // Back to wallpaper (or into layout mode): a field left focused would not ask for the keys again when clicked.
   document.activeElement?.blur();
+  if (!edit) endDrag();
   $('editBanner').hidden = !edit;
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
