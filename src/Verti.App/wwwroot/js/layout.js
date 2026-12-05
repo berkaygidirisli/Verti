@@ -253,9 +253,10 @@ export function setSnap(on) {
   if (on === snap) return;
   snap = on;
   if (!on || !items.length) return;
+  // Not saved here: at start this runs on the default layout before the saved one arrives, and would overwrite it.
+  // Loading packs again (toScreen), and the next move saves.
   compact(items);
   render();
-  save(items);
 }
 
 export function resetLayout() {
