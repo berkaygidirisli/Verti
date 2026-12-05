@@ -4,7 +4,7 @@ import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './ha
 const once = () => tall() && english(); // cards look the same on every screen: run them once
 const texts = (selector) => [...document.querySelectorAll(selector)].map((n) => n.textContent.trim());
 const pad = (n) => String(n).padStart(2, '0');
-const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const todayKey = (d = new Date()) => { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 test('To-do: open items first, the count, and check, add, remove', () => {
   host('todos', { items: [{ id: 'a', text: 'Milk', done: true }, { id: 'b', text: 'Bread', done: false }] });
@@ -113,4 +113,40 @@ test('YouTube tab: connect step, then the playlists', () => {
     playlists: [{ id: 'LL', title: 'Liked videos', count: null }, { id: 'PL1', title: 'Mix', count: 12 }] });
   eq(texts('#ytPlaylist option'), ['Liked videos', 'Mix (12)'], 'playlists');
   ok($('ytSetup').hidden, 'connect step still shown');
+}, once);
+
+test('Hydration: today against the target, this week, quick add, undo and the goal', () => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const week = [2000, 1500, 0, 0, 0, 0, 0];
+  const today = (new Date().getDay() + 6) % 7;
+  week[today] = 750;
+  host('hydration', { target: 2000, sizes: [250, 500], remind: 0, today: 750, canUndo: true, weekStart: todayKey(monday), week });
+  eq([$('hydrationToday').textContent, $('hydrationLeft').textContent], ['750 ml of 2,000 ml', '1,250 ml to go'], 'today');
+  eq([$('hydrationAdd1').textContent, $('hydrationAdd2').textContent], ['+250 ml', '+500 ml'], 'buttons');
+  const days = [...$('hydrationWeek').children];
+  eq(days.length, 7, 'days in the week');
+  ok(days[today].classList.contains('today') && days[0].classList.contains('reached') === (today !== 0), 'day marks');
+  const total = (week.reduce((x, y) => x + y) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  eq($('hydrationWeekTotal').textContent, `This week: ${total} L`, 'week total');
+
+  $('hydrationAdd2').click();
+  eq(lastSent('drink'), { ml: 500 }, 'drink');
+  $('hydrationUndo').click();
+  ok(sent.at(-1).type === 'undoDrink', 'undo not sent');
+
+  $('hydrationEdit').click();
+  ok(!$('hydrationGoal').hidden, 'goal not open');
+  eq($('hydrationTarget').value, '2000', 'target field');
+  $('hydrationTarget').value = '2500';
+  $('hydrationTarget').dispatchEvent(new Event('change', { bubbles: true }));
+  eq(lastSent('saveHydration'), { target: 2500 }, 'target saved');
+  const count = sent.length;
+  $('hydrationSize1').value = '5'; // under the smallest
+  $('hydrationSize1').dispatchEvent(new Event('change', { bubbles: true }));
+  ok(!sent.slice(count).some((m) => m.type === 'saveHydration'), 'a size out of range was saved');
+  $('hydrationRemind').value = '60';
+  $('hydrationRemind').dispatchEvent(new Event('change', { bubbles: true }));
+  eq(lastSent('saveHydration'), { remind: 60 }, 'reminder saved');
+  $('hydrationEdit').click();
 }, once);

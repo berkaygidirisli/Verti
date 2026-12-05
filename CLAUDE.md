@@ -54,7 +54,7 @@ Keep text contrast at **4.5:1** or better when adding colors.
 ### Animation rules
 
 - Animate **transform and opacity** (and bar widths) only. It runs all day, so it has to be cheap.
-- Keep motion subtle: number tweening, bars gliding, a clock crossfade, to-do check-off settle, a card cascade on load, a theme crossfade, slow photo crossfades.
+- Keep motion subtle: number tweening, bars gliding, a clock crossfade, to-do check-off settle, a card cascade on load, a page slide, a theme crossfade, slow photo crossfades.
 - Turn everything off with `body.no-anim` (a setting) and `prefers-reduced-motion`.
 - While a fullscreen app, game or presentation runs (`SHQueryUserNotificationState`), the host stops stats and server polls and sends `paused`; the UI holds its animations and the slideshow (a setting, on by default). The reduced-motion rule only applies with the "Follow reduce motion" setting (`body.follow-rm`).
 
@@ -102,6 +102,7 @@ Every message is `{ "type": string, "data": object }`.
 - `saveTodo { id, text, done }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`)
 - `deleteTodo { id }`
 - `getPhotos`: the host replies with `photos`. `addPhotoFolder` opens a folder picker and adds the choice; `removePhotoFolder { folder }` removes one. Both reply with `settings` and `photos`
+- `getHydration`: the host replies with `hydration`. `drink { ml }` (1–5000) logs a drink now, `undoDrink` removes today's last one, `saveHydration { target?, sizes?, remind? }` changes the goal (target 100–10000 ml, `sizes` the two quick buttons, 10–5000 ml each, `remind` 0 = off or 30, 45, 60, 90, 120 minutes; kept in settings.json). Each replies with `hydration` (`Services/HydrationStore.cs`)
 - `getPlans`: the host replies with `plans`
 - `savePlan { id, title, milestones: [{ id, text, done }] }`: saves the whole plan; its milestones are replaced by this list, in this order. Title 1–200 chars, up to 100 milestones of 1–500 chars (`Services/PlanStore.cs`)
 - `deletePlan { id }`
@@ -126,6 +127,7 @@ Every message is `{ "type": string, "data": object }`.
 - `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }], processes: [{ name, cpu }] }`: GPU and temperatures come from LibreHardwareMonitorLib. `processes` are the three programs using the most CPU since the last sample (% of the whole CPU, a program's processes summed; empty on the first sample). Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
+- `hydration { target, sizes, remind, today, canUndo, weekStart, week: [ml × 7] }`: water drunk today and on each day of this week from Monday (`weekStart`, `YYYY-MM-DD`), from the `drinks` table in `verti.db`; a day runs from midnight. The UI asks again when the day changes. With a reminder set, the host shows a Windows notification (the tray icon's) when nothing was drunk for that long, between 09:00 and 22:00, while today is under the target, not while a fullscreen app runs
 - `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)
 - `google { configured, accounts: [{ key, email }], active, busy, signingIn, status, lastSync }`: sent after `ready` and whenever it changes. `configured` = `%AppData%\Verti\google-client.json` exists
 - `media { app, title, artist, playing, canPlayPause, canNext, canPrevious, canRepeat, repeat: 'none' | 'list' | 'track', canShuffle, shuffle, volume, positionMs, durationMs, updatedAt, art } | null`: now playing from Windows' media session (`Services/MediaService.cs`). It stays with the shown player, paused or not, until another player starts playing. `art` is a data: URL or null; the UI moves the position on from `updatedAt` while playing. `volume` is null while the player has no sound output. null = nothing playing
@@ -211,8 +213,11 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    - Verti starts on the page it was on. Page names are optional (not built yet).
    - Saved as `{ page, pages: [{ items }] }` in the same file per monitor and orientation; an old file (one list)
      becomes page 1. One wheel gesture turns one page. The YouTube player pauses when its card isn't on screen.
-1. **Open: hydration tracker.** The owner sets the daily target in ml on the card itself. A reminder to drink water
-   is wanted; it may land with step 3. Details are planned when this starts.
+1. ✅ **Hydration tracker** (Health in the catalog). On the card: today against the daily target, this week's days
+   (Monday first) as bars with the week's total, two quick-add buttons (250 and 500 ml at first) and Undo. "Goal" on
+   the card sets the target, the buttons' sizes and a reminder (off, or every 30 minutes to 2 hours), a Windows
+   notification between 09:00 and 22:00 while under the target. A day starts at midnight. Step 3 may take the reminder
+   over.
 2. **Open: subscription tracker.** Daily/monthly/yearly subscriptions, monthly total, what's due next.
 3. **Open: reminders** (no voice yet): stored reminders and a Windows notification when one is due; subscriptions and
    hydration can use them.

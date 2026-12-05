@@ -9,6 +9,7 @@ import { openEventEditor } from './event-editor.js';
 import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
 import { initPlans } from './widgets/plans.js';
+import { initHydration, refreshHydration } from './widgets/hydration.js';
 import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
@@ -362,11 +363,15 @@ initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDa
 tickClock = startClock({
   getName: () => state.userName,
   getFormat: () => state,
-  onDayChange: (now) => showToday(now),
+  onDayChange: (now) => {
+    showToday(now);
+    refreshHydration();
+  },
 });
 
 initTodo();
 initPlans();
+initHydration();
 initMusic();
 initServer();
 initPhotos();

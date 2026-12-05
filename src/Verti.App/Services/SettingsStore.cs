@@ -64,6 +64,10 @@ public sealed class AppSettings
     public List<GoogleAccount> GoogleAccounts { get; set; } = [];
     /// <summary>Key of the account that syncs. Null = none.</summary>
     public string? GoogleActive { get; set; }
+    /// <summary>Hydration card: daily target and the two quick-add sizes in ml, reminder every N minutes (0 = off).</summary>
+    public int HydrationTarget { get; set; } = 2000;
+    public List<int> HydrationSizes { get; set; } = [250, 500];
+    public int HydrationRemind { get; set; }
 }
 
 /// <summary>Settings live in %AppData%\Verti\settings.json.</summary>

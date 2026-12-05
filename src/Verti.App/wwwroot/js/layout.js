@@ -24,12 +24,15 @@ const SIZES = {
   clock: { w: 160, h: 60, maxH: 260 }, date: { w: 160, h: 28, maxH: 120 }, greeting: { w: 160, h: 28, maxH: 160 },
   calendar: { w: 300, h: 300 }, today: { w: 220, h: 160 }, week: { w: 380, h: 160 }, todo: { w: 220, h: 230 },
   plans: { w: 220, h: 160 }, music: { w: 400, h: 320 }, photos: { w: 200, h: 160 }, pc: { w: 260, h: 240 },
-  server: { w: 260, h: 200 },
+  server: { w: 260, h: 200 }, hydration: { w: 260, h: 300 },
 };
 const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
 // The catalog's groups. Categories only sort the catalog: cards are added one at a time.
-const CATALOG = { Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Media: ['music', 'photos'], Devices: ['pc', 'server'] };
-const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server' }).map(([k, v]) => [k, t(v)]));
+const CATALOG = {
+  Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration'], Media: ['music', 'photos'],
+  Devices: ['pc', 'server'],
+};
+const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration' }).map(([k, v]) => [k, t(v)]));
 
 // Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
 // stays there because snapping is off by default).
@@ -49,6 +52,8 @@ const TALL = [
     { id: 'pc', x: 0, y: 46, w: 2, h: 11 },
     { id: 'server', x: 2, y: 46, w: 2, h: 11 },
   ]),
+  // Cards new in v2 are only in the catalog at first (hidden), with the size they come in at.
+  { id: 'hydration', x: 0, y: 0, w: 2, h: 12, hidden: true },
 ];
 // Wide screens: cards side by side, 30 rows (rows shrink a little to fit a 1080p screen).
 const WIDE = [
@@ -66,6 +71,7 @@ const WIDE = [
     { id: 'pc', x: 2, y: 13, w: 1, h: 17 },
     { id: 'server', x: 3, y: 13, w: 1, h: 17 },
   ]),
+  { id: 'hydration', x: 0, y: 0, w: 1, h: 12, hidden: true },
 ];
 // Each monitor orientation has its own saved layout (host: layouts\<monitor>-<orientation>.json), and its own number
 // of rows: the height of its default layout.
@@ -137,7 +143,7 @@ function read(saved, legacy) {
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? clamp(v, min, max) : fallback);
   return defaults().map((d) => {
     const s = byId.get(d.id);
-    if (!s) return old && BARE.includes(d.id) ? { ...d } : (legacy ? { ...d, hidden: true, added: true } : { ...d, hidden: true });
+    if (!s) return old && BARE.includes(d.id) ? { ...d } : (legacy && !d.hidden ? { ...d, hidden: true, added: true } : { ...d, hidden: true });
     const w = int(s.w, 1, COLS, d.w);
     const y = int(s.y, 0, 1000, d.y) + (old ? HEAD : 0);
     const it = { id: d.id, w, x: int(s.x, 0, COLS - w, d.x), y, h: int(s.h, 1, 1000, d.h), hidden: s.hidden === true };
@@ -236,7 +242,11 @@ function draw() {
     return group;
   }).filter(Boolean);
   catalog.replaceChildren(...(groups.length ? groups : [t('Every card is on a page.')]));
-  // Page buttons and dots, only with more than one page.
+  drawPages();
+}
+
+/** Page buttons and dots, only with more than one page. */
+function drawPages() {
   edges[0].hidden = page === 0;
   edges[1].hidden = page >= pages.length - 1;
   dots.hidden = pages.length < 2;
@@ -270,9 +280,12 @@ function add(id) {
     pages.push(empty());
     page = pages.length - 1;
     items = pages[page];
+    back(items, id);
+    slide(1);
+  } else {
+    back(items, id);
+    render();
   }
-  back(items, id);
-  render();
   save();
 }
 
@@ -281,24 +294,48 @@ function remove(id) {
   items.find((i) => i.id === id).hidden = true;
   if (pages.length > 1 && items.every((i) => i.hidden)) {
     pages.splice(page, 1);
+    const dir = page < pages.length ? 1 : -1; // the next page takes its place, or the one before when it was last
     page = Math.min(page, pages.length - 1);
     items = pages[page];
     selected = null;
+    compact(items);
+    slide(dir);
+  } else {
+    compact(items);
+    render();
   }
-  compact(items);
-  render();
   save();
 }
 
 /** Shows page n (from 0), if there is one. */
 export function showPage(n) {
   if (n === page || !pages[n] || cancelDrag) return;
+  const dir = Math.sign(n - page);
   page = n;
   items = pages[page];
   selected = null;
   compact(items);
-  draw(); // no glide: the cards of the new page rise in with their load animation
+  slide(dir);
   save();
+}
+
+// A page turn: the page on screen slides out and fades, the new one slides in from the side it is on (dir 1: from
+// the right). The dots change at once. Without animations (body.no-anim, or reduce motion when followed) it just swaps.
+let turn = null;
+function slide(dir) {
+  turn?.cancel();
+  drawPages();
+  const still = document.body.classList.contains('no-anim')
+    || (document.body.classList.contains('follow-rm') && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (still) return draw();
+  const shift = (x) => `translateX(${x}px)`;
+  turn = grid.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: shift(-dir * 48) }], { duration: 150, easing: 'ease-in' });
+  turn.onfinish = () => {
+    // The cards' load animation (rise) would play again for each card that was hidden: the slide is enough.
+    for (const card of cards.values()) card.style.animation = 'none';
+    draw();
+    turn = grid.animate([{ opacity: 0, transform: shift(dir * 48) }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+  };
 }
 /** The next (1) or previous (-1) page. */
 export const turnPage = (dir) => showPage(page + dir);

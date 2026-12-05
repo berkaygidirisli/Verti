@@ -224,9 +224,12 @@ const current = () => dots().findIndex((b) => b.getAttribute('aria-current') ===
 const twoPages = (page = 0) => load({ page, pages: [{ items: tallList(['music']) }, { items: [
   { id: 'clock', x: 0, y: 0, w: 2, h: 5 }, { id: 'music', x: 0, y: 7, w: 2, h: 12 }] }] });
 /** The wheel over Verti as wallpaper at CSS pixel (x, y), as the host sends it. */
+/** Page turns without the slide, so a test sees the new page at once (the harness turns animations back on). */
+const still = () => host('settings', { animations: false });
 const wheel = (x, y, delta, horizontal = false) => host('wheel', { x: x * devicePixelRatio, y: y * devicePixelRatio, delta, horizontal });
 
 test('A card with no room on the page makes a new page; removing its last card removes the page', () => {
+  still();
   load(tallList(['server']).map((i) => (i.id === 'pc' ? { ...i, w: 4 } : i))); // full: no room for the server
   ok($('pageDots').hidden, 'dots with one page');
   editing(true);
@@ -243,6 +246,7 @@ test('A card with no room on the page makes a new page; removing its last card r
 }, () => once() && tall());
 
 test('Saved pages: the page on screen comes back, a card is on one page only, empty pages go', () => {
+  still();
   load({ page: 1, pages: [{ items: tallList(['music']) }, { items: [] }, { items: [{ id: 'music', x: 0, y: 7, w: 2, h: 12 }, { id: 'calendar', x: 2, y: 7, w: 2, h: 13 }, { id: 'clock', x: 0, y: 0, w: 2, h: 5 }] }] });
   eq([dots().length, current()], [2, 1], 'pages');
   eq(shown(), ['clock', 'music'], 'cards on page 2');
@@ -252,6 +256,7 @@ test('Saved pages: the page on screen comes back, a card is on one page only, em
 }, () => once() && tall());
 
 test('The wheel turns pages over empty space and scrolls cards; one gesture turns one page', async () => {
+  still();
   twoPages();
   wheel(20, innerHeight / 2, -120); // down, over the left edge
   eq(current(), 1, 'page after the wheel');
@@ -271,6 +276,7 @@ test('The wheel turns pages over empty space and scrolls cards; one gesture turn
 }, () => once() && tall());
 
 test('Edge buttons turn the page', () => {
+  still();
   twoPages();
   ok(document.querySelector('.page-edge.prev').hidden, 'previous button on the first page');
   document.querySelector('.page-edge.next button').click();
@@ -284,8 +290,20 @@ test('The catalog lists cards on no page, by category', () => {
   $('addCard').click();
   ok(!$('catalog').hidden, 'catalog closed');
   const listed = [...$('catalog').querySelectorAll('button')].map((b) => b.dataset.widget);
-  eq(listed, ['date', 'greeting'], 'listed'); // music is on this page, the rest on page 1; date and greeting aren't here
-  eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics'], 'categories');
+  // Music is on this page, the rest of the first cards on page 1; the date, greeting and hydration are on none.
+  eq(listed, ['date', 'greeting', 'hydration'], 'listed');
+  eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics', 'Health'], 'categories');
   $('addCard').click();
   editing(false);
+}, () => once() && tall());
+
+test('A page turn slides: the dots change at once, the cards after the old page has slid out', async () => {
+  twoPages();
+  document.querySelector('.page-edge.next button').click();
+  eq(current(), 1, 'dot right after the click');
+  ok(!card('calendar').hidden, 'page 1 gone before sliding out');
+  ok(document.querySelector('.grid').getAnimations().length > 0, 'no slide');
+  await wait(500);
+  ok(!card('music').hidden && card('calendar').hidden, 'page 2 not shown after the slide');
+  eq(getComputedStyle(card('music')).animationName, 'none', "music's load animation played again");
 }, () => once() && tall());

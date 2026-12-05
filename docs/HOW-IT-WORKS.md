@@ -264,7 +264,9 @@ from the catalog goes into free space on the page on screen, at its smallest; wi
 it. A page whose last item is removed goes away. Pages turn only when the owner turns them: the edge buttons (they
 fade in near the screen's sides), the dots at the bottom, the wheel over empty space (over a card it scrolls the
 card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which the host forwards as `wheel` with
-`horizontal`). One gesture turns one page: after a turn, the wheel has to rest 300 ms. The YouTube player pauses
+`horizontal`). One gesture turns one page: after a turn, the wheel has to rest 300 ms. A turn slides: the page on screen slides out
+and fades (150 ms), the new one slides in from the side it is on (220 ms); the dots change at once. With animations
+off it just swaps. The YouTube player pauses
 when its card isn't on screen (YouTube's player must stay visible).
 
 The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
@@ -304,6 +306,7 @@ All under `src/Verti.App/`.
 | **Services/** | |
 | `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`, and `WriteSafely`: writes a temp file, flushes it to the disk, then swaps it in, so a crash mid-save never leaves an empty file. |
 | `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. |
+| `HydrationStore.cs` | The `drinks` table (one row per drink, local time), today and this week's totals for the `hydration` message, the goal's checks (kept in settings.json), and `ReminderDue`: `MainWindow` asks it every minute and shows the tray icon's notification. |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
 | `GoogleSync.cs` | Two-way sync: push local changes (`dirty` > 0), then pull Google's copy. A local edit not pushed yet wins. |
 | `YouTubeLibrary.cs` | Your YouTube playlists for the music card's YouTube tab, and the video ids of the one you pick (the embedded player can't open private playlists itself). |
@@ -338,7 +341,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/events.js`, `event-editor.js`, `day-dialog.js` | Calendar events: loading ranges, the editor dialog, the day dialog. |
 | `js/accounts.js` | Settings → Accounts (Google). |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
-| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `music`, `youtube`, `photos`, `stats` (This PC), `server`. |
+| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `music`, `youtube`, `photos`, `stats` (This PC), `server`. |
 
 **How a widget is written.** Each one exports an `init…()` that finds its elements by id, adds event listeners,
 subscribes with `bridge.on(…)` and asks the host for its data. Drawing is plain DOM work: build elements with

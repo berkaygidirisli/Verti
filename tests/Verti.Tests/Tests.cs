@@ -131,3 +131,65 @@ public sealed class SafeWriteTests
         finally { File.Delete(path); }
     }
 }
+
+public sealed class HydrationTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    [Fact]
+    public void CountsByDayFromMidnightAndUndoesOnlyToday()
+    {
+        using var store = new HydrationStore(_db);
+        var thursday = new DateTime(2026, 12, 10, 8, 0, 0);
+        store.Add(thursday.AddHours(-9), 300); // Wednesday 23:00
+        store.Add(thursday, 250);
+        store.Add(thursday.AddHours(1), 500);
+        Assert.Equal([0, 0, 300, 750, 0, 0, 0], store.Days(new DateTime(2026, 12, 7), 7));
+        store.UndoLast(thursday);
+        store.UndoLast(thursday);
+        store.UndoLast(thursday); // nothing left today: Wednesday's drink stays
+        Assert.Equal([300, 0], store.Days(new DateTime(2026, 12, 9), 2));
+    }
+
+    [Fact]
+    public void WeekStartsOnMonday()
+    {
+        using var store = new HydrationStore(_db);
+        var sunday = new DateTime(2026, 12, 13, 12, 0, 0);
+        store.Add(sunday, 400);
+        var json = JsonSerializer.Serialize(store.State(new AppSettings(), sunday));
+        Assert.Contains("\"today\":400", json);
+        Assert.Contains("\"weekStart\":\"2026-12-07\"", json);
+        Assert.Contains("\"week\":[0,0,0,0,0,0,400]", json);
+    }
+
+    [Theory]
+    [InlineData(10, 30, 0, null, null, true)]      // 10:00, nothing yet: due 30 min after 09:00
+    [InlineData(9, 20, 0, null, null, false)]      // 09:20: not yet
+    [InlineData(10, 30, 0, 10, null, false)]       // drank at 10:00
+    [InlineData(10, 30, 0, null, 10, false)]       // reminded at 10:00
+    [InlineData(10, 30, 2000, null, null, false)]  // target reached
+    [InlineData(23, 30, 0, null, null, false)]     // night
+    public void RemindsWhenDue(int hour, int remind, int today, int? drankAt, int? remindedAt, bool due)
+    {
+        var day = new DateTime(2026, 12, 10);
+        var at = (int? h) => h is { } v ? day.AddHours(v) : (DateTime?)null;
+        Assert.Equal(due, HydrationStore.ReminderDue(day.AddHours(hour), remind, today, 2000, at(drankAt), at(remindedAt)));
+    }
+
+    [Fact]
+    public void AcceptsOnlyAValidGoal()
+    {
+        var s = new AppSettings();
+        Assert.True(HydrationStore.TryApplyGoal(JsonDocument.Parse("""{"target":2500,"sizes":[200,750],"remind":45}""").RootElement, s));
+        Assert.Equal((2500, 200, 750, 45), (s.HydrationTarget, s.HydrationSizes[0], s.HydrationSizes[1], s.HydrationRemind));
+        Assert.False(HydrationStore.TryApplyGoal(JsonDocument.Parse("""{"target":5,"sizes":[0,1,2],"remind":7}""").RootElement, s));
+        Assert.Equal(2500, s.HydrationTarget);
+    }
+}

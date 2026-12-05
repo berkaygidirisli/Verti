@@ -65,6 +65,35 @@
       <ul class="plans" id="plansList"></ul>
     </article>
 
+    <article class="card" data-widget="hydration">
+      <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal">Goal</button></header>
+      <form class="hydration-goal" id="hydrationGoal" hidden>
+        <label class="field">Daily target (ml)<input class="text-input" type="number" id="hydrationTarget" min="100" max="10000" step="50"></label>
+        <div class="field-row">
+          <label class="field">Button 1 (ml)<input class="text-input" type="number" id="hydrationSize1" min="10" max="5000" step="10"></label>
+          <label class="field">Button 2 (ml)<input class="text-input" type="number" id="hydrationSize2" min="10" max="5000" step="10"></label>
+        </div>
+        <label class="field">Reminder
+          <select class="text-input" id="hydrationRemind">
+            <option value="0">Off</option><option value="30">Every 30 minutes</option><option value="45">Every 45 minutes</option>
+            <option value="60">Every hour</option><option value="90">Every 90 minutes</option><option value="120">Every 2 hours</option>
+          </select>
+        </label>
+        <p class="muted">Reminders come between 09:00 and 22:00, while you're under the target.</p>
+      </form>
+      <div class="hydration-today">
+        <div class="meter-row"><span class="meter-value" id="hydrationToday"></span><span class="muted" id="hydrationLeft"></span></div>
+        <div class="meter-track"><div class="meter-fill" id="hydrationFill"></div></div>
+      </div>
+      <div class="hydration-add">
+        <button type="button" class="btn primary" id="hydrationAdd1"></button>
+        <button type="button" class="btn primary" id="hydrationAdd2"></button>
+        <button type="button" class="btn quiet" id="hydrationUndo">Undo</button>
+      </div>
+      <div class="hydration-week" id="hydrationWeek"></div>
+      <p class="muted hydration-total" id="hydrationWeekTotal"></p>
+    </article>
+
     <article class="card" data-widget="music">
       <header class="card-head">
         <h2>Music</h2>

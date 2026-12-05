@@ -24,6 +24,9 @@ internal sealed class TrayIcon : IDisposable
         _icon.DoubleClick += (_, _) => openSettings();
     }
 
+    /// <summary>A Windows notification from Verti's icon.</summary>
+    public void Notify(string title, string text) => _icon.ShowBalloonTip(10_000, title, text, ToolTipIcon.None);
+
     public void SetHotkey(string hotkey) => _edit.Text = Strings.T("Edit layout ({0})", hotkey);
 
     // shortcut: icon drawn in code (Cream accent circle with a V); swap for a designed .ico when there is one.

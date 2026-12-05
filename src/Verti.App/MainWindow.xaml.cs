@@ -31,6 +31,9 @@ public partial class MainWindow : Window
     private readonly EventStore _events = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly DispatcherTimer _hydrationTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private DateTime? _lastReminder;
     private readonly GoogleSync _google;
     private readonly MediaService _media;
     private readonly YouTubeLibrary _youtube;
@@ -88,6 +91,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
+        _hydrationTimer.Tick += (_, _) => RemindToDrink();
     }
 
     /// <summary>The theme on screen: Ember between sunset and sunrise if that's on.</summary>
@@ -208,6 +212,7 @@ public partial class MainWindow : Window
         DebugLog.Write("Explorer took the window or WebView2 down; relaunching");
         _statsTimer.Stop();
         _serverTimer.Stop();
+        _hydrationTimer.Stop();
         _tray?.Dispose();
         for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
         ((App)Application.Current).Restart();
@@ -344,6 +349,7 @@ public partial class MainWindow : Window
         UpdateMemoryLevel();
         _statsTimer.Start();
         _serverTimer.Start();
+        _hydrationTimer.Start();
         if (_settings.EmberAtNight) Locate();
         await _media.StartAsync();
     }
@@ -785,6 +791,25 @@ public partial class MainWindow : Window
                     SetHotkey(m, k);
                 break;
 
+            case "getHydration":
+                Post("hydration", _hydration.State(_settings, DateTime.Now));
+                break;
+
+            case "drink" when HydrationStore.TryParseDrink(data, out var ml):
+                _hydration.Add(DateTime.Now, ml);
+                Post("hydration", _hydration.State(_settings, DateTime.Now));
+                break;
+
+            case "undoDrink":
+                _hydration.UndoLast(DateTime.Now);
+                Post("hydration", _hydration.State(_settings, DateTime.Now));
+                break;
+
+            case "saveHydration" when HydrationStore.TryApplyGoal(data, _settings):
+                SettingsStore.Save(_settings);
+                Post("hydration", _hydration.State(_settings, DateTime.Now));
+                break;
+
             case "getPlans":
                 Post("plans", new { items = _plans.All() });
                 break;
@@ -894,16 +919,29 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    /// <summary>Every minute: a Windows notification when a drink of water is due (HydrationStore.ReminderDue).</summary>
+    private void RemindToDrink()
+    {
+        if (_settings.HydrationRemind <= 0 || _paused) return;
+        var now = DateTime.Now;
+        var today = _hydration.Days(now, 1)[0];
+        if (!HydrationStore.ReminderDue(now, _settings.HydrationRemind, today, _settings.HydrationTarget, _hydration.LastDrink(now), _lastReminder)) return;
+        _lastReminder = now;
+        _tray?.Notify(Strings.T("Time for some water"), Strings.T("{0} of {1} ml today", today, _settings.HydrationTarget));
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _statsTimer.Stop();
         _serverTimer.Stop();
+        _hydrationTimer.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
         _tray?.Dispose();
         _events.Dispose();
         _todos.Dispose();
         _plans.Dispose();
+        _hydration.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }
