@@ -33,5 +33,5 @@ public static class LayoutStore
         }
     }
 
-    public static void Save(string path, JsonElement items) => SettingsStore.WriteSafely(path, items.GetRawText());
+    public static void Save(string path, JsonElement layout) => SettingsStore.WriteSafely(path, layout.GetRawText());
 }

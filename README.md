@@ -31,7 +31,7 @@ Or open `Verti.sln` in Visual Studio / Rider. For everyday use, make a release b
 dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 ```
 
-- **Layout mode** (move, resize, hide cards): **Win + Shift + D**, or tray icon → Edit layout. Done or the hotkey again to go back.
+- **Layout mode** (move, resize, add and remove cards): **Win + Shift + D**, or tray icon → Edit layout. Done or the hotkey again to go back.
 - **Settings:** the gear in the top-right corner, or double-click the tray icon.
 - **Quit:** tray icon → Quit.
 

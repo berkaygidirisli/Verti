@@ -2,9 +2,12 @@
 // orientation (ROWS) that always fills the screen, so a card's size never depends on the other cards.
 // Every widget has a smallest size (and the bare items a largest), in CSS pixels (SIZES), so none gets too small to read.
 // In layout mode (Win + Shift + D): drag a card's header to move it, drag its corner handle to resize it,
-// x hides it, and the banner lists hidden cards to bring back. The clock, date and greeting are bare items (no card
-// around them): dragged anywhere, their text follows their size (app.css); clicking one selects it for the
-// banner's alignment and hide buttons.
+// x takes it off the page, back into the banner's catalog ("Add card"). The clock, date and greeting are bare items
+// (no card around them): dragged anywhere, their text follows their size (app.css); clicking one selects it for the
+// banner's alignment and remove buttons.
+// Pages: each has its own arrangement. A card is on one page at most (the clock, date and greeting on any). A card
+// added from the catalog goes into free space on the page on screen, or onto a new page when there is none; a page
+// whose last item is removed goes away. Pages change only when the owner turns them (turnPage, showPage).
 // With snapping on (Settings → Layout), cards fall upward to fill gaps; off, they stay where they are dropped, and a
 // card dropped onto others pushes only those down. A move or resize that would push a card past the bottom is refused: the
 // drop hint says so, and the card goes back.
@@ -24,6 +27,8 @@ const SIZES = {
   server: { w: 260, h: 200 },
 };
 const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
+// The catalog's groups. Categories only sort the catalog: cards are added one at a time.
+const CATALOG = { Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Media: ['music', 'photos'], Devices: ['pc', 'server'] };
 const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server' }).map(([k, v]) => [k, t(v)]));
 
 // Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
@@ -72,10 +77,15 @@ const grid = document.querySelector('.grid');
 const cards = new Map([...grid.querySelectorAll('.card')].map((c) => [c.dataset.widget, c]));
 const hint = Object.assign(document.createElement('div'), { className: 'drop-hint', hidden: true });
 grid.append(hint);
-const shelf = document.getElementById('hiddenWidgets');
+const catalog = document.getElementById('catalog');
+const edges = [...document.querySelectorAll('.page-edge')];
+const dots = document.getElementById('pageDots');
 const tools = document.getElementById('alignTools');
 let selected = null; // the bare item the banner's alignment buttons act on
 
+// Every page lists every card: `hidden` = not on this page. `items` is the page on screen.
+let pages = [];
+let page = 0;
 let items = [];
 let save = () => {};
 let snap = false; // cards float up to fill gaps (a setting, off by default)
@@ -109,24 +119,25 @@ function compact(list, pinned, gravity = snap) {
   return list;
 }
 
-// Saved layouts come from a file on disk: keep known widgets only, fix bad numbers. A widget the layout doesn't have
-// yet (new in this version) comes in at its smallest in the first free spot, or on the banner's shelf when there is
-// none. A layout saved before the clock, date and greeting were items (v1.0) gets them at the top, as they were then.
-function sanitize(saved) {
-  const list = toScreen(read(saved));
+// Saved layouts come from a file on disk: keep known widgets only, fix bad numbers. In a layout from before pages
+// (`legacy`, one list), a widget it doesn't have yet (new in that version) comes in at its smallest in the first free
+// spot, or stays in the catalog when there is none; a layout saved before the clock, date and greeting were items
+// (v1.0) gets them at the top, as they were then. On a page, a missing widget is simply not on it.
+function sanitize(saved, legacy) {
+  const list = toScreen(read(saved, legacy));
   for (const it of list.filter((i) => i.added)) {
     delete it.added;
     if (fits(back(list.map((i) => ({ ...i })), it.id))) back(list, it.id);
   }
   return list;
 }
-function read(saved) {
+function read(saved, legacy) {
   const byId = new Map(saved.map((s) => [s?.id, s]));
-  const old = !byId.has('clock');
+  const old = legacy && !byId.has('clock');
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? clamp(v, min, max) : fallback);
   return defaults().map((d) => {
     const s = byId.get(d.id);
-    if (!s) return old && BARE.includes(d.id) ? { ...d } : { ...d, hidden: true, added: true };
+    if (!s) return old && BARE.includes(d.id) ? { ...d } : (legacy ? { ...d, hidden: true, added: true } : { ...d, hidden: true });
     const w = int(s.w, 1, COLS, d.w);
     const y = int(s.y, 0, 1000, d.y) + (old ? HEAD : 0);
     const it = { id: d.id, w, x: int(s.x, 0, COLS - w, d.x), y, h: int(s.h, 1, 1000, d.h), hidden: s.hidden === true };
@@ -211,13 +222,29 @@ function draw() {
     for (const b of tools.querySelectorAll('[data-align], [data-valign]'))
       b.setAttribute('aria-pressed', String(b.dataset.align ? b.dataset.align === sel.dataset.align : b.dataset.valign === sel.dataset.valign));
   }
-  const hidden = items.filter((i) => i.hidden);
-  shelf.hidden = !hidden.length;
-  shelf.replaceChildren(t('Hidden:'), ...hidden.map((it) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[it.id]}` });
-    b.dataset.widget = it.id;
-    b.setAttribute('aria-label', t('Show {0}', NAMES[it.id]));
-    if (!showable(it)) Object.assign(b, { disabled: true, title: t('Not enough room: make a card smaller first') });
+  // The catalog: cards on no page, and the clock, date and greeting when not on this one.
+  const groups = Object.entries(CATALOG).map(([name, ids]) => {
+    const free = ids.filter((id) => (BARE.includes(id) ? items : pages.flat()).every((i) => i.id !== id || i.hidden));
+    if (!free.length) return null;
+    const group = Object.assign(document.createElement('span'), { className: 'catalog-group' });
+    group.append(Object.assign(document.createElement('b'), { textContent: t(name) }), ...free.map((id) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[id]}` });
+      b.dataset.widget = id;
+      b.setAttribute('aria-label', t('Add {0}', NAMES[id]));
+      return b;
+    }));
+    return group;
+  }).filter(Boolean);
+  catalog.replaceChildren(...(groups.length ? groups : [t('Every card is on a page.')]));
+  // Page buttons and dots, only with more than one page.
+  edges[0].hidden = page === 0;
+  edges[1].hidden = page >= pages.length - 1;
+  dots.hidden = pages.length < 2;
+  dots.replaceChildren(...pages.map((_, n) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button' });
+    b.dataset.page = n;
+    b.setAttribute('aria-label', t('Page {0}', n + 1));
+    if (n === page) b.setAttribute('aria-current', 'page');
     return b;
   }));
 }
@@ -235,21 +262,65 @@ const back = (list, id) => {
   }
   return compact(list);
 };
-const showable = (it) => fits(back(items.map((i) => ({ ...i })), it.id));
+const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
 
-function setHidden(id, hidden) {
-  if (hidden) items.find((i) => i.id === id).hidden = true;
-  else if (showable({ id })) back(items, id);
-  else return;
-  compact(items);
+/** From the catalog: into free space on this page, or onto a new page at the end. */
+function add(id) {
+  if (!fits(back(items.map((i) => ({ ...i })), id))) {
+    pages.push(empty());
+    page = pages.length - 1;
+    items = pages[page];
+  }
+  back(items, id);
   render();
-  save(items);
+  save();
 }
 
+/** Off this page, back into the catalog; an empty page goes away. */
+function remove(id) {
+  items.find((i) => i.id === id).hidden = true;
+  if (pages.length > 1 && items.every((i) => i.hidden)) {
+    pages.splice(page, 1);
+    page = Math.min(page, pages.length - 1);
+    items = pages[page];
+    selected = null;
+  }
+  compact(items);
+  render();
+  save();
+}
+
+/** Shows page n (from 0), if there is one. */
+export function showPage(n) {
+  if (n === page || !pages[n] || cancelDrag) return;
+  page = n;
+  items = pages[page];
+  selected = null;
+  compact(items);
+  draw(); // no glide: the cards of the new page rise in with their load animation
+  save();
+}
+/** The next (1) or previous (-1) page. */
+export const turnPage = (dir) => showPage(page + dir);
+
 let shownDefault = null; // the default layout on screen, while no saved one is
+/** `saved`: { page, pages: [{ items }] }, or one list of items (a layout from before pages, becomes page 1). */
 export function setLayout(saved) {
-  shownDefault = Array.isArray(saved) && saved.length ? null : defaults();
-  items = shownDefault ? toScreen(shownDefault.map((d) => ({ ...d }))) : sanitize(saved);
+  const legacy = Array.isArray(saved) && saved.length > 0;
+  const lists = legacy ? [saved] : (Array.isArray(saved?.pages) ? saved.pages : []).map((p) => (Array.isArray(p?.items) ? p.items : []));
+  const placed = new Set(); // cards already on an earlier page
+  pages = lists.map((list) => {
+    const p = sanitize(list.filter((i) => i && typeof i === 'object'), legacy);
+    for (const it of p.filter((i) => !i.hidden && !BARE.includes(i.id))) {
+      if (placed.has(it.id)) it.hidden = true;
+      placed.add(it.id);
+    }
+    return p;
+  }).filter((p) => p.some((i) => !i.hidden));
+  shownDefault = pages.length ? null : defaults();
+  if (shownDefault) pages = [toScreen(shownDefault.map((d) => ({ ...d })))];
+  page = Number.isInteger(saved?.page) ? clamp(saved.page, 0, pages.length - 1) : 0;
+  items = pages[page];
   render();
 }
 // A new monitor's layout can arrive before the window has its new size: swap the default when the orientation flips.
@@ -268,11 +339,12 @@ export function setSnap(on) {
 
 export function resetLayout() {
   setLayout(null);
-  save(items);
+  save();
 }
 
+/** `onSave` gets { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }: each page's items on it. */
 export function initLayout(onSave) {
-  save = onSave;
+  save = () => onSave({ page, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) });
   const ICONS = {
     top: 'M4 4h16M9 9h6M9 13h6', middle: 'M9 8h6M4 12h16M9 16h6', bottom: 'M9 11h6M9 15h6M4 20h16',
     start: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', end: 'M4 6h16M10 10h10M4 14h16M10 18h10',
@@ -284,28 +356,33 @@ export function initLayout(onSave) {
   // (like a spreadsheet's) and hide button sit in the banner, for the selected one.
   for (const card of cards.values()) {
     card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div>' + (card.classList.contains('bare') ? ''
-      : `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Hide {0}', NAMES[card.dataset.widget])}">×</button>`));
+      : `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`));
   }
   hint.dataset.label = t("Doesn't fit");
   tools.innerHTML = `<b class="align-name"></b>${VALIGN.map((k) => icon(k, 'valign')).join('')}<span></span>${ALIGN.map((k) => icon(k, 'align')).join('')}<span></span>`
-    + `<button type="button" class="align-hide">${t('Hide')}</button>`;
+    + `<button type="button" class="align-hide">${t('Remove')}</button>`;
   grid.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-hide');
-    if (btn) setHidden(btn.closest('.card').dataset.widget, true);
+    if (btn) remove(btn.closest('.card').dataset.widget);
   });
   tools.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
-    if (btn.classList.contains('align-hide')) return setHidden(selected, true);
+    if (btn.classList.contains('align-hide')) return remove(selected);
     const it = items.find((i) => i.id === selected);
     if (btn.dataset.align) it.align = btn.dataset.align;
     else it.valign = btn.dataset.valign;
     draw();
-    save(items);
+    save();
   });
-  shelf.addEventListener('click', (e) => {
+  catalog.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (btn) setHidden(btn.dataset.widget, false);
+    if (btn) add(btn.dataset.widget);
+  });
+  edges.forEach((edge, i) => edge.querySelector('button').addEventListener('click', () => turnPage(i ? 1 : -1)));
+  dots.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (btn) showPage(Number(btn.dataset.page));
   });
   setLayout(null);
 }
@@ -391,7 +468,7 @@ grid.addEventListener('pointerdown', (e) => {
     card.getBoundingClientRect();
     card.classList.remove('no-glide');
     card.style.translate = '';
-    if (keep) save(items);
+    if (keep) save();
   };
   const end = () => finish(true);
   cancelDrag = () => finish(false);

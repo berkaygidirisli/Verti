@@ -253,19 +253,29 @@ The hotkey (Win + Shift + D, changeable in Settings) arrives as `WM_HOTKEY` in `
 normal topmost window, so it gets the mouse directly. The page gets `mode { edit: true }` and shows the banner,
 drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again re-attaches it.
 
-`js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h, hidden }` in grid units,
-and the layout goes to the host as `saveLayout`, which stores it **per monitor and orientation**. If no saved
-layout exists, a default is used: `TALL` for portrait, `WIDE` for landscape.
+`js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h }` in grid units. The cards
+are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock, date and
+greeting can be on any. The pages go to the host as `saveLayout { page, pages }`, which stores them **per monitor
+and orientation**. If no saved layout exists, a default is used (one page): `TALL` for portrait, `WIDE` for
+landscape. A file from before pages (one list) becomes page 1.
+
+× takes a card off its page, back into the **catalog** (the banner's "Add card", grouped by category). A card added
+from the catalog goes into free space on the page on screen, at its smallest; with no room, a new page is made for
+it. A page whose last item is removed goes away. Pages turn only when the owner turns them: the edge buttons (they
+fade in near the screen's sides), the dots at the bottom, the wheel over empty space (over a card it scrolls the
+card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which the host forwards as `wheel` with
+`horizontal`). One gesture turns one page: after a turn, the wheel has to rest 300 ms. The YouTube player pauses
+when its card isn't on screen (YouTube's player must stay visible).
 
 The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
 stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
 clock, date and greeting a largest (`SIZES`, in CSS pixels, turned into columns and rows for the screen at hand), so
 no card gets too small to read; while resizing, the card itself stops at them. A move or resize that would push a card past the bottom is refused: the drop hint
-says "Doesn't fit" and the card goes back on release. A hidden card can only come back if it fits at its smallest
-size. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
+says "Doesn't fit" and the card goes back on release. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
 loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, its gaps closed if it
 still doesn't fit, then the roomiest cards in the overflowing columns trimmed. A card the saved layout doesn't have
-yet (a new card in a new version) comes in at its smallest in the first free spot, or waits on the banner's shelf.
+yet (a new card in a new version; only for files from before pages) comes in at its smallest in the first free
+spot, or waits in the catalog.
 
 With **snapping** on (Settings → Layout, `snapCards`, off by default), cards float up to fill gaps; off, a card stays where it is dropped, and one dropped onto others pushes only those down (`compact`).
 
@@ -323,7 +333,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
 | `js/themes.js` | Cream and Ember colors; `applyTheme` sets them as CSS variables. `theme-editor.js` is the custom theme editor. |
-| `js/layout.js` | The grid, default layouts, drag/resize/hide in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Hide. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
+| `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js`, `day-dialog.js` | Calendar events: loading ranges, the editor dialog, the day dialog. |
 | `js/accounts.js` | Settings → Accounts (Google). |

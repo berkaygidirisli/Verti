@@ -1,5 +1,5 @@
-// Layout (js/layout.js): loading saved layouts, size limits, fixed rows, snapping, hiding, dragging, resizing.
-import { test, host, sent, lastSent, eq, ok, tall, english, $ } from './harness.js';
+// Layout (js/layout.js): loading saved layouts, size limits, fixed rows, snapping, the catalog, pages, dragging, resizing.
+import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
 
 const grid = document.querySelector('.grid');
 const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
@@ -45,7 +45,7 @@ function checkFits(p = placed()) {
   }
 }
 
-const load = (items) => host('layout', { items });
+const load = (saved) => host('layout', { saved });
 const editing = (edit) => host('mode', { edit, attach: '' });
 const saves = (from) => sent.slice(from).filter((m) => m.type === 'saveLayout').map((m) => m.data);
 const size = (id) => card(id).getBoundingClientRect();
@@ -90,18 +90,18 @@ test('Bad numbers and unknown cards in a saved layout are fixed', () => {
   checkFits();
   ok(!grid.querySelector('[data-widget="nope"]'), 'an unknown card was added');
   ok(!card('calendar').hidden, 'calendar missing');
-  for (const id of IDS) ok(!card(id).hidden || $('hiddenWidgets').querySelector(`[data-widget="${id}"]`), `${id} is neither shown nor on the shelf`);
+  for (const id of IDS) ok(!card(id).hidden || $('catalog').querySelector(`[data-widget="${id}"]`), `${id} is neither shown nor in the catalog`);
 }, once);
 
-test('A card new in this version goes into free space, or onto the shelf when there is none', () => {
+test('A card new in this version goes into free space, or stays in the catalog when there is none', () => {
   // The saved layout has no server card: its spot is free, so it goes there.
   const saved = Object.entries(TALL).filter(([id]) => id !== 'server').map(([id, i]) => ({ id, ...i }));
   load(saved);
   ok(!card('server').hidden, 'server not placed in the free space');
   checkFits();
-  // Here This PC fills that row: no room, so it waits on the banner's shelf, and the rest stays as saved.
+  // Here This PC fills that row: no room, so it waits in the catalog, and the rest stays as saved.
   load(saved.map((i) => (i.id === 'pc' ? { ...i, w: 4 } : i)));
-  ok(card('server').hidden && $('hiddenWidgets').querySelector('[data-widget="server"]'), 'server not on the shelf of a full layout');
+  ok(card('server').hidden && $('catalog').querySelector('[data-widget="server"]'), 'server not in the catalog of a full layout');
   eq(placed().pc, { x: 0, y: 53, w: 4, h: 11 }, 'This PC');
 }, () => once() && tall());
 
@@ -139,14 +139,15 @@ test("Snapping on at start-up doesn't overwrite the saved layout", () => {
   host('settings', { snapCards: false });
 }, once);
 
-test('Hide a card with its ×, bring it back from the banner', () => {
+test('Remove a card with its ×, add it back from the catalog', () => {
   load(null);
   editing(true);
   card('server').querySelector('.card-hide').click();
   ok(card('server').hidden, 'server still shown');
-  ok(lastSent('saveLayout').items.find((i) => i.id === 'server').hidden, 'saved without hidden: true');
-  const back = $('hiddenWidgets').querySelector('button[data-widget="server"]');
-  ok(back && !back.disabled, 'no button to bring it back');
+  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), IDS.filter((id) => id !== 'server').sort(), 'saved page');
+  ok(!$('catalog').querySelector('button[data-widget="calendar"]'), 'a card on the page is in the catalog');
+  const back = $('catalog').querySelector('button[data-widget="server"]');
+  ok(back, 'server not in the catalog');
   back.click();
   ok(!card('server').hidden, 'server not back');
   checkFits();
@@ -160,7 +161,7 @@ test('Drag a card into free space', () => {
   const from = sent.length;
   drag(card('pc').querySelector('.grip'), colStep() * 2, 0);
   eq(placed().pc.x, 2, 'pc column');
-  eq(saves(from).at(-1)?.items.find((i) => i.id === 'pc').x, 2, 'saved pc column');
+  eq(saves(from).at(-1)?.pages[0].items.find((i) => i.id === 'pc').x, 2, 'saved pc column');
   checkFits();
   editing(false);
 }, () => once() && tall());
@@ -208,7 +209,83 @@ test("The banner's buttons align the selected clock", () => {
   $('alignTools').querySelector('[data-align="center"]').click();
   $('alignTools').querySelector('[data-valign="bottom"]').click();
   eq([card('clock').dataset.align, card('clock').dataset.valign], ['center', 'bottom'], 'clock alignment');
-  const saved = lastSent('saveLayout').items.find((i) => i.id === 'clock');
+  const saved = lastSent('saveLayout').pages[0].items.find((i) => i.id === 'clock');
   eq([saved.align, saved.valign], ['center', 'bottom'], 'saved alignment');
   editing(false);
 }, once);
+
+// ---------- Pages ----------
+
+const tallList = (skip = []) => Object.entries(TALL).filter(([id]) => !skip.includes(id)).map(([id, i]) => ({ id, ...i }));
+const shown = () => IDS.filter((id) => !card(id).hidden);
+const dots = () => [...$('pageDots').querySelectorAll('button')];
+const current = () => dots().findIndex((b) => b.getAttribute('aria-current') === 'page');
+/** Two pages: page 1 the owner's layout without music, page 2 the clock and music. */
+const twoPages = (page = 0) => load({ page, pages: [{ items: tallList(['music']) }, { items: [
+  { id: 'clock', x: 0, y: 0, w: 2, h: 5 }, { id: 'music', x: 0, y: 7, w: 2, h: 12 }] }] });
+/** The wheel over Verti as wallpaper at CSS pixel (x, y), as the host sends it. */
+const wheel = (x, y, delta, horizontal = false) => host('wheel', { x: x * devicePixelRatio, y: y * devicePixelRatio, delta, horizontal });
+
+test('A card with no room on the page makes a new page; removing its last card removes the page', () => {
+  load(tallList(['server']).map((i) => (i.id === 'pc' ? { ...i, w: 4 } : i))); // full: no room for the server
+  ok($('pageDots').hidden, 'dots with one page');
+  editing(true);
+  $('catalog').querySelector('button[data-widget="server"]').click();
+  eq(shown(), ['server'], 'cards on the new page');
+  eq([dots().length, current()], [2, 1], 'dots');
+  ok(!document.querySelector('.page-edge.prev').hidden && document.querySelector('.page-edge.next').hidden, 'edge buttons');
+  const saved = lastSent('saveLayout');
+  eq([saved.page, saved.pages.length, saved.pages[1].items.map((i) => i.id)], [1, 2, ['server']], 'saved pages');
+  card('server').querySelector('.card-hide').click();
+  eq([lastSent('saveLayout').page, lastSent('saveLayout').pages.length], [0, 1], 'saved after removing');
+  ok($('pageDots').hidden && !card('calendar').hidden, 'not back on page 1');
+  editing(false);
+}, () => once() && tall());
+
+test('Saved pages: the page on screen comes back, a card is on one page only, empty pages go', () => {
+  load({ page: 1, pages: [{ items: tallList(['music']) }, { items: [] }, { items: [{ id: 'music', x: 0, y: 7, w: 2, h: 12 }, { id: 'calendar', x: 2, y: 7, w: 2, h: 13 }, { id: 'clock', x: 0, y: 0, w: 2, h: 5 }] }] });
+  eq([dots().length, current()], [2, 1], 'pages');
+  eq(shown(), ['clock', 'music'], 'cards on page 2');
+  dots()[0].click();
+  ok(!card('calendar').hidden && card('music').hidden, 'page 1 not shown');
+  eq(lastSent('saveLayout').page, 0, 'page saved');
+}, () => once() && tall());
+
+test('The wheel turns pages over empty space and scrolls cards; one gesture turns one page', async () => {
+  twoPages();
+  wheel(20, innerHeight / 2, -120); // down, over the left edge
+  eq(current(), 1, 'page after the wheel');
+  wheel(20, innerHeight / 2, -120); // the same gesture
+  eq(current(), 1, 'page after more of the same gesture');
+  await wait(350);
+  const r = card('clock').getBoundingClientRect();
+  wheel(r.left + r.width / 2, r.top + r.height / 2, 120); // up, over the clock (bare: empty space)
+  eq(current(), 0, 'page after the wheel over the clock');
+  await wait(350);
+  const c = card('calendar').getBoundingClientRect();
+  wheel(c.left + c.width / 2, c.top + c.height / 2, -120);
+  eq(current(), 0, 'page after the wheel over a card');
+  wheel(c.left + c.width / 2, c.top + c.height / 2, 120, true); // sideways (a touchpad swipe) over a card
+  eq(current(), 1, 'page after a sideways swipe');
+  await wait(350);
+}, () => once() && tall());
+
+test('Edge buttons turn the page', () => {
+  twoPages();
+  ok(document.querySelector('.page-edge.prev').hidden, 'previous button on the first page');
+  document.querySelector('.page-edge.next button').click();
+  eq(current(), 1, 'page');
+  ok(!card('music').hidden && card('calendar').hidden, 'page 2 not shown');
+}, () => once() && tall());
+
+test('The catalog lists cards on no page, by category', () => {
+  twoPages(1);
+  editing(true);
+  $('addCard').click();
+  ok(!$('catalog').hidden, 'catalog closed');
+  const listed = [...$('catalog').querySelectorAll('button')].map((b) => b.dataset.widget);
+  eq(listed, ['date', 'greeting'], 'listed'); // music is on this page, the rest on page 1; date and greeting aren't here
+  eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics'], 'categories');
+  $('addCard').click();
+  editing(false);
+}, () => once() && tall());

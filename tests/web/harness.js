@@ -58,6 +58,7 @@ window.vertiTests = (async () => {
     }
     // Back to the start state, so a test that failed halfway can't hide the next one's failure.
     host('mode', { edit: false, attach: '' });
+    host('layout', { saved: null });
     host('settings', { snapCards: false });
   }
   return results;

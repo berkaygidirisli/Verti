@@ -10,10 +10,11 @@
 <body>
 
 <div class="edit-banner" id="editBanner" hidden>
-  <span>Layout · drag to move, corner to resize, × to hide · <span id="bannerHotkey">Win + Shift + D</span> or</span>
+  <span>Layout · drag to move, corner to resize, × to remove · <span id="bannerHotkey">Win + Shift + D</span> or</span>
   <button type="button" id="doneEditing">Done</button>
+  <button type="button" id="addCard" aria-expanded="false" aria-controls="catalog">Add card</button>
   <span class="align-tools" id="alignTools" hidden></span>
-  <span class="hidden-widgets" id="hiddenWidgets" hidden></span>
+  <span class="catalog" id="catalog" hidden></span>
   <small id="attachInfo" hidden></small>
 </div>
 
@@ -155,6 +156,11 @@
     </article>
   </section>
 </main>
+
+<!-- Pages (js/layout.js): edge buttons that show when the pointer is near, and dots, with more than one page. -->
+<div class="page-edge prev" hidden><button type="button" class="page-btn" aria-label="Previous page"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+<div class="page-edge next" hidden><button type="button" class="page-btn" aria-label="Next page"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
+<nav class="page-dots" id="pageDots" aria-label="Pages" hidden></nav>
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="settings" aria-label="Settings" hidden>

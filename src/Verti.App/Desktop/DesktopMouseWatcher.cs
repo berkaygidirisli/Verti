@@ -61,7 +61,7 @@ internal sealed class DesktopMouseWatcher : IDisposable
             if (msg == Win32.WM_MOUSEMOVE ? inside || _inside : inside || msg is Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP)
             {
                 if (msg == Win32.WM_MOUSEMOVE) QueueMove(info.pt);
-                else if (msg is Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP or Win32.WM_MOUSEWHEEL)
+                else if (msg is Win32.WM_LBUTTONDOWN or Win32.WM_LBUTTONUP or Win32.WM_MOUSEWHEEL or Win32.WM_MOUSEHWHEEL)
                     _dispatcher.BeginInvoke(_onMouse, msg, info.pt, (int)(short)(info.mouseData >> 16));
             }
             if (msg == Win32.WM_MOUSEMOVE) _inside = inside;

@@ -13,7 +13,7 @@ import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
-import { initLayout, setLayout, resetLayout, endDrag, setSnap } from './layout.js';
+import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from './layout.js';
 import { initAccounts } from './accounts.js';
 
 const state = {
@@ -304,9 +304,32 @@ window.vertiClickable = (x, y) => {
   const el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
   return Boolean(el && (getComputedStyle(el).cursor === 'pointer' || el.closest('button, a, label, summary, input, select, textarea, iframe')));
 };
-// The wheel over Verti as wallpaper: x, y in window pixels, delta as Windows gives it (120 a notch, + = up).
-bridge.on('wheel', ({ x, y, delta }) => {
+// Pages turn with the wheel over empty space or the background, or sideways anywhere (a touchpad's two-finger swipe);
+// over a card the wheel scrolls the card. One gesture turns one page: after a turn, the wheel must rest a moment.
+let swept = 0;
+let wheeledAt = 0;
+let turned = false;
+function wheelPages(notches) { // + = next page
+  const now = performance.now();
+  if (now - wheeledAt > 300) [swept, turned] = [0, false];
+  wheeledAt = now;
+  if (turned || Math.abs(swept += notches) < 1) return;
+  turned = true;
+  turnPage(Math.sign(swept));
+}
+const canTurn = (el, sideways) => $('settings').hidden && !document.querySelector('dialog[open]')
+  && !el?.closest(sideways ? '.edit-banner' : '.card:not(.bare), .edit-banner');
+// Layout mode and a plain browser get the wheel themselves.
+addEventListener('wheel', (e) => {
+  const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  if (canTurn(e.target, sideways)) wheelPages((sideways ? e.deltaX : e.deltaY) / 100);
+}, { passive: true });
+// The wheel over Verti as wallpaper: x, y in window pixels, delta as Windows gives it (120 a notch; + = up, or right
+// when `horizontal`).
+bridge.on('wheel', ({ x, y, delta, horizontal }) => {
   let el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
+  if (canTurn(el, horizontal)) return wheelPages((horizontal ? delta : -delta) / 120);
+  if (horizontal) return;
   while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
   el?.scrollBy({ top: -delta / 120 * 100, behavior: document.body.classList.contains('no-anim') ? 'instant' : 'smooth' });
 });
@@ -316,9 +339,13 @@ $('doneEditing').addEventListener('click', () => {
   else setMode({ edit: false });
 });
 
-initLayout((items) => {
-  if (bridge.isHosted) bridge.send('saveLayout', { items });
-  else localStorage.setItem('verti.layout', JSON.stringify(items));
+initLayout((layout) => {
+  if (bridge.isHosted) bridge.send('saveLayout', layout);
+  else localStorage.setItem('verti.layout', JSON.stringify(layout));
+});
+$('addCard').addEventListener('click', () => {
+  $('catalog').hidden = !$('catalog').hidden;
+  $('addCard').setAttribute('aria-expanded', String(!$('catalog').hidden));
 });
 $('resetLayout').addEventListener('click', resetLayout);
 
@@ -349,7 +376,7 @@ initPhotos();
 if (bridge.isHosted) {
   bridge.on('settings', applySettings);
   bridge.on('stats', renderStats);
-  bridge.on('layout', ({ items }) => setLayout(items));
+  bridge.on('layout', ({ saved }) => setLayout(saved));
   bridge.on('paused', ({ active }) => {
     document.body.classList.toggle('paused', active);
     pausePhotos(active);

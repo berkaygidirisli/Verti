@@ -94,7 +94,7 @@ Every message is `{ "type": string, "data": object }`.
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
 - `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
 - `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
-- `saveLayout { items: [{ id, x, y, w, h, hidden, align?, valign? }] }`: `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `saveLayout { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }`: each page lists the cards on it; `page` is the one on screen (Verti starts there). `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
 - `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
@@ -133,12 +133,12 @@ Every message is `{ "type": string, "data": object }`.
 - `youtubeVideos { id, items: [videoId], error }`: the playable videos of a playlist, in order (deleted and private videos left out, up to 1,000). The player is given these ids (200 at most, which is all it keeps: from a longer playlist, 200 in a row from a random place), never the playlist id: it can't open a private playlist (Liked videos always is one) and ignores a new playlist id once one has loaded
 - `server { address, online, error, machine, uptime, cpu, cpuTemp, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }], containers: [{ name, status, cpu }] | null } | null`: the home server from Glances' API v4, or v3 for Glances 3 as apt installs it (`Services/HomeServerService.cs`), every 5 s while an address is set. A bare address means port 61208. Offline: only `address`, `online: false` and `error`. Disks are one per device (Docker bind mounts dropped), named by mount point. `containers` are the Docker containers (CasaOS apps), running and busiest first, from Glances' `containers` plugin (`docker` in v3); null when Glances has none. null = no address
 - `photos { folders, items: [url] }`: every image (jpg, png, webp, gif, bmp, avif) in the photo folders and their subfolders, up to 10,000. The URLs are `https://photos.verti.local/<folder index>/<path>`, answered by the host itself (`Services/PhotoLibrary.cs`), which serves only images inside a chosen folder. The card shuffles them and crossfades every 30 s (`js/widgets/photos.js`); after a full round it asks again, to pick up new files
-- `wheel { x, y, delta }`: the wheel over Verti as wallpaper, at window pixels (divide by `devicePixelRatio`); the page scrolls what is under the point
+- `wheel { x, y, delta, horizontal }`: the wheel over Verti as wallpaper, at window pixels (divide by `devicePixelRatio`); `horizontal` = a sideways wheel or touchpad swipe (`WM_MOUSEHWHEEL`, + = right). The page scrolls the card under the point, or turns the page over empty space (sideways: anywhere)
 - `keyCommand { name, text? }`: a Ctrl shortcut typed into the focused text field: `selectAll`, `copy`, `cut`, `paste` (with the clipboard's `text`), `undo`, `redo`
 - `blurField {}`: a press outside Verti (an icon, another window) ended the typing; the page blurs the field
 - `pointer { x, y } | null`: the pointer over Verti as wallpaper (null = gone); the page sets `.hovered` on the elements under it. Widgets must not rely on `mouseleave` there: Windows reports a leave after every forwarded move
 - `eventsChanged {}`: Google sync changed events; the UI reloads its range. Synced to-dos arrive as a new `todos`
-- `layout { items: [...] | null }`: sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`)
+- `layout { saved }`: the saved layout file as is, sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`); a file from before pages (one list of items, hidden cards marked `hidden`) becomes page 1, its hidden cards going to the catalog
 
 Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).
 
@@ -192,7 +192,7 @@ Plan each step with the owner when it starts; the notes say what is already deci
 card: one file in `js/widgets/`, a host store in `verti.db` like `TodoStore`, its messages in the protocol above,
 Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `tests/web`.
 
-0. **Card catalog and pages** (design agreed 2026-12-06). The portrait screen is full with 12 cards and v2 adds about
+0. ✅ **Card catalog and pages** (design agreed 2026-12-06). The portrait screen is full with 12 cards and v2 adds about
    7, so first:
    - **Catalog:** layout mode's "Add card" opens the cards grouped by category (Basics: clock, date, greeting;
      Planning: calendar, agenda, week, to-do, plans, reminders; Health: hydration, diet; Money: finance,
@@ -208,9 +208,9 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
      card), a touchpad's two-finger sideways swipe (a horizontal wheel), and clickable dots at the bottom that show
      how many pages there are and which is on screen. A held mouse drag is not a swipe: on the wallpaper it must keep
      drawing Explorer's selection box.
-   - Verti starts on the page it was on. Page names are optional.
-   - Open: how the saved layout files change (pages per monitor and orientation) and how today's one layout becomes
-     page 1.
+   - Verti starts on the page it was on. Page names are optional (not built yet).
+   - Saved as `{ page, pages: [{ items }] }` in the same file per monitor and orientation; an old file (one list)
+     becomes page 1. One wheel gesture turns one page. The YouTube player pauses when its card isn't on screen.
 1. **Open: hydration tracker.** The owner sets the daily target in ml on the card itself. A reminder to drink water
    is wanted; it may land with step 3. Details are planned when this starts.
 2. **Open: subscription tracker.** Daily/monthly/yearly subscriptions, monthly total, what's due next.

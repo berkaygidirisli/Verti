@@ -177,7 +177,7 @@ public partial class MainWindow : Window
         DebugLog.Write($"screens changed: {monitor.Device} at {want.Left},{want.Top}; was at {now.Left},{now.Top}; placing again");
         UseMonitor(monitor);
         EnterWallpaperMode();
-        Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+        Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
         Post("settings", SettingsMessage());
     }
 
@@ -424,11 +424,11 @@ public partial class MainWindow : Window
                 _press = null;
                 ReleaseAsync(press, p);
                 break;
-            case Win32.WM_MOUSEWHEEL when over:
+            case Win32.WM_MOUSEWHEEL or Win32.WM_MOUSEHWHEEL when over:
                 // A posted wheel is lost: Chromium re-routes it to the window under the cursor, the icon layer.
-                // The page scrolls whatever is under the point instead.
+                // The page scrolls whatever is under the point (or turns the page) instead.
                 Win32.ScreenToClient(_hwnd, ref p);
-                Post("wheel", new { x = p.X, y = p.Y, delta = wheel });
+                Post("wheel", new { x = p.X, y = p.Y, delta = wheel, horizontal = msg == Win32.WM_MOUSEHWHEEL });
                 break;
         }
     }
@@ -616,7 +616,7 @@ public partial class MainWindow : Window
                 Post("settings", SettingsMessage());
                 Post("mode", new { edit = _editMode, attach = AttachForUi });
                 Post("stats", _stats.Sample());
-                Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+                Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
                 Post("google", _google.State());
                 _google.SyncNow();
                 _media.Refresh();
@@ -676,8 +676,8 @@ public partial class MainWindow : Window
                 break;
 
             case "saveLayout" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
-                    LayoutStore.Save(_layoutPath, items);
+                if (data.TryGetProperty("pages", out var pages) && pages.ValueKind == JsonValueKind.Array)
+                    LayoutStore.Save(_layoutPath, data);
                 break;
 
             case "getEvents" when data.ValueKind == JsonValueKind.Object:
@@ -764,7 +764,7 @@ public partial class MainWindow : Window
                     // Same mode, new place.
                     if (_editMode) EnterEditMode();
                     else EnterWallpaperMode();
-                    Post("layout", new { items = LayoutStore.Load(_layoutPath) });
+                    Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
                     Post("settings", SettingsMessage());
                 }
                 break;

@@ -167,6 +167,8 @@ export function setYoutubeVisible(show) {
 }
 
 export function initYoutube() {
+  // The card on another page (or off the pages) hides the player, which must stay visible: pause it.
+  new IntersectionObserver(([e]) => { if (!e.isIntersecting && playerReady && playing()) player.pauseVideo(); }).observe($('musicYoutube'));
   // Connecting again after an error is fine: with the permission already saved, no browser opens.
   $('ytConnect').addEventListener('click', () => bridge.send(state?.connecting ? 'youtubeCancelConnect' : 'youtubeConnect'));
   $('ytPlaylist').addEventListener('change', (e) => {
