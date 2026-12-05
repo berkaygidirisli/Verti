@@ -328,6 +328,9 @@ public partial class MainWindow : Window
         core.Settings.AreDefaultContextMenusEnabled = false;
 #endif
 
+        // SmartScreen checks every page load and waits about 2 s on our made-up address (each start and language
+        // change). Verti only loads its own files, so there is nothing for it to check.
+        core.Settings.IsReputationCheckingRequired = false;
         core.Settings.IsZoomControlEnabled = false; // Ctrl + wheel would change it behind Settings → Size
         Web.ZoomFactor = _settings.Scale is >= 0.5 and <= 2 ? _settings.Scale : 1;
         core.WebMessageReceived += OnWebMessage;
