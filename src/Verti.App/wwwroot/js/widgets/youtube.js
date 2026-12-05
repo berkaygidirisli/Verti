@@ -19,6 +19,7 @@ let repeat = 'none';
 let shuffle = false;
 let lastIndex = -1;    // playlist position of the song playing, for "repeat this song"
 let userSkip = false;  // next / previous was pressed, so a change of song is wanted
+let failures = 0;      // songs skipped in a row because they can't play
 let api = null;
 
 function loadApi() {
@@ -78,7 +79,11 @@ async function ensurePlayer() {
         render();
       },
       onStateChange: onPlayerState,
-      onError: (e) => { $('ytArtist').textContent = t("Can't play this one (YouTube error {0}).", e.data); },
+      onError: (e) => {
+        $('ytArtist').textContent = t("Can't play this one (YouTube error {0}).", e.data);
+        // Skip it (e.g. its owner blocked playing it outside YouTube), but don't spin through a list where none plays.
+        if (++failures < 10) { userSkip = true; player.nextVideo(); }
+      },
     },
   });
 }
@@ -117,6 +122,7 @@ function onPlayerState(e) {
     }
     lastIndex = index;
     userSkip = false;
+    failures = 0;
   }
   render();
 }
