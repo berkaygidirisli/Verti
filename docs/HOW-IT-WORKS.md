@@ -96,7 +96,8 @@ Follow along in the files named on each step.
 4. **`Loaded` → `InitWebViewAsync`.** Starts WebView2, maps `wwwroot` to `https://verti.local/`, hooks up
    `OnWebMessage` (messages from the page) and `OnPhotoRequested` (photo requests), injects a tiny *boot script*
    that tells the page the theme and language before it draws, and navigates to `https://verti.local/index.html`.
-   Then it starts the timers and the media session.
+   SmartScreen (the reputation check) is off: it held every page load about 2 s for our made-up address, and Verti
+   only loads its own files. Then it starts the timers and the media session.
 
 **In the page**
 
@@ -254,8 +255,22 @@ drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again r
 
 `js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h, hidden }` in grid units,
 and the layout goes to the host as `saveLayout`, which stores it **per monitor and orientation**. If no saved
-layout exists, a default is used: `TALL` for portrait, `WIDE` for landscape. Rows shrink so the whole layout
-always fits the screen.
+layout exists, a default is used: `TALL` for portrait, `WIDE` for landscape.
+
+The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
+stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
+clock, date and greeting a largest (`SIZES`, in CSS pixels, turned into columns and rows for the screen at hand), so
+no card gets too small to read; while resizing, the card itself stops at them. A move or resize that would push a card past the bottom is refused: the drop hint
+says "Doesn't fit" and the card goes back on release. A hidden card can only come back if it fits at its smallest
+size. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
+loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, then the roomiest cards in
+the overflowing columns trimmed.
+
+With **snapping** on (Settings → Layout, `snapCards`, off by default), cards float up to fill gaps; off, a card stays where it is dropped, and one dropped onto others pushes only those down (`compact`).
+
+A card is dragged by its header or the grip bar at its top (shown in layout mode). While a card is dragged the
+other cards glide out of its way (each move is animated from the old spot to the new one, a FLIP); on drop the
+dragged card glides into its slot. Leaving layout mode while a card is held (`endDrag`, called from `setMode`) puts it back where and how it was.
 
 ---
 
@@ -289,6 +304,7 @@ All under `src/Verti.App/`.
 | `LayoutStore.cs` | Saves/loads each layout file. |
 | `Strings.cs` | Host-side translation (`Strings.T("…")`), from the same `tr.json` as the page. |
 | `SunTimes.cs` | Sunrise/sunset for "Ember after sunset". |
+| `DesktopWallpaper.cs` | Which picture Windows shows on Verti's monitor and how it is fitted (the shell's `IDesktopWallpaper` COM interface), for the "Windows wallpaper" background. The 2 s tick notices a new one. |
 | `Startup.cs` | The `HKCU\…\Run` registry value for start with Windows. |
 | `ErrorLog.cs` | Every build: unexpected errors to `%AppData%\Verti\error.log`. `App.xaml.cs` catches them, logs them and keeps Verti running. |
 | `DebugLog.cs` | Debug builds only: lines to `%AppData%\Verti\debug.log`. |
@@ -301,12 +317,12 @@ All under `src/Verti.App/wwwroot/`.
 
 | File | Job |
 |---|---|
-| `index.html` | The whole page's structure: header (clock, greeting), the grid of `<article class="card" data-widget="…">`, the settings drawer, the dialogs. |
+| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">` (the clock, date and greeting are bare items in it), the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, General), the dialogs. |
 | `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
 | `js/themes.js` | Cream and Ember colors; `applyTheme` sets them as CSS variables. `theme-editor.js` is the custom theme editor. |
-| `js/layout.js` | The grid, default layouts, drag/resize/hide in layout mode. |
+| `js/layout.js` | The grid, default layouts, drag/resize/hide in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Hide. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js`, `day-dialog.js` | Calendar events: loading ranges, the editor dialog, the day dialog. |
 | `js/accounts.js` | Settings → Accounts (Google). |
@@ -354,7 +370,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | 3 s | Media volume check (the mixer raises no event) | `MediaService` |
 | 5 min (and 3 s after an edit) | Google sync | `GoogleSync` |
 | 1 min | Clock text; at midnight the calendar moves on | `js/widgets/clock.js` |
-| 30 s | Next photo | `js/widgets/photos.js` |
+| 30 s | Next photo (shown whole over a blurred copy when filling the card would crop more than a quarter) | `js/widgets/photos.js` |
 
 Media changes (new song, play/pause) don't poll: Windows raises events and `MediaService` reacts.
 

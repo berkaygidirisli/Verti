@@ -31,7 +31,7 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | Calendar | **Local store always**; **two-way sync with Google Calendar** once a Google account is added in Settings | Works offline; syncs when connected |
 | Home server | CasaOS box running **Glances** (REST API, default port 61208) | No custom agent needed |
 | PC sensors | CPU / RAM / disk via Win32; **GPU load and temperatures via LibreHardwareMonitorLib**. Verti runs **without admin**, so CPU, motherboard and disk temperatures (kernel driver) stay unread | It's a .NET library; asking for admin at every login isn't worth one number |
-| Fonts | **Space Grotesk** (headings, numbers, clock) + **Inter** (body). The owner likes these | |
+| Fonts | **Space Grotesk** (headings, numbers, clock) + **Inter** (body) by default. The owner likes these. Settings can swap them for a Windows font (page, clock and date separately) | |
 | Week start | Monday | Owner is in Türkiye |
 | Language | **English or Türkçe** (Settings → General). English is written in the code; `wwwroot/i18n/tr.json` maps each English text to Turkish, for the page (`js/i18n.js`: `t('…', args)`, `translatePage()` for index.html's fixed texts, `num`, `pct`) and the host (`Services/Strings.cs`: `Strings.T`). A new language reloads the page | One table for both sides; no build step |
 
@@ -89,12 +89,12 @@ Every message is `{ "type": string, "data": object }`.
 
 **UI → host**
 - `ready`: the host replies with `settings`, `mode` and `stats`
-- `saveSettings { language?, theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, scale?, backgroundOn?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `language` is `en` or `tr`: the host rebuilds the tray menu and reloads the page in it (the language is injected before the page loads, as `window.vertiLang`); `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `scale` (0.5–2) is the WebView2 zoom on top of Windows' display scaling (Settings → Appearance → Size); `devicePixelRatio` includes it. `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
+- `saveSettings { language?, theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, scale?, backgroundOn?, backgroundWallpaper?, backgroundTransparency?, cardTransparency?, headingFont?, textFont?, clockFont?, dateFont?, clock24?, dateFormat?, snapCards?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `language` is `en` or `tr`: the host rebuilds the tray menu and reloads the page in it (the language is injected before the page loads, as `window.vertiLang`); `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `scale` (0.5–2) is the WebView2 zoom on top of Windows' display scaling (Settings → Appearance → Size); `devicePixelRatio` includes it. `backgroundWallpaper` shows the Windows wallpaper of Verti's monitor (`Services/DesktopWallpaper.cs`) instead of the picked picture; `backgroundTransparency` and `cardTransparency` are 0–100 (% of the picture showing through the theme background and through cards). `headingFont` (headings and numbers, `--font-display`), `textFont` (body text, `--font-body`), `clockFont` and `dateFont` are family names from `app.js`'s `FONTS` (host accepts letters and spaces only), `dateFormat` is `long`, `medium` or `short`. `snapCards` (default false): true, cards float up to fill gaps; false, they stay where they are dropped (`js/layout.js`). `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
 - `setEditMode { edit: bool }`
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
 - `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
 - `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
-- `saveLayout { items: [{ id, x, y, w, h, hidden }] }`: stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `saveLayout { items: [{ id, x, y, w, h, hidden, align?, valign? }] }`: `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
 - `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
@@ -117,7 +117,7 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { language, theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, scale, backgroundImage, backgroundOn, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". The background image is served at `https://photos.verti.local/background` (the UI adds `?v=` per file)
+- `settings { language, theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, scale, backgroundImage, backgroundOn, backgroundWallpaper, background: { key, fit } | null, backgroundTransparency, cardTransparency, headingFont, textFont, clockFont, dateFont, clock24, dateFormat, snapCards, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". The background picture (chosen file or Windows wallpaper) is served at `https://photos.verti.local/background`; the UI adds `?v=` + `background.key`, which changes with the file, and fits it as `background.fit` says (cover, contain, stretch, center, tile, as Windows fits the wallpaper). The host sends `settings` again when the wallpaper changes
 - `hotkey { error }`: after `setHotkey`; `error` null = registered, else why not (the old hotkey stays)
 - `paused { active }`: a fullscreen app started or ended (only with `pauseWhenFullscreen`)
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
@@ -174,14 +174,15 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
    - ✅ LibreHardwareMonitorLib for GPU and temperatures, plus top processes (PC) and containers (server)
    - ✅ Home server card through the Glances API (address in Settings)
 9. ✅ **Photo album:** crossfading slideshow from a chosen folder.
-10. ✅ **Settings panel:** match the mockup. (Sound was dropped: the music card has the volume.)
+10. ✅ **Settings panel:** match the mockup. Tabs: Appearance, Clock and date, Cards (photo folders, home server), Layout, General (accounts, animations, start-up, language). (Sound was dropped: the music card has the volume.)
     - ✅ **Accounts:** switch / add / sign out
-    - ✅ **Appearance:** themes, custom theme editor, Ember after sunset, background image
+    - ✅ **Appearance:** themes, custom theme editor, Ember after sunset, heading and text fonts, background (picture or Windows wallpaper, background and card transparency), size
+    - ✅ **Clock and date:** font, 12/24 h, date format; moved and resized in layout mode like cards
     - ✅ **Animations:** on/off, follow reduce-motion, pause when fullscreen
     - ✅ **Layout and devices:** hotkey, monitor picker, server address
     - ✅ **General:** start with Windows, language (English / Türkçe)
 11. ✅ **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
-12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and rows that shrink so any layout fits the screen (`js/layout.js`).
+12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and a fixed number of rows per orientation, with each card's smallest (and the clock, date and greeting's largest) size enforced; a move that doesn't fit is refused (`js/layout.js`).
 
 ## Conventions
 
