@@ -295,7 +295,7 @@ All under `src/Verti.App/`.
 | `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
 | `GoogleSync.cs` | Two-way sync: push local changes (`dirty` > 0), then pull Google's copy. A local edit not pushed yet wins. |
-| `YouTubeLibrary.cs` | Your YouTube playlists for the music card's YouTube tab. |
+| `YouTubeLibrary.cs` | Your YouTube playlists for the music card's YouTube tab, and the video ids of the one you pick (the embedded player can't open private playlists itself). |
 | `MediaService.cs` | Now playing from the Windows media session; play/pause/next/shuffle/repeat. |
 | `AppVolume.cs` | The playing app's volume in the Windows mixer (Core Audio COM interfaces). |
 | `SystemStatsService.cs` | CPU, RAM, disks, top processes; GPU and temperatures via LibreHardwareMonitorLib. |

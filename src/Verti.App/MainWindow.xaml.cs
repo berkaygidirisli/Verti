@@ -78,7 +78,7 @@ public partial class MainWindow : Window
             onState: () => Post("google", _google!.State()),
             onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
         _media = new MediaService(state => Post("media", state));
-        _youtube = new YouTubeLibrary(settings, state => Post("youtube", state));
+        _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -659,6 +659,12 @@ public partial class MainWindow : Window
 
             case "getYoutube":
                 _youtube.Refresh();
+                break;
+
+            case "getYoutubeVideos" when data.ValueKind == JsonValueKind.Object
+                && data.TryGetProperty("id", out var playlist) && playlist.ValueKind == JsonValueKind.String
+                && Regex.IsMatch(playlist.GetString()!, "^[A-Za-z0-9_-]{2,64}$"):
+                _youtube.SendVideos(playlist.GetString()!);
                 break;
 
             case "youtubeConnect":

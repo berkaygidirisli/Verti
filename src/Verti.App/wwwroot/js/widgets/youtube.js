@@ -74,14 +74,37 @@ async function ensurePlayer() {
       onReady: () => {
         playerReady = true;
         player.setVolume(Number($('ytVolume').value));
-        // Ready to play, without starting: the owner presses play.
-        if ($('ytPlaylist').value) player.cuePlaylist({ list: $('ytPlaylist').value, listType: 'playlist' });
+        requestVideos(false); // ready to play, without starting: the owner presses play
         render();
       },
       onStateChange: onPlayerState,
       onError: (e) => { $('ytArtist').textContent = t("Can't play this one (YouTube error {0}).", e.data); },
     },
   });
+}
+
+// The player gets the playlist's video ids from the host, not the playlist id: it can't open a private playlist
+// (Liked videos always is one), and ignores a new playlist id once one has loaded.
+let playOnLoad = false;
+function requestVideos(play) {
+  const id = $('ytPlaylist').value;
+  if (!id) return;
+  playOnLoad = play;
+  if (play) setText('ytArtist', t('Loading playlist…')); // a long one takes a few seconds (50 songs per request)
+  bridge.send('getYoutubeVideos', { id });
+}
+
+function showVideos({ id, items, error }) {
+  if (!playerReady || id !== $('ytPlaylist').value) return; // another playlist was picked meanwhile
+  if (!items.length) {
+    setText('ytArtist', error ?? t('This playlist has nothing to play.'));
+    return;
+  }
+  lastIndex = -1;
+  // The player keeps only the first 200 songs it is given: from a longer playlist, 200 in a row from a random place.
+  const start = items.length > 200 ? Math.floor(Math.random() * items.length) : 0;
+  const list = items.length > 200 ? [...items, ...items].slice(start, start + 200) : items;
+  if (playOnLoad) player.loadPlaylist(list); else player.cuePlaylist(list);
 }
 
 function onPlayerState(e) {
@@ -142,8 +165,7 @@ export function initYoutube() {
   $('ytConnect').addEventListener('click', () => bridge.send(state?.connecting ? 'youtubeCancelConnect' : 'youtubeConnect'));
   $('ytPlaylist').addEventListener('change', (e) => {
     localStorage.setItem(PLAYLIST_KEY, e.target.value);
-    lastIndex = -1;
-    if (playerReady) player.loadPlaylist({ list: e.target.value, listType: 'playlist' }); // starts playing
+    if (playerReady) requestVideos(true); // starts playing
   });
   $('ytPlay').addEventListener('click', () => {
     if (!playerReady) return;
@@ -172,6 +194,7 @@ export function initYoutube() {
 
   if (bridge.isHosted) {
     bridge.on('youtube', renderState);
+    bridge.on('youtubeVideos', showVideos);
     bridge.on('google', () => { if (visible) bridge.send('getYoutube'); }); // account added, switched or signed out
     return;
   }

@@ -6,13 +6,16 @@ namespace Verti.Services;
 
 /// <summary>
 /// The active Google account's YouTube playlists (read-only), for the music card's YouTube tab. The UI plays them in
-/// YouTube's embedded player, which loads a playlist by id, so only the list is fetched here. Runs on the UI thread.
+/// YouTube's embedded player, given as video ids (Videos): the player can't open a private playlist (Liked videos is
+/// always one), and ignores a new playlist id once one has loaded. Runs on the UI thread.
 /// Needs "YouTube Data API v3" turned on in the owner's Google Cloud project.
 /// </summary>
-public sealed class YouTubeLibrary(AppSettings settings, Action<object> post)
+public sealed class YouTubeLibrary(AppSettings settings, Action<object> post, Action<object> postVideos)
 {
     private const string Api = "https://www.googleapis.com/youtube/v3/";
     private const int MaxPages = 4; // 200 playlists
+    // shortcut: the first 1,000 songs of a playlist (about 7 s to fetch); the player plays 200 of them at a time anyway.
+    private const int MaxVideoPages = 20;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     private CancellationTokenSource? _connecting;
@@ -72,6 +75,46 @@ public sealed class YouTubeLibrary(AppSettings settings, Action<object> post)
     }
 
     public void CancelConnect() => _connecting?.Cancel();
+
+    /// <summary>Sends the playable videos of one of the active account's playlists, in order, as { id, items, error }.</summary>
+    public async void SendVideos(string playlistId)
+    {
+        if (Active is not { } account) return;
+        List<string> items = [];
+        string? error = null;
+        try
+        {
+            if (await GoogleAuth.LoadYouTubeAsync(account.Key, CancellationToken.None) is { } cred)
+                items = await Videos(await cred.GetAccessTokenForRequestAsync(), playlistId);
+        }
+        catch (Exception ex)
+        {
+            error = ex is HttpRequestException ? ex.Message : Strings.T("Couldn't load this playlist.");
+            DebugLog.Write($"youtube videos failed: {ex.Message}");
+        }
+        postVideos(new { id = playlistId, items, error });
+    }
+
+    private static async Task<List<string>> Videos(string token, string playlistId)
+    {
+        var result = new List<string>();
+        string? page = null;
+        for (var i = 0; i < MaxVideoPages; i++)
+        {
+            using var doc = await Get(token, "playlistItems?part=contentDetails&maxResults=50&playlistId=" + Uri.EscapeDataString(playlistId)
+                + (page is null ? "" : "&pageToken=" + Uri.EscapeDataString(page)));
+            foreach (var item in doc.RootElement.GetProperty("items").EnumerateArray())
+            {
+                var details = item.GetProperty("contentDetails");
+                // Deleted and private videos have no publish date; the player would stop on them.
+                if (details.TryGetProperty("videoPublishedAt", out _) && details.GetProperty("videoId").GetString() is { Length: > 0 } video)
+                    result.Add(video);
+            }
+            page = doc.RootElement.TryGetProperty("nextPageToken", out var next) ? next.GetString() : null;
+            if (page is null) break;
+        }
+        return result;
+    }
 
     private void Send() => post(new
     {
