@@ -97,22 +97,28 @@ const minW = (id) => {
 const fits = (list) => rowsOf(list) <= ROWS();
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-// Settle the items, top to bottom: with snapping, each moves up as far as it can go; without, each stays unless it
-// overlaps one above it, and then moves down just below. `pinned` stays where it is.
-function compact(list, pinned) {
+// Settle the items, top to bottom: with snapping (or `gravity`), each moves up as far as it can go; without, each
+// stays unless it overlaps one above it, and then moves down just below. `pinned` stays where it is.
+function compact(list, pinned, gravity = snap) {
   const placed = pinned ? [pinned] : [];
   for (const it of list.filter((i) => i !== pinned && !i.hidden).sort((a, b) => a.y - b.y || a.x - b.x)) {
-    if (snap) it.y = 0;
+    if (gravity) it.y = 0;
     while (placed.some((p) => overlaps(it, p))) it.y++;
     placed.push(it);
   }
   return list;
 }
 
-// Saved layouts come from a file on disk: keep known widgets only, fix bad numbers, add new widgets at the bottom.
-// A layout saved before the clock, date and greeting were items (v1.0) gets them at the top, as they were then.
+// Saved layouts come from a file on disk: keep known widgets only, fix bad numbers. A widget the layout doesn't have
+// yet (new in this version) comes in at its smallest in the first free spot, or on the banner's shelf when there is
+// none. A layout saved before the clock, date and greeting were items (v1.0) gets them at the top, as they were then.
 function sanitize(saved) {
-  return toScreen(read(saved));
+  const list = toScreen(read(saved));
+  for (const it of list.filter((i) => i.added)) {
+    delete it.added;
+    if (fits(back(list.map((i) => ({ ...i })), it.id))) back(list, it.id);
+  }
+  return list;
 }
 function read(saved) {
   const byId = new Map(saved.map((s) => [s?.id, s]));
@@ -120,7 +126,7 @@ function read(saved) {
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? clamp(v, min, max) : fallback);
   return defaults().map((d) => {
     const s = byId.get(d.id);
-    if (!s) return old && BARE.includes(d.id) ? { ...d } : { ...d, y: 1000 };
+    if (!s) return old && BARE.includes(d.id) ? { ...d } : { ...d, hidden: true, added: true };
     const w = int(s.w, 1, COLS, d.w);
     const y = int(s.y, 0, 1000, d.y) + (old ? HEAD : 0);
     const it = { id: d.id, w, x: int(s.x, 0, COLS - w, d.x), y, h: int(s.h, 1, 1000, d.h), hidden: s.hidden === true };
@@ -131,8 +137,8 @@ function read(saved) {
 }
 
 // Make a layout obey the sizes and the screen: each card within its limits, and if the whole is taller than the
-// screen (a layout saved before rows were fixed, or another screen size), scaled down to fit, then the roomiest
-// cards trimmed. Only when even the smallest sizes don't fit does the bottom stay cut off.
+// screen (a layout saved before rows were fixed, or another screen size), scaled down to fit, its gaps closed, then
+// the roomiest cards trimmed. Only when even the smallest sizes don't fit does the bottom stay cut off.
 function toScreen(list) {
   for (const it of list) {
     it.w = clamp(it.w, minW(it.id), COLS);
@@ -145,6 +151,7 @@ function toScreen(list) {
     for (const it of list) Object.assign(it, { y: Math.floor(it.y * f), h: clamp(Math.round(it.h * f), minH(it.id), maxH(it.id)) });
     compact(list);
   }
+  if (!fits(list)) compact(list, null, true);
   while (!fits(list)) {
     // Only cards in a column that runs past the bottom: trimming the others would not help.
     const shown = list.filter((i) => !i.hidden);

@@ -263,8 +263,9 @@ clock, date and greeting a largest (`SIZES`, in CSS pixels, turned into columns 
 no card gets too small to read; while resizing, the card itself stops at them. A move or resize that would push a card past the bottom is refused: the drop hint
 says "Doesn't fit" and the card goes back on release. A hidden card can only come back if it fits at its smallest
 size. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
-loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, then the roomiest cards in
-the overflowing columns trimmed.
+loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, its gaps closed if it
+still doesn't fit, then the roomiest cards in the overflowing columns trimmed. A card the saved layout doesn't have
+yet (a new card in a new version) comes in at its smallest in the first free spot, or waits on the banner's shelf.
 
 With **snapping** on (Settings → Layout, `snapCards`, off by default), cards float up to fill gaps; off, a card stays where it is dropped, and one dropped onto others pushes only those down (`compact`).
 
