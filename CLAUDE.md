@@ -186,6 +186,48 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
 11. ✅ **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
 12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and a fixed number of rows per orientation, with each card's smallest (and the clock, date and greeting's largest) size enforced; a move that doesn't fit is refused (`js/layout.js`).
 
+### v2.0 (agreed with the owner, 2026-12-06): easy to hard
+
+Plan each step with the owner when it starts; the notes say what is already decided and what is still open. Every new
+card: one file in `js/widgets/`, a host store in `verti.db` like `TodoStore`, its messages in the protocol above,
+Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `tests/web`.
+
+0. **Card catalog and pages** (design agreed 2026-12-06). The portrait screen is full with 12 cards and v2 adds about
+   7, so first:
+   - **Catalog:** layout mode's "Add card" opens the cards grouped by category (Basics: clock, date, greeting;
+     Planning: calendar, agenda, week, to-do, plans, reminders; Health: hydration, diet; Money: finance,
+     subscriptions; Media: music, photos; Devices: This PC, home server; Personal: astrology). Categories only sort
+     the catalog: cards are added one at a time (hydration alone, without the other Health cards).
+   - **Pages open by themselves:** a new card goes into free space on the page on screen; if it doesn't fit, a new
+     page is made for it. A page whose last card is removed goes away.
+   - **Each card is on one page at most**; the clock, date and greeting can be on any page. Removing a card (×) puts
+     it back in the catalog (this replaces the banner's hidden-card shelf). Each page has its own arrangement,
+     made in layout mode, including where (or whether) the clock, date and greeting go.
+   - **Switching is only by the owner, never on a timer:** buttons at the screen's left and right edges (they fade
+     in when the pointer is near), the mouse wheel over empty space or the background (over a card it scrolls that
+     card), a touchpad's two-finger sideways swipe (a horizontal wheel), and clickable dots at the bottom that show
+     how many pages there are and which is on screen. A held mouse drag is not a swipe: on the wallpaper it must keep
+     drawing Explorer's selection box.
+   - Verti starts on the page it was on. Page names are optional.
+   - Open: how the saved layout files change (pages per monitor and orientation) and how today's one layout becomes
+     page 1.
+1. **Open: hydration tracker.** The owner sets the daily target in ml on the card itself. A reminder to drink water
+   is wanted; it may land with step 3. Details are planned when this starts.
+2. **Open: subscription tracker.** Daily/monthly/yearly subscriptions, monthly total, what's due next.
+3. **Open: reminders** (no voice yet): stored reminders and a Windows notification when one is due; subscriptions and
+   hydration can use them.
+4. **Open: local music.** A tab on the music card that lists the owner's music folder and plays it in Verti (the
+   host serves the files, like the photo folders). Today a folder can only be played in another player (e.g. Media
+   Player) and controlled from the Browser tab.
+5. **Open: economy and finance tracker** with graphs: gold, currencies, crypto, funds. Open: which items and sources
+   (Turkish Central Bank rates, CoinGecko, TEFAS, gold), values in TRY, history kept daily for the graphs.
+6. **Open: astrology.** Open: a daily horoscope, or the sky itself (moon phase, planets), or both.
+7. **Open: diet and calorie tracker.** Open: food data (Open Food Facts, barcodes, own saved foods).
+8. **Open: first-run setup.** Questions (name, theme, interests, which cards) that build the first layout and pages.
+9. **Open: voice assistant**, then voice for reminders. Open: cloud or local speech recognition, hotkey or wake word.
+10. **Open: AI-created cards** with voice: the AI fills a fixed card template (a data source and how to show it),
+    never writes code that runs in the page.
+
 ## Conventions
 
 - C#: file-scoped namespaces, nullable enabled, no new NuGet packages without a reason in the commit message.
