@@ -120,6 +120,9 @@ public partial class MainWindow : Window
     /// <summary>Every 2 s: sunset/sunrise, fullscreen pause, PC stats.</summary>
     private void OnTick()
     {
+        // A new Windows wallpaper (picked, slideshow, Spotlight) shows behind the cards within 2 s.
+        if (_settings.BackgroundOn && _settings.BackgroundWallpaper && CurrentBackground() is var bg && bg?.Key != _background?.Key)
+            Post("settings", SettingsMessage());
         if (IsNight() != _night)
         {
             _night = !_night;
@@ -535,7 +538,7 @@ public partial class MainWindow : Window
     {
         var env = Web.CoreWebView2.Environment;
         var photo = new Uri(e.Request.Uri).AbsolutePath == "/background"
-            ? PhotoLibrary.Image(_settings.BackgroundImage)
+            ? _background is { } bg && File.Exists(bg.Path) ? (bg.Path, PhotoLibrary.TypeOf(bg.Path) ?? "image/jpeg") : null // Windows may keep the wallpaper without an extension
             : PhotoLibrary.Resolve(e.Request.Uri, _settings.PhotoFolders);
         if (photo is null)
         {
@@ -567,13 +570,28 @@ public partial class MainWindow : Window
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
         _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
-        _settings.BackgroundImage, _settings.BackgroundOn,
+        _settings.BackgroundImage, _settings.BackgroundOn, _settings.BackgroundWallpaper, _settings.BackgroundTransparency, _settings.CardTransparency,
+        background = (_background = CurrentBackground()) is { } bg ? new { key = bg.Key, fit = bg.Fit } : null,
+        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards,
         night = _night,
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
         monitor = _monitorDevice,
         monitors = MonitorService.All().Select(m => new { device = m.Device, text = MonitorText(m) }),
     };
+
+    private (string Path, string Fit, string Key)? _background; // as last sent to the page
+
+    /// <summary>The picture behind the cards: the chosen file, or the monitor's Windows wallpaper; null = none.</summary>
+    private (string Path, string Fit, string Key)? CurrentBackground()
+    {
+        if (!_settings.BackgroundOn) return null;
+        if (!_settings.BackgroundWallpaper)
+            return _settings.BackgroundImage.Length > 0 ? (_settings.BackgroundImage, "cover", _settings.BackgroundImage) : null;
+        if (DesktopWallpaper.For(_monitor.Left, _monitor.Top) is not { } wall) return null;
+        // The key changes with the file, so the page loads the new picture (Spotlight and slideshows keep one path).
+        return (wall.Path, wall.Fit, $"{wall.Path}|{File.GetLastWriteTimeUtc(wall.Path).Ticks}");
+    }
 
     private void Post(string type, object? payload)
     {
@@ -724,6 +742,7 @@ public partial class MainWindow : Window
                 if (dialog.ShowDialog(this) != true) break;
                 _settings.BackgroundImage = dialog.FileName;
                 _settings.BackgroundOn = true;
+                _settings.BackgroundWallpaper = false;
                 SettingsStore.Save(_settings);
                 Post("settings", SettingsMessage());
                 break;
@@ -797,8 +816,22 @@ public partial class MainWindow : Window
                 if (Flag("pauseWhenFullscreen") is { } pauseFs) _settings.PauseWhenFullscreen = pauseFs;
                 // Only clearing: a new picture comes from the file picker (pickBackground), never a path from the page.
                 if (data.TryGetProperty("backgroundImage", out var bgImage) && bgImage.ValueKind == JsonValueKind.String && bgImage.GetString() == "")
-                    (_settings.BackgroundImage, _settings.BackgroundOn) = ("", false);
-                if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && _settings.BackgroundImage.Length > 0;
+                    (_settings.BackgroundImage, _settings.BackgroundOn) = ("", _settings.BackgroundOn && _settings.BackgroundWallpaper);
+                if (Flag("backgroundWallpaper") is { } wallpaper) _settings.BackgroundWallpaper = wallpaper;
+                if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && (_settings.BackgroundWallpaper || _settings.BackgroundImage.Length > 0);
+                int? Percent(string name) => data.TryGetProperty(name, out var p) && p.TryGetInt32(out var v) && v is >= 0 and <= 100 ? v : null;
+                if (Percent("backgroundTransparency") is { } bgT) _settings.BackgroundTransparency = bgT;
+                if (Percent("cardTransparency") is { } cardT) _settings.CardTransparency = cardT;
+                // A font family name only (the page offers a fixed list); it goes into CSS.
+                string? Font(string name) => data.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.String && Regex.IsMatch(f.GetString()!, "^[A-Za-z ]{1,40}$") ? f.GetString() : null;
+                if (Font("headingFont") is { } headingFont) _settings.HeadingFont = headingFont;
+                if (Font("textFont") is { } textFont) _settings.TextFont = textFont;
+                if (Font("clockFont") is { } clockFont) _settings.ClockFont = clockFont;
+                if (Font("dateFont") is { } dateFont) _settings.DateFont = dateFont;
+                if (Flag("clock24") is { } clock24) _settings.Clock24 = clock24;
+                if (Flag("snapCards") is { } snapCards) _settings.SnapCards = snapCards;
+                if (data.TryGetProperty("dateFormat", out var dateFormat) && dateFormat.GetString() is "long" or "medium" or "short")
+                    _settings.DateFormat = dateFormat.GetString()!;
                 if (Flag("animations") is { } anim) _settings.Animations = anim;
                 if (data.TryGetProperty("scale", out var scale) && scale.ValueKind == JsonValueKind.Number && scale.GetDouble() is >= 0.5 and <= 2 and var zoom)
                     Web.ZoomFactor = _settings.Scale = zoom;

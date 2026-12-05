@@ -45,6 +45,21 @@ public sealed class AppSettings
     /// <summary>Picture behind the cards, shown while BackgroundOn.</summary>
     public string BackgroundImage { get; set; } = "";
     public bool BackgroundOn { get; set; }
+    /// <summary>The background is the Windows wallpaper of Verti's monitor instead of BackgroundImage.</summary>
+    public bool BackgroundWallpaper { get; set; }
+    /// <summary>With a background on: how much of it shows through the theme color (100 = all), and how see-through cards are (0 = solid), in %.</summary>
+    public int BackgroundTransparency { get; set; } = 100;
+    public int CardTransparency { get; set; } = 15;
+    /// <summary>The whole page's fonts: headings and numbers, and body text (one of the page's list).</summary>
+    public string HeadingFont { get; set; } = "Space Grotesk";
+    public string TextFont { get; set; } = "Inter";
+    /// <summary>Clock and date: font family (one of the page's list), 12- or 24-hour clock, date as long, medium or short.</summary>
+    public string ClockFont { get; set; } = "Space Grotesk";
+    public string DateFont { get; set; } = "Inter";
+    public bool Clock24 { get; set; } = true;
+    public string DateFormat { get; set; } = "long";
+    /// <summary>Layout: cards float up to fill gaps (true), or stay where they are dropped (false).</summary>
+    public bool SnapCards { get; set; }
     /// <summary>Signed-in Google accounts; their tokens are in %AppData%\Verti\google, encrypted.</summary>
     public List<GoogleAccount> GoogleAccounts { get; set; } = [];
     /// <summary>Key of the account that syncs. Null = none.</summary>
