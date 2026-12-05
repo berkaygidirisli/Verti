@@ -51,10 +51,13 @@ async function step(dir = 1, tries = 0) {
     return;
   }
   if (id !== showing) return;
-  // Portrait photos are shown whole, over a blurred, zoomed copy of themselves; landscape ones fill the card.
-  const portrait = img.naturalHeight > img.naturalWidth;
-  back.classList.toggle('portrait', portrait);
-  back.querySelector('.photo-blur').style.backgroundImage = portrait ? `url("${img.src}")` : '';
+  // A photo fills the card when that crops at most a quarter of it; one shaped unlike the card (a wide photo in a
+  // tall card, or the other way round) is shown whole, over a blurred, zoomed copy of itself.
+  const frame = back.parentElement;
+  const ratio = (img.naturalWidth / img.naturalHeight) / (frame.clientWidth / frame.clientHeight);
+  const whole = Math.min(ratio, 1 / ratio) < 0.75;
+  back.classList.toggle('whole', whole);
+  back.querySelector('.photo-blur').style.backgroundImage = whole ? `url("${img.src}")` : '';
   back.classList.add('on');
   layers[front].classList.remove('on');
   front = 1 - front;

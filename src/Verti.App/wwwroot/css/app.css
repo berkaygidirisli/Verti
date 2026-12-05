@@ -234,8 +234,8 @@ button, input { font: inherit; color: inherit; }
 .photo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease; }
 .photo-layer.on { opacity: 1; }
 .photo-layer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.photo-layer.portrait img { object-fit: contain; }
-/* Behind a portrait photo: the same photo, filling the card, blurred and dimmed. Scaled up so the blur's soft
+.photo-layer.whole img { object-fit: contain; }
+/* Behind a photo shown whole: the same photo, filling the card, blurred and dimmed. Scaled up so the blur's soft
    edges stay outside the card. Drawn once per photo, so it costs nothing while it shows. */
 .photo-blur { position: absolute; inset: 0; background: center / cover no-repeat; filter: blur(24px) brightness(.7); transform: scale(1.2); }
 /* Previous / next: shown while the pointer is over the photo, or when tabbed to. */
