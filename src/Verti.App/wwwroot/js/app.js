@@ -2,7 +2,7 @@ import { themes, applyTheme } from './themes.js';
 import { initThemeEditor, showThemeEditor } from './theme-editor.js';
 import * as bridge from './bridge.js';
 import { t, lang, translatePage } from './i18n.js';
-import { startClock } from './widgets/clock.js';
+import { startClock, dateSamples } from './widgets/clock.js';
 import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
 import { initEvents, loadEvents, deleteEvent } from './events.js';
 import { openEventEditor } from './event-editor.js';
@@ -16,9 +16,16 @@ import { initPhotos, pausePhotos } from './widgets/photos.js';
 import { initLayout, setLayout, resetLayout, endDrag, setSnap } from './layout.js';
 import { initAccounts } from './accounts.js';
 
-const state = { theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44 };
+const state = {
+  theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
+  headingFont: 'Space Grotesk', textFont: 'Inter', clockFont: 'Space Grotesk', dateFont: 'Inter', clock24: true, dateFormat: 'long', snapCards: false, backgroundTransparency: 100, cardTransparency: 15,
+};
 // What the browser preview keeps in localStorage; hosted, the host keeps everything.
-const LOCAL = ['theme', 'animations', 'userName', 'customTheme', 'emberAtNight', 'followReducedMotion'];
+const LOCAL = ['theme', 'animations', 'userName', 'customTheme', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards'];
+// Page, clock and date fonts: the two bundled ones, then fonts every Windows PC has (nothing to download).
+const FONTS = ['Space Grotesk', 'Inter', 'Segoe UI', 'Bahnschrift', 'Cascadia Mono', 'Consolas', 'Georgia', 'Arial'];
+// How a background picture is fitted, as Windows fits the wallpaper (the host sends the keyword).
+const FITS = { cover: 'cover', contain: 'contain', stretch: '100% 100%', center: 'auto', tile: 'auto' };
 const $ = (id) => document.getElementById(id);
 let tickClock = null;
 translatePage(); // before any widget draws
@@ -31,10 +38,21 @@ function applySettings(settings) {
   applyTheme(state.emberAtNight && state.night ? 'ember' : state.theme);
   document.body.classList.toggle('no-anim', !state.animations);
   document.body.classList.toggle('follow-rm', state.followReducedMotion);
-  const bg = state.backgroundOn && state.backgroundImage;
+  setSnap(state.snapCards === true);
+  const bg = state.backgroundOn && state.background; // { key, fit } from the host: the chosen picture or the Windows wallpaper
   document.body.classList.toggle('has-bg', Boolean(bg));
-  // The query changes with the file, so a newly chosen picture isn't taken from the cache.
-  document.body.style.setProperty('--bg-image', bg ? `url("https://photos.verti.local/background?v=${encodeURIComponent(bg)}")` : 'none');
+  const style = document.body.style;
+  // The query changes with the file, so a new picture (or wallpaper) isn't taken from the cache.
+  style.setProperty('--bg-image', bg ? `url("https://photos.verti.local/background?v=${encodeURIComponent(bg.key)}")` : 'none');
+  style.setProperty('--bg-size', FITS[bg?.fit] ?? 'cover');
+  style.setProperty('--bg-repeat', bg?.fit === 'tile' ? 'repeat' : 'no-repeat');
+  style.setProperty('--bg-t', `${state.backgroundTransparency}%`);
+  style.setProperty('--card-t', `${state.cardTransparency}%`);
+  const root = document.documentElement.style; // every font rule reads these two (app.css :root)
+  root.setProperty('--font-display', `"${state.headingFont}", Inter, system-ui, sans-serif`);
+  root.setProperty('--font-body', `"${state.textFont}", system-ui, sans-serif`);
+  style.setProperty('--clock-font', `"${state.clockFont}", var(--font-display)`);
+  style.setProperty('--date-font', `"${state.dateFont}", var(--font-body)`);
   syncSettingsUi();
   tickClock?.();
 }
@@ -58,7 +76,19 @@ function syncSettingsUi() {
     $('sunNote').textContent = t(state.sun.located ? 'Ember from {0} to {1} (sunset and sunrise here).' : 'Ember from {0} to {1}. Turn on Windows location for real sunset times.', state.sun.set, state.sun.rise);
   }
   $('backgroundOn').checked = Boolean(state.backgroundOn);
-  $('backgroundOn').disabled = !state.backgroundImage;
+  $('backgroundOn').disabled = !state.backgroundWallpaper && !state.backgroundImage;
+  $('backgroundSource').value = state.backgroundWallpaper ? 'wallpaper' : 'picture';
+  $('backgroundPick').hidden = !bridge.isHosted || Boolean(state.backgroundWallpaper);
+  for (const id of ['bgTransparency', 'cardTransparency']) $(id).disabled = !state.backgroundOn;
+  $('bgTransparency').value = state.backgroundTransparency;
+  $('cardTransparency').value = state.cardTransparency;
+  $('headingFont').value = state.headingFont;
+  $('textFont').value = state.textFont;
+  $('clockFont').value = state.clockFont;
+  $('dateFont').value = state.dateFont;
+  $('clock24').checked = state.clock24;
+  $('snapCards').checked = state.snapCards === true;
+  $('dateFormat').value = state.dateFormat;
   $('backgroundName').textContent = state.backgroundImage || t('No image chosen');
   $('backgroundName').title = state.backgroundImage ?? '';
   $('removeBackground').hidden = !state.backgroundImage;
@@ -112,6 +142,41 @@ $('followRm').addEventListener('change', (e) => saveSettings({ followReducedMoti
 $('pauseFullscreen').addEventListener('change', (e) => saveSettings({ pauseWhenFullscreen: e.target.checked }));
 $('emberAtNight').addEventListener('change', (e) => saveSettings({ emberAtNight: e.target.checked }));
 $('backgroundOn').addEventListener('change', (e) => saveSettings({ backgroundOn: e.target.checked }));
+$('backgroundSource').addEventListener('change', (e) => saveSettings({ backgroundWallpaper: e.target.value === 'wallpaper' }));
+// Sliders preview while dragged and save when let go.
+for (const [id, key] of [['bgTransparency', 'backgroundTransparency'], ['cardTransparency', 'cardTransparency']]) {
+  $(id).addEventListener('input', (e) => applySettings({ [key]: Number(e.target.value) }));
+  $(id).addEventListener('change', (e) => saveSettings({ [key]: Number(e.target.value) }));
+}
+for (const id of ['headingFont', 'textFont', 'clockFont', 'dateFont']) {
+  $(id).append(...FONTS.map((f) => Object.assign(new Option(f, f), { style: `font-family: "${f}"` })));
+  $(id).addEventListener('change', (e) => saveSettings({ [id]: e.target.value }));
+}
+$('clock24').addEventListener('change', (e) => saveSettings({ clock24: e.target.checked }));
+// Settings tabs: one page at a time; arrow keys move between tabs.
+const settingsTabs = [...document.querySelectorAll('.settings-tabs [role="tab"]')];
+function showSettingsTab(tab) {
+  for (const t of settingsTabs) {
+    const on = t === tab;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    $(t.getAttribute('aria-controls')).hidden = !on;
+  }
+}
+showSettingsTab(settingsTabs[0]);
+for (const tab of settingsTabs) {
+  tab.addEventListener('click', () => showSettingsTab(tab));
+  tab.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const next = settingsTabs[(settingsTabs.indexOf(tab) + step + settingsTabs.length) % settingsTabs.length];
+    showSettingsTab(next);
+    next.focus();
+  });
+}
+$('snapCards').addEventListener('change', (e) => saveSettings({ snapCards: e.target.checked }));
+for (const [k, sample] of Object.entries(dateSamples())) $('dateFormat').querySelector(`[value="${k}"]`).textContent = sample;
+$('dateFormat').addEventListener('change', (e) => saveSettings({ dateFormat: e.target.value }));
 $('monitorSelect').addEventListener('change', (e) => bridge.send('setMonitor', { device: e.target.value }));
 $('chooseBackground').addEventListener('click', () => bridge.send('pickBackground'));
 $('removeBackground').addEventListener('click', () => saveSettings({ backgroundImage: '', backgroundOn: false }));
@@ -142,7 +207,7 @@ $('editLayout').addEventListener('click', () => {
 // Start with Windows, the background picker and the fullscreen pause are the host's, so they only exist when hosted.
 $('startupRow').hidden = !bridge.isHosted;
 $('backgroundRow').hidden = !bridge.isHosted;
-$('backgroundPick').hidden = !bridge.isHosted;
+for (const id of ['backgroundPick', 'backgroundSourceRow', 'bgTransparencyRow', 'cardTransparencyRow']) $(id).hidden = !bridge.isHosted;
 $('pauseRow').hidden = !bridge.isHosted;
 $('serverAddress').addEventListener('change', (e) => {
   state.serverAddress = e.target.value.trim();
@@ -269,6 +334,7 @@ initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDa
 
 tickClock = startClock({
   getName: () => state.userName,
+  getFormat: () => state,
   onDayChange: (now) => showToday(now),
 });
 

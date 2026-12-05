@@ -334,6 +334,15 @@ body.no-anim .marquee > span { display: inline; }
 @keyframes slide-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; }
 .drawer-head h2 { font: 600 32px var(--font-display); }
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-top: -12px; }
+.settings-tabs button {
+  border: 0; border-radius: 10px; padding: 8px 12px; background: transparent; color: var(--muted);
+  font: 500 14px var(--font-body); cursor: pointer;
+}
+.settings-tabs button:hover, .settings-tabs button.hovered { color: var(--text); }
+.settings-tabs button[aria-selected="true"] { background: var(--soft); color: var(--text); }
+.settings-page { display: flex; flex-direction: column; gap: 28px; }
+.settings-page[hidden] { display: none; }
 .setting-group { display: flex; flex-direction: column; gap: 12px; }
 .setting-group h3 { font-size: 13px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; min-height: 40px; }
@@ -361,8 +370,12 @@ kbd { font: inherit; }
 .setting-row select { width: auto; font: inherit; color: inherit; }
 #backgroundPick .btn { flex: none; white-space: nowrap; }
 /* Background image (Settings): the picture behind everything, cards slightly see-through over it. */
-body.has-bg { background: var(--bg) var(--bg-image) center / cover no-repeat; }
-body.has-bg .card { background: color-mix(in srgb, var(--card) 85%, transparent); }
+/* Background transparency: how much of the picture shows through the theme color; card transparency: through cards. */
+body.has-bg {
+  --veil: color-mix(in srgb, var(--bg) calc(100% - var(--bg-t, 100%)), transparent);
+  background: linear-gradient(var(--veil), var(--veil)), var(--bg-image) center / var(--bg-size, cover) var(--bg-repeat, no-repeat), var(--bg);
+}
+body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
 
 /* ---------- Dialog ---------- */
 

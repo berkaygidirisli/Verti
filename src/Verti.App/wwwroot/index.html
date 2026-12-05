@@ -165,6 +165,111 @@
     </button>
   </div>
 
+  <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+    <button type="button" role="tab" id="tab-appearance" aria-controls="page-appearance" aria-selected="true">Appearance</button>
+    <button type="button" role="tab" id="tab-clock" aria-controls="page-clock" aria-selected="false">Clock and date</button>
+    <button type="button" role="tab" id="tab-cards" aria-controls="page-cards" aria-selected="false">Cards</button>
+    <button type="button" role="tab" id="tab-layout" aria-controls="page-layout" aria-selected="false">Layout</button>
+    <button type="button" role="tab" id="tab-general" aria-controls="page-general" aria-selected="false">General</button>
+  </div>
+
+  <div class="settings-page" id="page-appearance" role="tabpanel" aria-labelledby="tab-appearance">
+  <section class="setting-group">
+    <div class="pills" id="themePills">
+      <button type="button" class="pill" data-theme="cream">Cream</button>
+      <button type="button" class="pill" data-theme="ember">Ember</button>
+      <button type="button" class="pill" data-theme="custom">Custom…</button>
+    </div>
+    <div class="theme-editor" id="themeEditor" hidden>
+      <div class="swatches" id="swatches"></div>
+      <p class="muted" id="contrastNote" role="status"></p>
+    </div>
+    <label class="setting-row" for="headingFont">Heading font <select id="headingFont" class="text-input font-select"></select></label>
+    <label class="setting-row" for="textFont">Text font <select id="textFont" class="text-input font-select"></select></label>
+    <label class="setting-row" id="scaleRow" for="scaleSelect" hidden>Size
+      <select id="scaleSelect" class="text-input">
+        <option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option>
+        <option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option>
+      </select>
+    </label>
+    <label class="setting-row">Switch to Ember after sunset <input type="checkbox" id="emberAtNight"></label>
+    <p class="muted" id="sunNote" hidden></p>
+    <label class="setting-row" id="backgroundRow">Background image behind cards <input type="checkbox" id="backgroundOn"></label>
+    <label class="setting-row" id="backgroundSourceRow" for="backgroundSource">Picture
+      <select id="backgroundSource" class="text-input">
+        <option value="wallpaper">Windows wallpaper</option>
+        <option value="picture">A picture I choose</option>
+      </select>
+    </label>
+    <label class="setting-row" id="bgTransparencyRow" for="bgTransparency">Background transparency
+      <input type="range" id="bgTransparency" min="0" max="100" step="5">
+    </label>
+    <label class="setting-row" id="cardTransparencyRow" for="cardTransparency">Card transparency
+      <input type="range" id="cardTransparency" min="0" max="100" step="5">
+    </label>
+    <div class="folder-item" id="backgroundPick">
+      <span class="setting-path muted" id="backgroundName">No image chosen</span>
+      <button type="button" class="todo-remove" id="removeBackground" aria-label="Remove the background image">×</button>
+      <button type="button" class="btn small" id="chooseBackground">Choose image…</button>
+    </div>
+  </section>
+  </div>
+  <div class="settings-page" id="page-clock" role="tabpanel" aria-labelledby="tab-clock" hidden>
+  <section class="setting-group">
+    <label class="setting-row" for="clockFont">Clock font <select id="clockFont" class="text-input font-select"></select></label>
+    <label class="setting-row">24-hour clock <input type="checkbox" id="clock24"></label>
+    <label class="setting-row" for="dateFont">Date font <select id="dateFont" class="text-input font-select"></select></label>
+    <label class="setting-row" for="dateFormat">Date format
+      <select id="dateFormat" class="text-input"><option value="long"></option><option value="medium"></option><option value="short"></option></select>
+    </label>
+    <label class="setting-row" for="userName">Your name
+      <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
+    </label>
+    <p class="muted">Move and resize the clock, date and greeting in layout mode, like the cards.</p>
+  </section>
+  </div>
+  <div class="settings-page" id="page-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
+  <section class="setting-group">
+    <h3>Photo album</h3>
+    <ul class="folder-list" id="photoFolders"></ul>
+    <button type="button" class="btn small" id="addPhotoFolder">Add folder…</button>
+  </section>
+  <section class="setting-group">
+    <h3>Home server</h3>
+    <label class="setting-row" for="serverAddress">Home server
+      <input id="serverAddress" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
+    </label>
+    <label class="setting-row" for="serverPassword">Glances password
+      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if Glances asks for one">
+    </label>
+    <button type="button" class="btn small" id="forgetServerPassword" hidden>Forget saved password</button>
+    <p class="muted">Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
+  </section>
+  </div>
+  <div class="settings-page" id="page-layout" role="tabpanel" aria-labelledby="tab-layout" hidden>
+  <section class="setting-group">
+    <div class="setting-row">Edit layout
+      <button type="button" class="btn small" id="editLayout" aria-describedby="hotkeyText"><kbd id="hotkeyText">Win + Shift + D</kbd></button>
+    </div>
+    <details class="hotkey-editor" id="hotkeyEditor">
+      <summary>Change shortcut</summary>
+      <div class="hotkey-keys">
+        <label><input type="checkbox" data-mod="8"> Win</label>
+        <label><input type="checkbox" data-mod="2"> Ctrl</label>
+        <label><input type="checkbox" data-mod="1"> Alt</label>
+        <label><input type="checkbox" data-mod="4"> Shift</label>
+        <label>Key <select id="hotkeyKey" class="text-input"></select></label>
+        <button type="button" class="btn small" id="saveHotkey">Save</button>
+      </div>
+      <p class="form-error" id="hotkeyError" role="alert"></p>
+    </details>
+    <label class="setting-row">Snap cards up to fill gaps <input type="checkbox" id="snapCards"></label>
+    <p class="muted">Off: a card stays where you drop it.</p>
+    <label class="setting-row" id="monitorRow" for="monitorSelect" hidden>Monitor <select id="monitorSelect" class="text-input"></select></label>
+    <button type="button" class="btn" id="resetLayout">Reset layout</button>
+  </section>
+  </div>
+  <div class="settings-page" id="page-general" role="tabpanel" aria-labelledby="tab-general" hidden>
   <section class="setting-group" id="accountsGroup">
     <h3>Accounts</h3>
     <div class="account-card">
@@ -184,87 +289,20 @@
       </div>
     </div>
   </section>
-
-  <section class="setting-group">
-    <h3>Appearance</h3>
-    <div class="pills" id="themePills">
-      <button type="button" class="pill" data-theme="cream">Cream</button>
-      <button type="button" class="pill" data-theme="ember">Ember</button>
-      <button type="button" class="pill" data-theme="custom">Custom…</button>
-    </div>
-    <div class="theme-editor" id="themeEditor" hidden>
-      <div class="swatches" id="swatches"></div>
-      <p class="muted" id="contrastNote" role="status"></p>
-    </div>
-    <label class="setting-row" id="scaleRow" for="scaleSelect" hidden>Size
-      <select id="scaleSelect" class="text-input">
-        <option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option>
-        <option value="1.1">110%</option><option value="1.25">125%</option><option value="1.5">150%</option>
-      </select>
-    </label>
-    <label class="setting-row" for="userName">Your name
-      <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
-    </label>
-    <label class="setting-row">Switch to Ember after sunset <input type="checkbox" id="emberAtNight"></label>
-    <p class="muted" id="sunNote" hidden></p>
-    <label class="setting-row" id="backgroundRow">Background image behind cards <input type="checkbox" id="backgroundOn"></label>
-    <div class="folder-item" id="backgroundPick">
-      <span class="setting-path muted" id="backgroundName">No image chosen</span>
-      <button type="button" class="todo-remove" id="removeBackground" aria-label="Remove the background image">×</button>
-      <button type="button" class="btn small" id="chooseBackground">Choose image…</button>
-    </div>
-  </section>
-
-  <section class="setting-group">
-    <h3>Photo album</h3>
-    <ul class="folder-list" id="photoFolders"></ul>
-    <button type="button" class="btn small" id="addPhotoFolder">Add folder…</button>
-  </section>
-
   <section class="setting-group">
     <h3>Animations</h3>
     <label class="setting-row">Animations <input type="checkbox" id="animToggle"></label>
     <label class="setting-row">Follow Windows "reduce motion" <input type="checkbox" id="followRm"></label>
     <label class="setting-row" id="pauseRow">Pause when a fullscreen app or game runs <input type="checkbox" id="pauseFullscreen"></label>
   </section>
-
   <section class="setting-group">
-    <h3>Layout and devices</h3>
-    <div class="setting-row">Edit layout
-      <button type="button" class="btn small" id="editLayout" aria-describedby="hotkeyText"><kbd id="hotkeyText">Win + Shift + D</kbd></button>
-    </div>
-    <details class="hotkey-editor" id="hotkeyEditor">
-      <summary>Change shortcut</summary>
-      <div class="hotkey-keys">
-        <label><input type="checkbox" data-mod="8"> Win</label>
-        <label><input type="checkbox" data-mod="2"> Ctrl</label>
-        <label><input type="checkbox" data-mod="1"> Alt</label>
-        <label><input type="checkbox" data-mod="4"> Shift</label>
-        <label>Key <select id="hotkeyKey" class="text-input"></select></label>
-        <button type="button" class="btn small" id="saveHotkey">Save</button>
-      </div>
-      <p class="form-error" id="hotkeyError" role="alert"></p>
-    </details>
-    <label class="setting-row" id="monitorRow" for="monitorSelect" hidden>Monitor <select id="monitorSelect" class="text-input"></select></label>
-    <label class="setting-row" for="serverAddress">Home server
-      <input id="serverAddress" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
-    </label>
-    <label class="setting-row" for="serverPassword">Glances password
-      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if Glances asks for one">
-    </label>
-    <button type="button" class="btn small" id="forgetServerPassword" hidden>Forget saved password</button>
-    <p class="muted">Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
-    <button type="button" class="btn" id="resetLayout">Reset layout</button>
-  </section>
-
-  <section class="setting-group">
-    <h3>General</h3>
     <label class="setting-row" id="startupRow">Start with Windows <input type="checkbox" id="startupToggle"></label>
     <label class="setting-row" for="languageSelect">Language
       <select id="languageSelect" class="text-input"><option value="en">English</option><option value="tr" lang="tr">Türkçe</option></select>
     </label>
     <button type="button" class="btn" id="quitApp">Quit Verti</button>
   </section>
+  </div>
 </aside>
 
 <dialog class="dialog" id="dayDialog" aria-labelledby="dayTitle">
