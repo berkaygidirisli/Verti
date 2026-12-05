@@ -120,8 +120,8 @@ public partial class MainWindow : Window
     /// <summary>Every 2 s: sunset/sunrise, fullscreen pause, PC stats.</summary>
     private void OnTick()
     {
-        // A new Windows wallpaper (picked, slideshow, Spotlight) shows behind the cards within 2 s.
-        if (_settings.BackgroundOn && _settings.BackgroundWallpaper && CurrentBackground() is var bg && bg?.Key != _background?.Key)
+        // A new Windows wallpaper (picked, slideshow, Spotlight) shows behind the cards within 2 s; not while paused.
+        if (!_paused && _settings.BackgroundOn && _settings.BackgroundWallpaper && CurrentBackground() is var bg && bg?.Key != _background?.Key)
             Post("settings", SettingsMessage());
         if (IsNight() != _night)
         {
@@ -818,6 +818,7 @@ public partial class MainWindow : Window
                 if (data.TryGetProperty("backgroundImage", out var bgImage) && bgImage.ValueKind == JsonValueKind.String && bgImage.GetString() == "")
                     (_settings.BackgroundImage, _settings.BackgroundOn) = ("", _settings.BackgroundOn && _settings.BackgroundWallpaper);
                 if (Flag("backgroundWallpaper") is { } wallpaper) _settings.BackgroundWallpaper = wallpaper;
+                _settings.BackgroundOn &= _settings.BackgroundWallpaper || _settings.BackgroundImage.Length > 0; // nothing to show: off
                 if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && (_settings.BackgroundWallpaper || _settings.BackgroundImage.Length > 0);
                 int? Percent(string name) => data.TryGetProperty(name, out var p) && p.TryGetInt32(out var v) && v is >= 0 and <= 100 ? v : null;
                 if (Percent("backgroundTransparency") is { } bgT) _settings.BackgroundTransparency = bgT;
