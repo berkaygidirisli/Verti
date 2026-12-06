@@ -16,6 +16,14 @@ public static class AppPaths
     }
 }
 
+/// <summary>A theme the owner made: a color per token, "#RRGGBB" (keys as in themes.js).</summary>
+public sealed class CustomTheme
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public Dictionary<string, string> Colors { get; set; } = [];
+}
+
 public sealed class AppSettings
 {
     public string Theme { get; set; } = "cream";
@@ -29,7 +37,9 @@ public sealed class AppSettings
     public string ServerAddress { get; set; } = "";
     /// <summary>Folders the photo album shows, subfolders included.</summary>
     public List<string> PhotoFolders { get; set; } = [];
-    /// <summary>"custom" theme's colors, token → "#RRGGBB" (keys as in themes.js). Null until edited.</summary>
+    /// <summary>The owner's own themes, in the order made. `Theme` is "cream", "ember", "vice" or one of their ids.</summary>
+    public List<CustomTheme> CustomThemes { get; set; } = [];
+    /// <summary>The one custom theme of before (id "custom"): moved into CustomThemes on load.</summary>
     public Dictionary<string, string>? CustomTheme { get; set; }
     /// <summary>Shows Ember between sunset and sunrise, whatever Theme is.</summary>
     public bool EmberAtNight { get; set; }
@@ -68,6 +78,8 @@ public sealed class AppSettings
     public int HydrationTarget { get; set; } = 2000;
     public List<int> HydrationSizes { get; set; } = [250, 500];
     public int HydrationRemind { get; set; }
+    /// <summary>Minutes before a timed event its reminder shows; 0 = no event reminders (EventStore.RemindChoices).</summary>
+    public int EventRemind { get; set; } = 10;
 }
 
 /// <summary>Settings live in %AppData%\Verti\settings.json.</summary>
@@ -80,8 +92,13 @@ public static class SettingsStore
     {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options) ?? new AppSettings();
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Options) is { } s)
+            {
+                if (s.CustomTheme is { } old && s.CustomThemes.Count == 0)
+                    s.CustomThemes.Add(new() { Id = "custom", Name = "Custom", Colors = old });
+                s.CustomTheme = null;
+                return s;
+            }
         }
         catch (Exception ex)
         {

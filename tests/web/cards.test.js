@@ -230,3 +230,33 @@ test('To-do reminders: set one, due first with Snooze, a repeating one moves on 
   eq(lastSent('saveTodo'), { id: 'a', text: 'Call mum', done: false, remind: `${todayKey()}T23:59`, repeat: 'week', snooze: null }, 'set');
   ok(!$('remindDialog').open, 'dialog still open');
 }, once);
+
+test('Event reminders: the setting, and early reminders chosen per event', () => {
+  host('settings', { eventRemind: 10 });
+  eq($('eventRemind').value, '10', 'setting shown');
+  $('eventRemind').value = '30';
+  $('eventRemind').dispatchEvent(new Event('change'));
+  eq(lastSent('saveSettings'), { eventRemind: 30 }, 'setting saved');
+
+  const today = todayKey();
+  host('events', { from: today, to: today, items: [{ id: 'e1', title: 'Dentist', date: today, start: '10:00', end: null, note: '', early: [7] }] });
+  [...$('agenda').querySelectorAll('*')].find((n) => n.textContent === 'Dentist').click();
+  ok($('eventDialog').open, 'editor not open');
+  const boxes = [...$('eventForm').elements.early];
+  eq(boxes.filter((b) => b.checked).map((b) => b.value), ['7'], 'early shown');
+  boxes.find((b) => b.value === '1').checked = true;
+  $('eventForm').requestSubmit();
+  eq(lastSent('saveEvent').early, [1, 7], 'early saved');
+}, once);
+
+test('Agenda: Delete takes two clicks, even when the page loses focus between them', () => {
+  const today = todayKey();
+  host('events', { from: today, to: today, items: [{ id: 'e2', title: 'Test', date: today, start: '02:00', end: null, note: '' }] });
+  const remove = $('agenda').querySelector('.agenda-remove');
+  eq(remove.textContent, '×', 'button text');
+  remove.click();
+  eq(remove.textContent, 'Delete?', 'armed');
+  remove.dispatchEvent(new FocusEvent('blur', { relatedTarget: null })); // the desktop took the focus (wallpaper)
+  remove.click();
+  eq(lastSent('deleteEvent'), { id: 'e2' }, 'deleted');
+}, once);

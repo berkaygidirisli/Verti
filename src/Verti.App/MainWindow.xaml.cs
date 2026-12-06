@@ -23,7 +23,7 @@ namespace Verti;
 public partial class MainWindow : Window
 {
     private const int HotkeyEditMode = 1;
-    private static readonly string[] ThemeTokens = ["bg", "card", "line", "text", "muted", "accent", "on-accent", "track", "soft"];
+    private static readonly string[] ThemeTokens = ["bg", "card", "line", "text", "muted", "accent", "on-accent", "track", "soft", "clock"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly AppSettings _settings;
@@ -93,7 +93,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
-        _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); RemindOfTodos(); };
+        _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); RemindOfTodos(); RemindOfEvents(); };
     }
 
     /// <summary>The theme on screen: Ember between sunset and sunrise if that's on.</summary>
@@ -103,7 +103,8 @@ public partial class MainWindow : Window
     private string ThemeBackground() => EffectiveTheme switch
     {
         "ember" => "1C1C1C",
-        "custom" when _settings.CustomTheme?.GetValueOrDefault("bg") is { } bg => bg.TrimStart('#'),
+        "vice" => "1B1035",
+        var id when _settings.CustomThemes.Find(c => c.Id == id)?.Colors.GetValueOrDefault("bg") is { } bg => bg.TrimStart('#'),
         _ => "F4EFE4",
     };
 
@@ -254,13 +255,36 @@ public partial class MainWindow : Window
         Post("settings", SettingsMessage());
     }
 
-    /// <summary>The custom theme from the UI: every token, each "#RRGGBB"; null if anything is off.</summary>
+    private bool IsTheme(string name) => name is "cream" or "ember" or "vice" || _settings.CustomThemes.Exists(c => c.Id == name);
+
+    /// <summary>
+    /// The custom themes from the UI: up to 50, each with an id (lowercase letters, digits, '-'; not a built-in one;
+    /// unique), a name of 1–40 chars and every color. Null if anything is off.
+    /// </summary>
+    private static List<CustomTheme>? ParseCustomThemes(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() > 50) return null;
+        var list = new List<CustomTheme>();
+        foreach (var t in e.EnumerateArray())
+        {
+            if (t.ValueKind != JsonValueKind.Object) return null;
+            var id = t.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString()! : "";
+            var name = t.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()!.Trim() : "";
+            if (!Regex.IsMatch(id, "^[a-z0-9-]{1,40}$") || id is "cream" or "ember" or "vice" || list.Exists(c => c.Id == id) || name.Length is 0 or > 40
+                || !t.TryGetProperty("colors", out var colors) || ParseCustomTheme(colors) is not { } tokens) return null;
+            list.Add(new() { Id = id, Name = name, Colors = tokens });
+        }
+        return list;
+    }
+
+    /// <summary>A custom theme's colors from the UI: every token, each "#RRGGBB"; null if anything is off.</summary>
     private static Dictionary<string, string>? ParseCustomTheme(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
         var tokens = new Dictionary<string, string>();
         foreach (var name in ThemeTokens)
         {
+            if (name == "clock" && !e.TryGetProperty(name, out _)) { tokens[name] = tokens["text"]; continue; } // made before the clock color
             if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String || !Regex.IsMatch(v.GetString()!, "^#[0-9a-fA-F]{6}$")) return null;
             tokens[name] = v.GetString()!.ToUpperInvariant();
         }
@@ -310,7 +334,7 @@ public partial class MainWindow : Window
         var core = Web.CoreWebView2;
         if (_bootScript is not null) core.RemoveScriptToExecuteOnDocumentCreated(_bootScript);
         _bootScript = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomTheme)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};");
+            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomThemes, Json)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};");
     }
 
     /// <summary>A new language: the tray menu is made again and the page reloads in it (it asks for its data again).</summary>
@@ -583,10 +607,10 @@ public partial class MainWindow : Window
         _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
-        _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
+        _settings.CustomThemes, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
         _settings.BackgroundImage, _settings.BackgroundOn, _settings.BackgroundWallpaper, _settings.BackgroundTransparency, _settings.CardTransparency,
         background = (_background = CurrentBackground()) is { } bg ? new { key = bg.Key, fit = bg.Fit } : null,
-        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards,
+        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards, _settings.EventRemind,
         night = _night,
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
@@ -861,9 +885,13 @@ public partial class MainWindow : Window
             case "saveSettings" when data.ValueKind == JsonValueKind.Object:
             {
                 bool? Flag(string name) => data.TryGetProperty(name, out var f) && f.ValueKind is JsonValueKind.True or JsonValueKind.False ? f.GetBoolean() : null;
-                if (data.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String && theme.GetString() is "cream" or "ember" or "custom")
+                if (data.TryGetProperty("customThemes", out var customs) && ParseCustomThemes(customs) is { } list)
+                {
+                    _settings.CustomThemes = list;
+                    if (!IsTheme(_settings.Theme)) _settings.Theme = "cream"; // the one on screen was deleted
+                }
+                if (data.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String && IsTheme(theme.GetString()!))
                     _settings.Theme = theme.GetString()!;
-                if (data.TryGetProperty("customTheme", out var custom) && ParseCustomTheme(custom) is { } tokens) _settings.CustomTheme = tokens;
                 if (Flag("emberAtNight") is { } atNight)
                 {
                     _settings.EmberAtNight = atNight;
@@ -888,6 +916,8 @@ public partial class MainWindow : Window
                 if (Font("dateFont") is { } dateFont) _settings.DateFont = dateFont;
                 if (Flag("clock24") is { } clock24) _settings.Clock24 = clock24;
                 if (Flag("snapCards") is { } snapCards) _settings.SnapCards = snapCards;
+                if (data.TryGetProperty("eventRemind", out var er) && er.ValueKind == JsonValueKind.Number && er.TryGetInt32(out var eventRemind)
+                    && EventStore.RemindChoices.Contains(eventRemind)) _settings.EventRemind = eventRemind;
                 if (data.TryGetProperty("dateFormat", out var dateFormat) && dateFormat.GetString() is "long" or "medium" or "short")
                     _settings.DateFormat = dateFormat.GetString()!;
                 if (Flag("animations") is { } anim) _settings.Animations = anim;
@@ -974,6 +1004,19 @@ public partial class MainWindow : Window
         if (_paused) return; // shown once the fullscreen app ends
         var due = _todos.TakeDueReminders(DateTime.Now);
         if (due.Count > 0) _tray?.Notify(Strings.T("Reminder"), string.Join("\n", due.Select(t => t.Text)));
+    }
+
+    /// <summary>Every minute: one Windows notification for the calendar events starting soon (or today, all day).</summary>
+    private void RemindOfEvents()
+    {
+        if (_paused) return; // shown once the fullscreen app ends, if the event hasn't started yet
+        var due = _events.TakeDueReminders(DateTime.Now, _settings.EventRemind);
+        if (due.Count > 0) _tray?.Notify(Strings.T("Coming up"), string.Join(Environment.NewLine, due.Select(d => d.DaysBefore switch
+        {
+            0 => d.Event.Start is null ? Strings.T("{0}: today", d.Event.Title) : $"{d.Event.Start} {d.Event.Title}",
+            1 => Strings.T("{0}: tomorrow", d.Event.Title),
+            var n => Strings.T("{0}: in {1} days", d.Event.Title, n),
+        })));
     }
 
     private void OnClosed(object? sender, EventArgs e)

@@ -1,4 +1,4 @@
-import { themes, applyTheme } from './themes.js';
+import { themes, applyTheme, setCustomThemes } from './themes.js';
 import { initThemeEditor, showThemeEditor } from './theme-editor.js';
 import * as bridge from './bridge.js';
 import { t, lang, translatePage } from './i18n.js';
@@ -20,10 +20,10 @@ import { initAccounts } from './accounts.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
-  headingFont: 'Space Grotesk', textFont: 'Inter', clockFont: 'Space Grotesk', dateFont: 'Inter', clock24: true, dateFormat: 'long', snapCards: false, backgroundTransparency: 100, cardTransparency: 15,
+  headingFont: 'Space Grotesk', textFont: 'Inter', clockFont: 'Space Grotesk', dateFont: 'Inter', clock24: true, dateFormat: 'long', snapCards: false, eventRemind: 10, customThemes: [], backgroundTransparency: 100, cardTransparency: 15,
 };
 // What the browser preview keeps in localStorage; hosted, the host keeps everything.
-const LOCAL = ['theme', 'animations', 'userName', 'customTheme', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards'];
+const LOCAL = ['theme', 'animations', 'userName', 'customThemes', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards', 'eventRemind'];
 // Page, clock and date fonts: the two bundled ones, then fonts every Windows PC has (nothing to download).
 const FONTS = ['Space Grotesk', 'Inter', 'Segoe UI', 'Bahnschrift', 'Cascadia Mono', 'Consolas', 'Georgia', 'Arial'];
 // How a background picture is fitted, as Windows fits the wallpaper (the host sends the keyword).
@@ -36,7 +36,7 @@ translatePage(); // before any widget draws
 
 function applySettings(settings) {
   Object.assign(state, settings);
-  if (state.customTheme) themes.custom = state.customTheme;
+  setCustomThemes(state.customThemes);
   applyTheme(state.emberAtNight && state.night ? 'ember' : state.theme);
   document.body.classList.toggle('no-anim', !state.animations);
   document.body.classList.toggle('follow-rm', state.followReducedMotion);
@@ -71,11 +71,19 @@ function saveSettings(patch) {
 }
 
 function syncSettingsUi() {
-  for (const pill of document.querySelectorAll('#themePills .pill')) {
-    pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
+  // Cream and Ember are in index.html; the owner's own themes, and "+ New theme", come after them.
+  const pills = $('themePills');
+  for (const pill of pills.querySelectorAll('.own')) pill.remove();
+  pills.append(...state.customThemes.map((c) => Object.assign(document.createElement('button'), { type: 'button', className: 'pill own', textContent: c.name })),
+    Object.assign(document.createElement('button'), { type: 'button', className: 'pill own new', textContent: t('+ New theme'), hidden: state.customThemes.length >= 50 }));
+  state.customThemes.forEach((c, i) => { pills.querySelectorAll('.own')[i].dataset.theme = c.id; });
+  for (const pill of pills.querySelectorAll('.pill:not(.new)')) pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
+  const own = currentCustom();
+  $('themeEditor').hidden = !own;
+  if (own) {
+    if (document.activeElement !== $('themeName')) $('themeName').value = own.name;
+    showThemeEditor(themes[own.id]); // with the clock color filled in
   }
-  $('themeEditor').hidden = state.theme !== 'custom';
-  if (state.theme === 'custom' && state.customTheme) showThemeEditor(state.customTheme);
   $('emberAtNight').checked = Boolean(state.emberAtNight);
   $('sunNote').hidden = !state.emberAtNight || !state.sun;
   if (state.sun) {
@@ -95,6 +103,7 @@ function syncSettingsUi() {
   $('clock24').checked = state.clock24;
   $('snapCards').checked = state.snapCards === true;
   $('dateFormat').value = state.dateFormat;
+  $('eventRemind').value = String(state.eventRemind);
   $('backgroundName').textContent = state.backgroundImage || t('No image chosen');
   $('backgroundName').title = state.backgroundImage ?? '';
   $('removeBackground').hidden = !state.backgroundImage;
@@ -132,16 +141,44 @@ $('openSettings').addEventListener('click', () => openSettings(true));
 $('closeSettings').addEventListener('click', () => openSettings(false));
 $('scrim').addEventListener('click', () => openSettings(false));
 
+const currentCustom = () => state.customThemes.find((c) => c.id === state.theme);
+const saveCustom = (change) => saveSettings({ customThemes: state.customThemes.map((c) => (c.id === state.theme ? { ...c, ...change } : c)) });
+
 $('themePills').addEventListener('click', (e) => {
   const pill = e.target.closest('.pill');
   if (!pill) return;
-  const theme = pill.dataset.theme;
-  if (theme !== 'custom') return saveSettings({ theme });
-  // The first custom theme starts as a copy of the one on screen.
-  const customTheme = state.customTheme ?? { ...themes[state.theme in themes ? state.theme : 'cream'] };
-  saveSettings({ theme, customTheme });
+  if (!pill.classList.contains('new')) return saveSettings({ theme: pill.dataset.theme });
+  // A new theme starts as a copy of the one on screen.
+  const id = crypto.randomUUID();
+  const colors = { ...themes[state.theme in themes ? state.theme : 'cream'] };
+  const name = t('Theme {0}', state.customThemes.length + 1);
+  saveSettings({ customThemes: [...state.customThemes, { id, name, colors }], theme: id });
+  $('themeName').value = name; // ready to be renamed
+  $('themeName').focus();
+  $('themeName').select();
 });
-initThemeEditor({ onSave: (customTheme) => saveSettings({ theme: 'custom', customTheme }) });
+initThemeEditor({ onSave: (colors) => saveCustom({ colors }), current: () => state.theme });
+$('themeName').addEventListener('change', (e) => {
+  const name = e.target.value.trim();
+  if (name) saveCustom({ name });
+  else e.target.value = currentCustom().name; // a theme always keeps a name
+});
+// Two clicks, so a stray click can't remove a theme; it goes back to Cream.
+$('deleteTheme').addEventListener('click', (e) => {
+  const del = e.currentTarget;
+  if (!del.dataset.armed) {
+    Object.assign(del, { textContent: t('Sure? Delete') }).dataset.armed = '1';
+    return;
+  }
+  Object.assign(del, { textContent: t('Delete theme') });
+  delete del.dataset.armed;
+  saveSettings({ customThemes: state.customThemes.filter((c) => c.id !== state.theme), theme: 'cream' });
+});
+$('deleteTheme').addEventListener('blur', (e) => {
+  if (!e.relatedTarget) return; // on the wallpaper the page loses focus between the two clicks
+  delete e.currentTarget.dataset.armed;
+  e.currentTarget.textContent = t('Delete theme');
+});
 
 $('animToggle').addEventListener('change', (e) => saveSettings({ animations: e.target.checked }));
 $('followRm').addEventListener('change', (e) => saveSettings({ followReducedMotion: e.target.checked }));
@@ -183,6 +220,7 @@ for (const tab of settingsTabs) {
 $('snapCards').addEventListener('change', (e) => saveSettings({ snapCards: e.target.checked }));
 for (const [k, sample] of Object.entries(dateSamples())) $('dateFormat').querySelector(`[value="${k}"]`).textContent = sample;
 $('dateFormat').addEventListener('change', (e) => saveSettings({ dateFormat: e.target.value }));
+$('eventRemind').addEventListener('change', (e) => saveSettings({ eventRemind: Number(e.target.value) }));
 $('monitorSelect').addEventListener('change', (e) => bridge.send('setMonitor', { device: e.target.value }));
 $('chooseBackground').addEventListener('click', () => bridge.send('pickBackground'));
 $('removeBackground').addEventListener('click', () => saveSettings({ backgroundImage: '', backgroundOn: false }));
@@ -404,7 +442,7 @@ if (bridge.isHosted) {
 
 // The page stays hidden, without transitions, until here (app.css, html:not([data-ready])), so it never shows
 // the default Cream first. The host puts the saved theme in window.vertiTheme before the page loads.
-if (window.vertiCustom) themes.custom = window.vertiCustom;
+if (window.vertiCustom) setCustomThemes(window.vertiCustom);
 if (window.vertiTheme) applyTheme(window.vertiTheme);
 getComputedStyle(document.body).color; // settle the themed colors now, so turning transitions back on animates nothing
 document.documentElement.dataset.ready = '';

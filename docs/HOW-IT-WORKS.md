@@ -305,7 +305,7 @@ All under `src/Verti.App/`.
 | `TrayIcon.cs` | The notification-area icon and its menu (WinForms `NotifyIcon`). |
 | **Services/** | |
 | `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`, and `WriteSafely`: writes a temp file, flushes it to the disk, then swaps it in, so a crash mid-save never leaves an empty file. |
-| `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. `TodoStore.TakeDueReminders` gives the one-minute timer the to-do reminders that are due and not yet notified of. |
+| `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. `EventStore.TakeDueReminders` and `TodoStore.TakeDueReminders` give the one-minute timer the event and to-do reminders that are due and not yet shown. |
 | `HydrationStore.cs` | The `drinks` table (one row per drink, local time), today and this week's totals for the `hydration` message, the goal's checks (kept in settings.json), and `ReminderDue`: `MainWindow` asks it every minute and shows the tray icon's notification. |
 | `SubscriptionStore.cs` | The `subscriptions` table (price in cents), the `subscriptions` message, `Next` (the next renewal from the first payment and the period) and `TakeDueReminders`, which the same one-minute timer asks for the renewals of today and tomorrow not yet reminded of. |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
@@ -336,7 +336,7 @@ All under `src/Verti.App/wwwroot/`.
 | `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
-| `js/themes.js` | Cream and Ember colors; `applyTheme` sets them as CSS variables. `theme-editor.js` is the custom theme editor. |
+| `js/themes.js` | Cream, Ember and Vice colors, plus the owner's own themes by id (`setCustomThemes`); `applyTheme` sets them as CSS variables. `theme-editor.js` edits the colors of the own theme on screen. |
 | `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js`, `day-dialog.js` | Calendar events: loading ranges, the editor dialog, the day dialog. |

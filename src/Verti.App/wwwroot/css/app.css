@@ -68,7 +68,7 @@ button, input { font: inherit; color: inherit; }
 .card.bare[data-valign="middle"] { justify-content: center; }
 .card.bare[data-align="center"] > :first-child { text-align: center; }
 .card.bare[data-align="end"] > :first-child { text-align: right; }
-.clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; }
+.clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
 .date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
 .greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
 
@@ -145,7 +145,7 @@ button, input { font: inherit; color: inherit; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.small { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
 .icon-btn.small { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; line-height: 1; }
-.pills { display: flex; gap: 8px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Calendar ---------- */
 
@@ -186,11 +186,11 @@ button, input { font: inherit; color: inherit; }
 .agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .agenda-item { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 15px; }
 .agenda-item .event-time { margin-right: 6px; }
-.agenda-row { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 12px; background: var(--soft); }
+.agenda-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; border-radius: 12px; background: var(--soft); }
 .agenda-row .agenda-item { flex: 1; min-width: 0; background: transparent; }
-.agenda-row:hover .agenda-remove, .agenda-row.hovered .agenda-remove, .agenda-remove[data-armed] { opacity: 1; }
-.agenda-remove { flex-shrink: 0; }
-.agenda-remove[data-armed] { width: auto; padding: 0 10px; color: var(--accent); font-weight: 600; }
+.btn.agenda-remove { flex-shrink: 0; min-width: 34px; min-height: 34px; padding: 4px 10px; border: 0; font-size: 18px; line-height: 1; background: var(--card); }
+/* "Delete?": a bigger target for the second click. */
+.btn.agenda-remove[data-armed] { min-height: 40px; padding: 8px 16px; font-size: 15px; color: var(--accent); font-weight: 600; }
 
 /* ---------- To-do ---------- */
 
@@ -414,6 +414,9 @@ body.no-anim .marquee > span { display: inline; }
 .setting-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
 .setting-row input[type="range"] { accent-color: var(--accent); }
 .theme-editor { display: flex; flex-direction: column; gap: 10px; }
+.theme-name-row { display: flex; align-items: flex-end; gap: 10px; }
+.theme-name { flex: 1; }
+#deleteTheme[data-armed] { color: var(--accent); font-weight: 600; }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
 .swatch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .swatch input[type="color"] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; flex: none; }
@@ -435,7 +438,7 @@ body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(1
 
 /* ---------- Dialog ---------- */
 
-[data-theme="ember"] { color-scheme: dark; }
+[data-theme="ember"], [data-theme="vice"] { color-scheme: dark; }
 .dialog {
   width: min(460px, 90vw);
   padding: 28px;
@@ -465,6 +468,10 @@ textarea.text-input { resize: vertical; }
 .form-error { margin: 0; min-height: 1.2em; color: var(--accent); font-size: 14px; font-weight: 500; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
 #deleteEvent { margin-right: auto; }
+.early { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.early legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
+.early label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.early input { margin: 0; accent-color: var(--accent); }
 
 /* ---------- Edit mode ---------- */
 

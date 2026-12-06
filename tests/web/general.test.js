@@ -1,5 +1,5 @@
 // The page as a whole: themes, clock formats, Settings tabs, what counts as clickable on the wallpaper, language.
-import { test, host, eq, ok, tall, english, $ } from './harness.js';
+import { test, host, eq, ok, tall, english, $, lastSent } from './harness.js';
 import { t, pct, num } from '/js/i18n.js';
 
 const once = () => tall() && english();
@@ -14,6 +14,47 @@ test('Themes: Ember and Cream colour the page, Ember after sunset only at night'
   eq(document.documentElement.dataset.theme, 'ember', 'theme at night');
   host('settings', { emberAtNight: false, night: false });
   eq([token('bg'), token('accent')], ['#F4EFE4', '#85683F'], 'Cream');
+}, once);
+
+test('Themes: Vice, and any number of own themes: new, colour, rename, delete', () => {
+  host('settings', { theme: 'vice', customThemes: [] });
+  eq([token('bg'), token('accent'), token('clock')], ['#1B1035', '#FF5FA8', '#FF5FA8'], 'Vice');
+  eq(getComputedStyle(document.querySelector('.clock')).getPropertyValue('color') !== '', true, 'clock colour');
+  ok($('themeEditor').hidden, 'editor shown for a built-in theme');
+
+  const pill = (text) => [...$('themePills').querySelectorAll('.pill')].find((p) => p.textContent === text);
+  pill('+ New theme').click();
+  let saved = lastSent('saveSettings');
+  eq([saved.customThemes.length, saved.customThemes[0].name, saved.customThemes[0].colors.bg, saved.customThemes[0].colors.clock, saved.theme], [1, 'Theme 1', '#1B1035', '#FF5FA8', saved.customThemes[0].id], 'first new theme copies the one on screen');
+  host('settings', { customThemes: [{ id: 'old', name: 'Old', colors: { ...saved.customThemes[0].colors, clock: undefined, text: '#ABCDEF' } }], theme: 'old' });
+  eq(token('clock'), '#ABCDEF', 'a theme from before the clock colour uses its text colour');
+  host('settings', saved);
+  pill('Cream').click();
+  host('settings', lastSent('saveSettings'));
+  pill('+ New theme').click();
+  saved = lastSent('saveSettings');
+  eq(saved.customThemes.map((c) => c.name), ['Theme 1', 'Theme 2'], 'second new theme');
+  eq(saved.customThemes[1].colors.bg, '#F4EFE4', 'copied from Cream');
+  host('settings', saved);
+  ok(!$('themeEditor').hidden, 'editor hidden for an own theme');
+
+  $('themeName').value = '  Night drive ';
+  $('themeName').dispatchEvent(new Event('change'));
+  eq(lastSent('saveSettings').customThemes[1].name, 'Night drive', 'renamed');
+  host('settings', lastSent('saveSettings'));
+  const accent = $('swatches').querySelector('[data-token="accent"]');
+  accent.value = '#123456';
+  accent.dispatchEvent(new Event('input'));
+  accent.dispatchEvent(new Event('change'));
+  eq([lastSent('saveSettings').customThemes[1].colors.accent, token('accent')], ['#123456', '#123456'], 'colour');
+  host('settings', lastSent('saveSettings'));
+
+  $('deleteTheme').click();
+  $('deleteTheme').click();
+  saved = lastSent('saveSettings');
+  eq([saved.customThemes.map((c) => c.name), saved.theme], [['Theme 1'], 'cream'], 'deleted');
+  host('settings', { ...saved, customThemes: [] });
+  eq([...$('themePills').querySelectorAll('.pill')].map((p) => p.textContent), ['Cream', 'Ember', 'Vice', '+ New theme'], 'pills');
 }, once);
 
 test('Clock: 24-hour and 12-hour, and the date formats', () => {

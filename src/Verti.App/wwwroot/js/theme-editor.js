@@ -1,17 +1,17 @@
-// Custom theme editor (Settings → Appearance → Custom…): a color per theme token, previewed live, with a note
+// Custom theme editor (Settings → Appearance, a theme of the owner's): a color per theme token, previewed live, with a note
 // when a text color falls under the 4.5:1 contrast the themes keep.
 import { themes, applyTheme } from './themes.js';
 import { t, num } from './i18n.js';
 
 const LABELS = Object.fromEntries(Object.entries({
   bg: 'Background', card: 'Cards', line: 'Lines', text: 'Text', muted: 'Muted text', accent: 'Accent',
-  'on-accent': 'On accent', track: 'Bar track', soft: 'Soft fill',
+  'on-accent': 'On accent', track: 'Bar track', soft: 'Soft fill', clock: 'Clock',
 }).map(([k, v]) => [k, t(v)]));
 // [foreground, background, what it is]
 const PAIRS = [
   ['text', 'bg', 'Text on background'], ['text', 'card', 'Text on cards'],
   ['muted', 'bg', 'Muted text on background'], ['muted', 'card', 'Muted text on cards'],
-  ['on-accent', 'accent', 'Text on accent'], ['accent', 'card', 'Accent on cards'],
+  ['on-accent', 'accent', 'Text on accent'], ['accent', 'card', 'Accent on cards'], ['clock', 'bg', 'Clock on background'],
 ].map(([fg, bg, what]) => [fg, bg, t(what)]);
 
 function luminance(hex) {
@@ -27,8 +27,11 @@ export function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Builds the color inputs. `onSave(tokens)` runs when a color is picked (input change), not while dragging. */
-export function initThemeEditor({ onSave }) {
+/**
+ * Builds the color inputs for the custom theme `current()` (its id). `onSave(tokens)` runs when a color is picked
+ * (input change), not while dragging.
+ */
+export function initThemeEditor({ onSave, current }) {
   const box = document.getElementById('swatches');
   for (const token of Object.keys(LABELS)) {
     const label = document.createElement('label');
@@ -36,9 +39,9 @@ export function initThemeEditor({ onSave }) {
     const input = Object.assign(document.createElement('input'), { type: 'color' });
     input.dataset.token = token;
     input.addEventListener('input', () => {
-      themes.custom = read();
-      applyTheme('custom');
-      note(themes.custom);
+      themes[current()] = read();
+      applyTheme(current());
+      note(themes[current()]);
     });
     input.addEventListener('change', () => onSave(read()));
     label.append(input, LABELS[token]);

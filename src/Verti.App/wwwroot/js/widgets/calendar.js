@@ -137,8 +137,8 @@ function renderAgenda() {
   $('agendaEmpty').hidden = list.length > 0;
   $('agenda').replaceChildren(...list.map((ev) => {
     const li = el('li', 'agenda-row');
-    // × like the to-dos, but two clicks: the first asks "Delete?", leaving the row or the button cancels.
-    const remove = el('button', 'todo-remove agenda-remove', '×');
+    // Two clicks: the first asks "Delete?"; a press elsewhere, or tabbing away, cancels.
+    const remove = el('button', 'btn small agenda-remove', '×');
     remove.type = 'button';
     remove.dataset.removeId = ev.id;
     remove.setAttribute('aria-label', t('Delete "{0}"', ev.title));
@@ -148,7 +148,8 @@ function renderAgenda() {
       remove.textContent = '×';
       remove.setAttribute('aria-label', t('Delete "{0}"', ev.title));
     };
-    remove.addEventListener('blur', disarm);
+    // Only when focus moves to something else here: on the wallpaper the page loses focus between the two clicks.
+    remove.addEventListener('blur', (e) => { if (e.relatedTarget) disarm(); });
     remove.addEventListener('disarm', disarm);
     li.append(eventButton(ev, 'agenda-item'), remove);
     return li;

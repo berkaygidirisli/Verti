@@ -284,3 +284,59 @@ public sealed class TodoReminderTests : IDisposable
         Assert.False(Ok("""{"id":"a","text":"x","done":false,"remind":"2026-12-07T09:00","repeat":"year"}"""));
     }
 }
+
+public sealed class EventReminderTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    private static string Due(List<(CalendarEvent Event, int DaysBefore)> due) => string.Join(" ", due.Select(d => $"{d.Event.Id}{d.DaysBefore}"));
+
+    [Fact]
+    public void RemindsBeforeTheStartAndOnTheEarlyDaysOnce()
+    {
+        using var store = new EventStore(_db);
+        store.Save(new("a", "Dentist", "2026-12-14", "10:00", null, "", [1, 7]));
+        store.Save(new("b", "Birthday", "2026-12-08", null, null, ""));
+        store.Save(new("c", "Late", "2026-12-08", "00:05", null, ""));
+        var at = (int day, int h, int m) => new DateTime(2026, 12, day, h, m, 0);
+
+        Assert.Equal("", Due(store.TakeDueReminders(at(7, 8, 0), 10)));       // a week before the dentist, but before 09:00
+        Assert.Equal("a7", Due(store.TakeDueReminders(at(7, 9, 0), 10)));
+        Assert.Equal("", Due(store.TakeDueReminders(at(7, 12, 0), 10)));      // once
+        Assert.Equal("c0", Due(store.TakeDueReminders(at(7, 23, 56), 10)));   // just after midnight: from the day before
+        Assert.Equal("b0", Due(store.TakeDueReminders(at(8, 9, 30), 10)));    // all day: from 09:00
+        Assert.Equal("a1", Due(store.TakeDueReminders(at(13, 9, 0), 10)));
+        Assert.Equal("", Due(store.TakeDueReminders(at(14, 9, 49), 10)));
+        Assert.Equal("a0", Due(store.TakeDueReminders(at(14, 9, 50), 10)));
+        Assert.Equal("", Due(store.TakeDueReminders(at(14, 10, 0), 10)));     // started
+
+        store.Save(new("a", "Dentist", "2026-12-14", "11:00", null, "", [1, 7])); // moved: reminded of again
+        Assert.Equal("a0", Due(store.TakeDueReminders(at(14, 10, 55), 10)));
+        Assert.Equal([1, 7], store.Range("2026-12-14", "2026-12-14").Single().Early!);
+    }
+
+    [Fact]
+    public void OffMeansOnlyTheEarlyOnes()
+    {
+        using var store = new EventStore(_db);
+        store.Save(new("a", "Dentist", "2026-12-14", "10:00", null, "", [1]));
+        Assert.Equal("", Due(store.TakeDueReminders(new DateTime(2026, 12, 14, 9, 55, 0), 0)));
+        Assert.Equal("a1", Due(store.TakeDueReminders(new DateTime(2026, 12, 13, 9, 0, 0), 0)));
+    }
+
+    [Fact]
+    public void AcceptsOnlyTheEarlyChoices()
+    {
+        bool Ok(string early) => EventStore.TryParse(JsonDocument.Parse($$"""{"title":"x","date":"2026-12-14","early":{{early}}}""").RootElement, out _);
+        Assert.True(Ok("[1,2,7,14,30]"));
+        Assert.True(Ok("[]"));
+        Assert.False(Ok("[3]"));
+        Assert.False(Ok("[\"1\"]"));
+    }
+}

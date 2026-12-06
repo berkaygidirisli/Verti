@@ -8,7 +8,7 @@ Built for a vertical (portrait) monitor first; landscape screens get their own w
 hydration (daily target, this week, a reminder to drink water), subscriptions (monthly total, what renews next, a reminder the day before), music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
 top processes) and Home server (via Glances, with Docker containers).
 
-**Also:** Cream, Ember and custom themes, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a movable clock and date (font, 12/24 h, date format), adjustable size, subtle animations (can be turned
+**Also:** Cream, Ember and Vice themes plus as many of your own as you like, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a movable clock and date (font, 12/24 h, date format), adjustable size, subtle animations (can be turned
 off, pause while a game or video runs fullscreen), two-way Google Calendar and Google Tasks sync, English or Türkçe.
 
 New to the code? Read **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**.

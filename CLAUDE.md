@@ -8,9 +8,10 @@ Berkay (the owner) has a **1080×1920 portrait monitor** that mostly sits unused
 
 Requirements from the owner:
 - Practical, useful, and works on **any monitor configuration**. Build for **vertical first**; landscape comes later.
-- **Customizable design.** Two built-in themes:
+- **Customizable design.** Built-in themes, plus any number of the owner's own (Settings → Appearance → + New theme):
   - **Cream:** light cream tones, gray text, easy on the eyes
   - **Ember:** dark gray background, white text, bright orange accent
+  - **Vice:** night-purple background, white text, hot-pink accent (a neon-night look the owner asked for, after GTA VI)
 - Widgets: **Calendar, To-do list, Plans, Weekly/Monthly schedule, Photo album, Music (YouTube Music / Spotify), Device list and status** (CPU, GPU, RAM, storage and running processes for this PC *and* his home server).
 - Widgets should be **movable and resizable** (edit mode), and **themes customizable**.
 - **Subtle animations**, switchable off.
@@ -37,17 +38,18 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 
 ### Theme tokens (in `wwwroot/js/themes.js`)
 
-| Token | Cream | Ember |
-|---|---|---|
-| bg | #F4EFE4 | #1C1C1C |
-| card | #FBF8F1 | #262626 |
-| line | #E4DCCB | #383838 |
-| text | #45433F | #FFFFFF |
-| muted | #69665F | #B5B5B5 |
-| accent | #85683F | #FF7A1A |
-| on-accent | #FFFFFF | #1C1C1C |
-| track | #ECE5D6 | #3A3A3A |
-| soft | #EFE7D6 | #33291F |
+| Token | Cream | Ember | Vice |
+|---|---|---|---|
+| bg | #F4EFE4 | #1C1C1C | #1B1035 |
+| card | #FBF8F1 | #262626 | #26174A |
+| line | #E4DCCB | #383838 | #3D2A66 |
+| text | #45433F | #FFFFFF | #FFFFFF |
+| muted | #69665F | #B5B5B5 | #D2C2F0 |
+| accent | #85683F | #FF7A1A | #FF5FA8 |
+| on-accent | #FFFFFF | #1C1C1C | #1B1035 |
+| track | #ECE5D6 | #3A3A3A | #382660 |
+| soft | #EFE7D6 | #33291F | #3B1E4F |
+| clock | #45433F | #FFFFFF | #FF5FA8 |
 
 Keep text contrast at **4.5:1** or better when adding colors.
 
@@ -89,14 +91,14 @@ Every message is `{ "type": string, "data": object }`.
 
 **UI → host**
 - `ready`: the host replies with `settings`, `mode` and `stats`
-- `saveSettings { language?, theme?, customTheme?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, scale?, backgroundOn?, backgroundWallpaper?, backgroundTransparency?, cardTransparency?, headingFont?, textFont?, clockFont?, dateFont?, clock24?, dateFormat?, snapCards?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `language` is `en` or `tr`: the host rebuilds the tray menu and reloads the page in it (the language is injected before the page loads, as `window.vertiLang`); `theme` is `cream`, `ember` or `custom`; `customTheme` must have every token of `themes.js` as `#RRGGBB` or it is ignored. `scale` (0.5–2) is the WebView2 zoom on top of Windows' display scaling (Settings → Appearance → Size); `devicePixelRatio` includes it. `backgroundWallpaper` shows the Windows wallpaper of Verti's monitor (`Services/DesktopWallpaper.cs`) instead of the picked picture; `backgroundTransparency` and `cardTransparency` are 0–100 (% of the picture showing through the theme background and through cards). `headingFont` (headings and numbers, `--font-display`), `textFont` (body text, `--font-body`), `clockFont` and `dateFont` are family names from `app.js`'s `FONTS` (host accepts letters and spaces only), `dateFormat` is `long`, `medium` or `short`. `snapCards` (default false): true, cards float up to fill gaps; false, they stay where they are dropped (`js/layout.js`). `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
+- `saveSettings { language?, theme?, customThemes?, emberAtNight?, followReducedMotion?, pauseWhenFullscreen?, scale?, backgroundOn?, backgroundWallpaper?, backgroundTransparency?, cardTransparency?, headingFont?, textFont?, clockFont?, dateFont?, clock24?, dateFormat?, snapCards?, eventRemind?, animations?, userName?, serverAddress?, serverPassword?, startWithWindows? }`: `language` is `en` or `tr`: the host rebuilds the tray menu and reloads the page in it (the language is injected before the page loads, as `window.vertiLang`); `theme` is `cream`, `ember`, `vice` or the id of one of `customThemes`; `customThemes` is the whole list of the owner's themes, `[{ id, name, colors }]` (up to 50; id lowercase letters, digits and `-`; name 1–40 chars; `colors` every token of `themes.js` as `#RRGGBB`), or it is ignored. Deleting the theme on screen goes back to Cream. `clock` (the clock's color) may be left out: a theme made before it uses its `text` color. A settings.json from before (one `customTheme`) becomes a theme with id `custom` named Custom. `scale` (0.5–2) is the WebView2 zoom on top of Windows' display scaling (Settings → Appearance → Size); `devicePixelRatio` includes it. `backgroundWallpaper` shows the Windows wallpaper of Verti's monitor (`Services/DesktopWallpaper.cs`) instead of the picked picture; `backgroundTransparency` and `cardTransparency` are 0–100 (% of the picture showing through the theme background and through cards). `headingFont` (headings and numbers, `--font-display`), `textFont` (body text, `--font-body`), `clockFont` and `dateFont` are family names from `app.js`'s `FONTS` (host accepts letters and spaces only), `dateFormat` is `long`, `medium` or `short`. `eventRemind` is the minutes before a timed event its reminder shows: 0 (off), 5, 10 (default), 15, 30 or 60. `snapCards` (default false): true, cards float up to fill gaps; false, they stay where they are dropped (`js/layout.js`). `startWithWindows` sets the HKCU `Run` registry value (`Services/Startup.cs`), not settings.json. `serverAddress` (up to 200 chars, empty = none) makes the host poll the server right away. `serverPassword` is the Glances password (user `glances`, HTTP Basic); the host keeps it DPAPI-encrypted in `%AppData%\Verti\glances.pwd`, and an empty string removes it
 - `setEditMode { edit: bool }`
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
 - `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
 - `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
 - `saveLayout { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }`: each page lists the cards on it; `page` is the one on screen (Verti starts there). `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
-- `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
+- `saveEvent { id?, title, date, start?, end?, note?, early? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. `early`: days before to remind too, any of 1, 2, 7, 14, 30 (local only, not synced). The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
 - `getTodos`: the host replies with `todos`
 - `saveTodo { id, text, done, remind?, repeat?, snooze? }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`). `remind` (local `YYYY-MM-DDTHH:mm`, null = no reminder) makes it a reminder, `repeat` `none`, `day`, `week` or `month`, `snooze` a later time for this once
@@ -120,13 +122,13 @@ Every message is `{ "type": string, "data": object }`.
 - `quit`
 
 **Host → UI**
-- `settings { language, theme, customTheme, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, scale, backgroundImage, backgroundOn, backgroundWallpaper, background: { key, fit } | null, backgroundTransparency, cardTransparency, headingFont, textFont, clockFont, dateFont, clock24, dateFormat, snapCards, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], insets: { top, right, bottom, left }, animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". `insets` are the window pixels the taskbar (and other docked bars) take at each edge of Verti's monitor; the page keeps its cards, dots and buttons clear of them, and the host sends `settings` again when they change. The background picture (chosen file or Windows wallpaper) is served at `https://photos.verti.local/background`; the UI adds `?v=` + `background.key`, which changes with the file, and fits it as `background.fit` says (cover, contain, stretch, center, tile, as Windows fits the wallpaper). The host sends `settings` again when the wallpaper changes
+- `settings { language, theme, customThemes, emberAtNight, night, sun: { rise, set, located }, followReducedMotion, pauseWhenFullscreen, scale, backgroundImage, backgroundOn, backgroundWallpaper, background: { key, fit } | null, backgroundTransparency, cardTransparency, headingFont, textFont, clockFont, dateFont, clock24, dateFormat, snapCards, eventRemind, hotkey, hotkeyModifiers, hotkeyKey, monitor, monitors: [{ device, text }], insets: { top, right, bottom, left }, animations, userName, monitorDevice, serverAddress, serverPassword, photoFolders, startWithWindows }`: `serverPassword` is only `true`/`false` (a password is saved); the password itself never goes to the UI. `night` is true between sunset and sunrise (`Services/SunTimes.cs`: from Windows location once Ember after sunset is on, else 19:00–07:00); the host sends `settings` again when it flips. The UI shows Ember while `emberAtNight && night`. `hotkey` is its readable name, `monitor` is the device in use (e.g. `\\.\DISPLAY2`), each `monitors` text e.g. "Display 2 · 1080×1920 portrait". `insets` are the window pixels the taskbar (and other docked bars) take at each edge of Verti's monitor; the page keeps its cards, dots and buttons clear of them, and the host sends `settings` again when they change. The background picture (chosen file or Windows wallpaper) is served at `https://photos.verti.local/background`; the UI adds `?v=` + `background.key`, which changes with the file, and fits it as `background.fit` says (cover, contain, stretch, center, tile, as Windows fits the wallpaper). The host sends `settings` again when the wallpaper changes
 - `hotkey { error }`: after `setHotkey`; `error` null = registered, else why not (the old hotkey stays)
 - `paused { active }`: a fullscreen app started or ended (only with `pauseWhenFullscreen`)
 - `openSettings {}`: the tray menu asks the UI to open the Settings drawer
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }], processes: [{ name, cpu }] }`: GPU and temperatures come from LibreHardwareMonitorLib. `processes` are the three programs using the most CPU since the last sample (% of the whole CPU, a program's processes summed; empty on the first sample). Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
-- `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
+- `events { from, to, items: [{ id, title, date, start, end, note, early }] }`: events live in SQLite at `%AppData%\Verti\verti.db`. Every minute the host shows one Windows notification for the events due a reminder (`EventStore.TakeDueReminders`): a timed one from `eventRemind` minutes before its start until it starts, an all-day one on its day from 09:00 (both only while `eventRemind` isn't 0), and each `early` day from 09:00. Each once per date and start (`notified` column), not while a fullscreen app runs
 - `todos { items: [{ id, text, done, remind, repeat, snooze }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over. Reminders stay local (Google Tasks has no time of day). Every minute the host shows one Windows notification for the open to-dos whose time (`snooze`, else `remind`) has come, once per time (`notified` column), not while a fullscreen app runs. The card lists due ones first with Snooze (10 minutes); checking off a repeating one moves `remind` on to its next time instead of marking it done
 - `hydration { target, sizes, remind, today, canUndo, weekStart, week: [ml × 7] }`: water drunk today and on each day of this week from Monday (`weekStart`, `YYYY-MM-DD`), from the `drinks` table in `verti.db`; a day runs from midnight. The UI asks again when the day changes. With a reminder set, the host shows a Windows notification (the tray icon's) when nothing was drunk for that long, between 09:00 and 22:00, while today is under the target, not while a fullscreen app runs
 - `subscriptions { items: [{ id, name, price, currency, period, start }] }`: in the order they were added, in `verti.db`. No payment log: the next renewal is the start plus whole periods (from the 31st, a short month's last day), worked out by the page and, for the reminder, by the host (`SubscriptionStore.Next`). The card sorts by it and totals per month per currency (no exchange rates). From 09:00 the host shows one Windows notification for the subscriptions renewing today or tomorrow, once per renewal (`reminded` column), not while a fullscreen app runs
@@ -227,6 +229,8 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
 3. ✅ **Reminders** (no voice yet), in the to-do card: a bell on a to-do sets a date, time and repeat (once, every day,
    week or month). A Windows notification when it's due; on the card it moves to the top with Snooze (10 minutes), and
    checking it off ends it or moves a repeating one on. Water and subscription reminders keep their own rules.
+   Calendar events too: a notification before a timed event starts (Settings → Clock and date, 10 minutes at first),
+   at 09:00 for an all-day one, and early ones chosen per event (a day, 2 days, a week, 2 weeks, a month before, at 09:00).
 4. **Open: local music.** A tab on the music card that lists the owner's music folder and plays it in Verti (the
    host serves the files, like the photo folders). Today a folder can only be played in another player (e.g. Media
    Player) and controlled from the Browser tab.

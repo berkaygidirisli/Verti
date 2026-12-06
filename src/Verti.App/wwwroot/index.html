@@ -220,9 +220,14 @@
     <div class="pills" id="themePills">
       <button type="button" class="pill" data-theme="cream">Cream</button>
       <button type="button" class="pill" data-theme="ember">Ember</button>
-      <button type="button" class="pill" data-theme="custom">Custom…</button>
+      <button type="button" class="pill" data-theme="vice">Vice</button>
+      <!-- the owner's own themes and "+ New theme" (app.js) -->
     </div>
     <div class="theme-editor" id="themeEditor" hidden>
+      <div class="theme-name-row">
+        <label class="field theme-name">Name <input id="themeName" class="text-input" maxlength="40" autocomplete="off"></label>
+        <button type="button" class="btn small" id="deleteTheme">Delete theme</button>
+      </div>
       <div class="swatches" id="swatches"></div>
       <p class="muted" id="contrastNote" role="status"></p>
     </div>
@@ -264,6 +269,13 @@
     <label class="setting-row" for="dateFormat">Date format
       <select id="dateFormat" class="text-input"><option value="long"></option><option value="medium"></option><option value="short"></option></select>
     </label>
+    <label class="setting-row" for="eventRemind">Event reminders
+      <select id="eventRemind" class="text-input">
+        <option value="0">Off</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option>
+        <option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option>
+      </select>
+    </label>
+    <p class="muted">All-day events are reminded of at 09:00. Earlier reminders (a day to a month before) are set on each event.</p>
     <label class="setting-row" for="userName">Your name
       <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
     </label>
@@ -391,6 +403,14 @@
       <label class="field">End <input name="end" type="time" class="text-input"></label>
     </div>
     <label class="field">Note <textarea name="note" class="text-input" rows="3" maxlength="2000"></textarea></label>
+    <fieldset class="early">
+      <legend>Remind me early too</legend>
+      <label><input type="checkbox" name="early" value="1"> A day</label>
+      <label><input type="checkbox" name="early" value="2"> 2 days</label>
+      <label><input type="checkbox" name="early" value="7"> A week</label>
+      <label><input type="checkbox" name="early" value="14"> 2 weeks</label>
+      <label><input type="checkbox" name="early" value="30"> A month</label>
+    </fieldset>
     <p class="form-error" id="eventError" role="alert"></p>
     <div class="dialog-actions">
       <button type="button" class="btn" id="deleteEvent">Delete</button>

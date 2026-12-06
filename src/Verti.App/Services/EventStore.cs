@@ -5,7 +5,8 @@ using Microsoft.Data.Sqlite;
 namespace Verti.Services;
 
 /// <summary>A local calendar event. Date is yyyy-MM-dd, times are HH:mm local time; no Start = all day.</summary>
-public sealed record CalendarEvent(string Id, string Title, string Date, string? Start, string? End, string Note);
+/// <summary>An event. `Early`: days before it to remind of it too, at EarlyFrom (1, 2, 7, 14, 30; local only, not synced).</summary>
+public sealed record CalendarEvent(string Id, string Title, string Date, string? Start, string? End, string Note, int[]? Early = null);
 
 /// <summary>A local change waiting to go to Google.</summary>
 public sealed record PendingEvent(CalendarEvent Event, string? GoogleId, long Dirty, bool Deleted);
@@ -31,30 +32,34 @@ public sealed class EventStore : IDisposable
             CREATE INDEX IF NOT EXISTS events_date ON events(date);
             """);
         SqliteSchema.AddSyncColumns(_db, "events");
+        SqliteSchema.AddColumn(_db, "events", "notified", "TEXT"); // the reminders shown for the current date and start, | between
+        SqliteSchema.AddColumn(_db, "events", "early", "TEXT");    // days before to remind too, e.g. "1,7"
     }
 
     public List<CalendarEvent> Range(string from, string to)
     {
         using var cmd = _db.CreateCommand();
         cmd.CommandText = """
-            SELECT id, title, date, start_time, end_time, note FROM events
+            SELECT id, title, date, start_time, end_time, note, early FROM events
             WHERE date BETWEEN $from AND $to AND deleted = 0 ORDER BY date, start_time
             """;
         cmd.Parameters.AddWithValue("$from", from);
         cmd.Parameters.AddWithValue("$to", to);
         using var r = cmd.ExecuteReader();
         var list = new List<CalendarEvent>();
-        while (r.Read()) list.Add(Read(r));
+        while (r.Read()) list.Add(Read(r) with { Early = r.IsDBNull(6) ? null : r.GetString(6).Split(',').Select(int.Parse).ToArray() });
         return list;
     }
 
     /// <summary>A change made here, in the UI.</summary>
     public void Save(CalendarEvent e) => Exec("""
-        INSERT INTO events (id, title, date, start_time, end_time, note, dirty)
-        VALUES ($id, $title, $date, $start, $end, $note, 1)
+        INSERT INTO events (id, title, date, start_time, end_time, note, early, dirty)
+        VALUES ($id, $title, $date, $start, $end, $note, $early, 1)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, date = excluded.date,
-          start_time = excluded.start_time, end_time = excluded.end_time, note = excluded.note, dirty = events.dirty + 1
-        """, ("$id", e.Id), ("$title", e.Title), ("$date", e.Date), ("$start", e.Start), ("$end", e.End), ("$note", e.Note));
+          start_time = excluded.start_time, end_time = excluded.end_time, note = excluded.note, early = excluded.early,
+          dirty = events.dirty + 1
+        """, ("$id", e.Id), ("$title", e.Title), ("$date", e.Date), ("$start", e.Start), ("$end", e.End), ("$note", e.Note),
+        ("$early", e.Early is { Length: > 0 } early ? string.Join(",", early) : null));
 
     /// <summary>A delete made here. An event Google has stays hidden until the delete is pushed.</summary>
     public void Delete(string id)
@@ -64,6 +69,51 @@ public sealed class EventStore : IDisposable
     }
 
     public void Dispose() => _db.Dispose();
+
+    public static readonly int[] RemindChoices = [0, 5, 10, 15, 30, 60];
+    public static readonly int[] EarlyChoices = [1, 2, 7, 14, 30];
+    // All-day events, and early reminders, show from this hour on their day.
+    public const int EarlyFrom = 9;
+
+    /// <summary>
+    /// The reminders to show now, each marked as shown: (event, days before it; 0 = the event itself). A timed event from
+    /// `minutes` before its start until it starts (none when `minutes` is 0); an all-day one on its day from EarlyFrom;
+    /// each early one on its day from EarlyFrom. Each once per date and start, so a moved event is reminded of again.
+    /// </summary>
+    public List<(CalendarEvent Event, int DaysBefore)> TakeDueReminders(DateTime now, int minutes)
+    {
+        var today = Day(now);
+        var due = new List<(CalendarEvent, int)>();
+        foreach (var e in Range(today, Day(now.AddDays(EarlyChoices.Max()))))
+        {
+            var date = DateTime.ParseExact(e.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var start = e.Start is null ? (DateTime?)null : DateTime.ParseExact($"{e.Date}T{e.Start}", "yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+            var times = (e.Early ?? []).Where(d => date.AddDays(-d) == now.Date && now.Hour >= EarlyFrom).ToList();
+            if (minutes > 0 && (start is { } s ? now >= s.AddMinutes(-minutes) && now < s : e.Date == today && now.Hour >= EarlyFrom))
+                times.Add(0);
+            if (times.Count == 0) continue;
+
+            var at = $"{e.Date}T{e.Start ?? "all-day"}";
+            var shown = Notified(e.Id).Split('|').Where(k => k.StartsWith(at, StringComparison.Ordinal)).ToList();
+            foreach (var d in times.Where(d => !shown.Contains($"{at}-{d}")))
+            {
+                shown.Add($"{at}-{d}");
+                due.Add((e, d));
+            }
+            Exec("UPDATE events SET notified = $n WHERE id = $id", ("$n", string.Join("|", shown)), ("$id", e.Id));
+        }
+        return due;
+    }
+
+    private string Notified(string id)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "SELECT notified FROM events WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        return cmd.ExecuteScalar() as string ?? "";
+    }
+
+    private static string Day(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     // ---------- Sync with Google (see GoogleSync) ----------
 
@@ -175,8 +225,14 @@ public sealed class EventStore : IDisposable
         if (start is not null && !IsTime(start)) return false;
         if (end is not null && (start is null || !IsTime(end) || string.CompareOrdinal(end, start) <= 0)) return false;
         if (string.IsNullOrEmpty(id) || id.Length > 100) id = Guid.NewGuid().ToString();
+        int[]? early = null;
+        if (data.TryGetProperty("early", out var ea) && ea.ValueKind == JsonValueKind.Array)
+        {
+            if (!ea.EnumerateArray().All(d => d.ValueKind == JsonValueKind.Number && d.TryGetInt32(out var n) && EarlyChoices.Contains(n))) return false;
+            early = ea.EnumerateArray().Select(d => d.GetInt32()).Distinct().Order().ToArray();
+        }
 
-        ev = new CalendarEvent(id, title, date, start, end, note);
+        ev = new CalendarEvent(id, title, date, start, end, note, early);
         return true;
     }
 

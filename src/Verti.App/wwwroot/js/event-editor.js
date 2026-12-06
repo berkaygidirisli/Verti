@@ -20,6 +20,7 @@ export function openEventEditor(ev, date) {
   f.start.value = ev?.start ?? '09:00';
   f.end.value = ev ? ev.end ?? '' : '10:00';
   f.note.value = ev?.note ?? '';
+  for (const box of f.early) box.checked = (ev?.early ?? []).includes(Number(box.value));
   $('eventError').textContent = '';
   const del = $('deleteEvent');
   del.hidden = !ev;
@@ -62,6 +63,7 @@ form.addEventListener('submit', (e) => {
   $('eventError').textContent = error;
   if (error) return;
 
-  saveEvent({ id: editing?.id, title, date: f.date.value, start, end, note: f.note.value.trim() });
+  const early = [...f.early].filter((b) => b.checked).map((b) => Number(b.value));
+  saveEvent({ id: editing?.id, title, date: f.date.value, start, end, note: f.note.value.trim(), early });
   closeEventEditor();
 });
