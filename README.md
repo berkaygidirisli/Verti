@@ -5,7 +5,7 @@ desktop icons and stays usable there: click, scroll and type into it without lif
 Built for a vertical (portrait) monitor first; landscape screens get their own wide layout.
 
 **Widgets:** clock and greeting, month calendar, today's agenda, this week, to-do list, plans with milestones,
-hydration (daily target, this week, a reminder to drink water), music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
+hydration (daily target, this week, a reminder to drink water), subscriptions (monthly total, what renews next, a reminder the day before), music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
 top processes) and Home server (via Glances, with Docker containers).
 
 **Also:** Cream, Ember and custom themes, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a movable clock and date (font, 12/24 h, date format), adjustable size, subtle animations (can be turned

@@ -250,21 +250,40 @@ button, input { font: inherit; color: inherit; }
 .hydration-day.today .hydration-dow { color: var(--text); font-weight: 600; }
 .hydration-total { margin: 8px 0 0; }
 
+/* ---------- Subscriptions ---------- */
+
+.card > .subs { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.subs-total { margin: -6px 0 10px; font: 600 17px var(--font-display); }
+.subs-total:empty { display: none; }
+.subs { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.sub-open {
+  width: 100%; padding: 8px 10px; margin: 0; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
+  border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.sub-open:hover, .sub-open.hovered, .sub-open:focus-visible { background: var(--soft); }
+.sub-name { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-price { font-size: 15px; font-family: var(--font-display); white-space: nowrap; }
+.sub-when { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.sub-when.soon { color: var(--accent); font-weight: 500; }
+#deleteSub { margin-right: auto; }
+
 /* ---------- Music ---------- */
 
 .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); align-self: center; }
 .tab { padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--card); color: var(--text); }
-.music-panel { min-height: 0; }
-/* YouTube tab: YouTube's player stays visible at 200 x 200, as its terms ask, with the controls beside it. */
-/* Both tabs share one shape: a 200 x 200 square (album art or YouTube's player) with the details beside it. */
-.music, .yt { display: flex; gap: 16px; align-items: stretch; }
-.yt-player { width: 200px; height: 200px; flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
-.yt-player iframe { display: block; width: 200px; height: 200px; border: 0; }
+.music-panel { flex: 1 1 0; min-height: 0; container-type: size; }
+/* Both tabs share one shape: a square (album art or YouTube's player) with the details beside it. The square fills
+   the card's height, up to half its width, and is never under 200 x 200: YouTube's player must stay that big.
+   Height the width cap leaves over goes above and below. */
+.music, .yt { --square: max(200px, min(100cqh, 50cqw - 8px)); height: 100%; display: flex; gap: 16px; align-items: center; }
+.music-art, .yt-player { width: var(--square); height: var(--square); }
+.yt-player { flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
+.yt-player iframe { display: block; width: 100%; height: 100%; border: 0; }
 .yt-playlist { width: 100%; padding: 6px 10px; font-size: 13px; margin-bottom: 4px; }
 .yt-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .yt-setup[hidden] { display: none; }
-.music-art { width: 200px; height: 200px; flex: none; border-radius: 14px; background: var(--soft); overflow: hidden; }
+.music-art { flex: none; border-radius: 14px; background: var(--soft); overflow: hidden; }
 /* Photo album: the photo fills the rest of the card; two layers crossfade (photos.js). */
 .card > .photo-frame { flex: 1 1 auto; min-height: 0; position: relative; border-radius: 14px; overflow: hidden; background: var(--soft); }
 .photo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease; }
@@ -291,7 +310,7 @@ button, input { font: inherit; color: inherit; }
 /* Long paths keep their end (the folder's own name) visible. */
 .setting-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .music-art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade .6s ease both; }
-.music-info { flex: 1; min-width: 0; height: 200px; display: flex; flex-direction: column; gap: 4px; }
+.music-info { flex: 1; min-width: 0; height: var(--square); display: flex; flex-direction: column; gap: 4px; }
 .music-source { height: 33px; margin-bottom: 4px; display: flex; align-items: center; font-size: 13px; color: var(--muted); }
 .music-title { font: 600 18px var(--font-display); }
 .music-artist { font-size: 14px; color: var(--muted); }

@@ -109,7 +109,7 @@ test('A card saved too small grows to its smallest size', () => {
   load([{ id: 'calendar', x: 0, y: 7, w: 1, h: 1 }, { id: 'music', x: 1, y: 7, w: 1, h: 1 }]);
   checkFits();
   ok(size('calendar').width >= 299 && size('calendar').height >= 299, `calendar is ${size('calendar').width} × ${size('calendar').height}`);
-  ok(size('music').width >= 399 && size('music').height >= 319, `music is ${size('music').width} × ${size('music').height}`);
+  ok(size('music').width >= 399 && size('music').height >= 299, `music is ${size('music').width} × ${size('music').height}`);
 }, once);
 
 test('A layout taller than the screen is fitted to it', () => {
@@ -290,9 +290,9 @@ test('The catalog lists cards on no page, by category', () => {
   $('addCard').click();
   ok(!$('catalog').hidden, 'catalog closed');
   const listed = [...$('catalog').querySelectorAll('button')].map((b) => b.dataset.widget);
-  // Music is on this page, the rest of the first cards on page 1; the date, greeting and hydration are on none.
-  eq(listed, ['date', 'greeting', 'hydration'], 'listed');
-  eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics', 'Health'], 'categories');
+  // Music is on this page, the rest of the first cards on page 1; the date, greeting, hydration and subscriptions are on none.
+  eq(listed, ['date', 'greeting', 'hydration', 'subscriptions'], 'listed');
+  eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics', 'Health', 'Money'], 'categories');
   $('addCard').click();
   editing(false);
 }, () => once() && tall());

@@ -103,6 +103,7 @@ Every message is `{ "type": string, "data": object }`.
 - `deleteTodo { id }`
 - `getPhotos`: the host replies with `photos`. `addPhotoFolder` opens a folder picker and adds the choice; `removePhotoFolder { folder }` removes one. Both reply with `settings` and `photos`
 - `getHydration`: the host replies with `hydration`. `drink { ml }` (1–5000) logs a drink now, `undoDrink` removes today's last one, `saveHydration { target?, sizes?, remind? }` changes the goal (target 100–10000 ml, `sizes` the two quick buttons, 10–5000 ml each, `remind` 0 = off or 30, 45, 60, 90, 120 minutes; kept in settings.json). Each replies with `hydration` (`Services/HydrationStore.cs`)
+- `getSubscriptions`: the host replies with `subscriptions`. `saveSubscription { id, name, price, currency, period, start }` inserts or updates (the UI makes the id; name 1–100 chars, price above 0 with at most 2 decimals, `currency` an ISO code like `TRY`, `period` `week`, `month` or `year`, `start` the first payment `YYYY-MM-DD`), `deleteSubscription { id }`. Both reply with `subscriptions` (`Services/SubscriptionStore.cs`)
 - `getPlans`: the host replies with `plans`
 - `savePlan { id, title, milestones: [{ id, text, done }] }`: saves the whole plan; its milestones are replaced by this list, in this order. Title 1–200 chars, up to 100 milestones of 1–500 chars (`Services/PlanStore.cs`)
 - `deletePlan { id }`
@@ -128,6 +129,7 @@ Every message is `{ "type": string, "data": object }`.
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
 - `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
 - `hydration { target, sizes, remind, today, canUndo, weekStart, week: [ml × 7] }`: water drunk today and on each day of this week from Monday (`weekStart`, `YYYY-MM-DD`), from the `drinks` table in `verti.db`; a day runs from midnight. The UI asks again when the day changes. With a reminder set, the host shows a Windows notification (the tray icon's) when nothing was drunk for that long, between 09:00 and 22:00, while today is under the target, not while a fullscreen app runs
+- `subscriptions { items: [{ id, name, price, currency, period, start }] }`: in the order they were added, in `verti.db`. No payment log: the next renewal is the start plus whole periods (from the 31st, a short month's last day), worked out by the page and, for the reminder, by the host (`SubscriptionStore.Next`). The card sorts by it and totals per month per currency (no exchange rates). From 09:00 the host shows one Windows notification for the subscriptions renewing today or tomorrow, once per renewal (`reminded` column), not while a fullscreen app runs
 - `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)
 - `google { configured, accounts: [{ key, email }], active, busy, signingIn, status, lastSync }`: sent after `ready` and whenever it changes. `configured` = `%AppData%\Verti\google-client.json` exists
 - `media { app, title, artist, playing, canPlayPause, canNext, canPrevious, canRepeat, repeat: 'none' | 'list' | 'track', canShuffle, shuffle, volume, positionMs, durationMs, updatedAt, art } | null`: now playing from Windows' media session (`Services/MediaService.cs`). It stays with the shown player, paused or not, until another player starts playing. `art` is a data: URL or null; the UI moves the position on from `updatedAt` while playing. `volume` is null while the player has no sound output. null = nothing playing
@@ -218,7 +220,10 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    the card sets the target, the buttons' sizes and a reminder (off, or every 30 minutes to 2 hours), a Windows
    notification between 09:00 and 22:00 while under the target. A day starts at midnight. Step 3 may take the reminder
    over.
-2. **Open: subscription tracker.** Daily/monthly/yearly subscriptions, monthly total, what's due next.
+2. ✅ **Subscription tracker** (Money in the catalog). Weekly, monthly or yearly, each in its own currency; the card
+   shows the monthly total per currency and the list by next renewal (marked when within 3 days). No payment log: the
+   next date comes from the first payment and the period. A Windows notification the day before a renewal (or on the
+   day, if Verti wasn't running). Step 3 may take the reminder over.
 3. **Open: reminders** (no voice yet): stored reminders and a Windows notification when one is due; subscriptions and
    hydration can use them.
 4. **Open: local music.** A tab on the music card that lists the owner's music folder and plays it in Verti (the

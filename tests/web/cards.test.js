@@ -150,3 +150,40 @@ test('Hydration: today against the target, this week, quick add, undo and the go
   eq(lastSent('saveHydration'), { remind: 60 }, 'reminder saved');
   $('hydrationEdit').click();
 }, once);
+
+test('Subscriptions: next renewal first, the monthly total per currency, add, edit, delete', () => {
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+  // Started a week ago: the weekly one renews today. Started in a few days: the monthly ones renew then.
+  host('subscriptions', { items: [
+    { id: 'a', name: 'Netflix', price: 200, currency: 'TRY', period: 'month', start: todayKey(day(5)) },
+    { id: 'b', name: 'Gym', price: 30, currency: 'TRY', period: 'week', start: todayKey(day(-7)) },
+    { id: 'c', name: 'iCloud', price: 12, currency: 'USD', period: 'year', start: todayKey(day(1)) },
+  ] });
+  eq(texts('#subsList .sub-name'), ['Gym', 'iCloud', 'Netflix'], 'order');
+  eq(texts('#subsList .sub-when').slice(0, 2), ['Renews today', 'Renews tomorrow'], 'when');
+  ok(document.querySelectorAll('#subsList .sub-when.soon').length === 2, 'soon marks');
+  eq($('subsTotal').textContent, 'Per month: ₺330.00 + $1.00', 'total'); // 200 + 30 × 52 / 12, 12 / 12
+  ok($('subsEmpty').hidden, 'empty text shown');
+
+  $('addSubscription').click();
+  ok($('subDialog').open, 'dialog not open');
+  const f = $('subForm').elements;
+  f.name.value = ' Spotify ';
+  f.price.value = '0';
+  $('subForm').requestSubmit();
+  eq($('subError').textContent, 'Enter a price above zero.', 'price error');
+  f.price.value = '59.99';
+  f.period.value = 'month';
+  $('subForm').requestSubmit();
+  const added = lastSent('saveSubscription');
+  eq([added.name, added.price, added.currency, added.start], ['Spotify', 59.99, 'TRY', todayKey()], 'added');
+  ok(!$('subDialog').open, 'dialog still open');
+
+  $('subsList').querySelector('.sub-open').click();
+  eq(f.name.value, 'Gym', 'edit fills the form');
+  $('deleteSub').click();
+  $('deleteSub').click();
+  eq(lastSent('deleteSubscription'), { id: 'b' }, 'deleted');
+  host('subscriptions', { items: [] });
+  ok(!$('subsEmpty').hidden, 'empty text hidden');
+}, once);

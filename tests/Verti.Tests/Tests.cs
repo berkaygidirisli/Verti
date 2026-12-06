@@ -193,3 +193,57 @@ public sealed class HydrationTests : IDisposable
         Assert.Equal(2500, s.HydrationTarget);
     }
 }
+
+public sealed class SubscriptionTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    [Theory]
+    [InlineData("2026-01-31", "month", "2026-02-15", "2026-02-28")] // short month: its last day
+    [InlineData("2026-01-31", "month", "2026-03-01", "2026-03-31")] // and the 31st again after it
+    [InlineData("2026-03-20", "month", "2026-03-20", "2026-03-20")] // today counts
+    [InlineData("2026-12-25", "month", "2026-12-06", "2026-12-25")] // not started yet
+    [InlineData("2026-11-03", "week", "2026-12-06", "2026-12-08")]
+    [InlineData("2026-11-03", "week", "2026-12-08", "2026-12-08")]
+    [InlineData("2024-02-29", "year", "2026-12-06", "2027-02-28")]
+    [InlineData("2020-03-01", "year", "2026-02-10", "2026-03-01")]
+    public void NextRenewal(string start, string period, string today, string next)
+    {
+        DateTime D(string s) => DateTime.ParseExact(s, "yyyy-MM-dd", null);
+        Assert.Equal(D(next), SubscriptionStore.Next(D(start), period, D(today)));
+    }
+
+    [Fact]
+    public void RemindsOnceTheDayBeforeFromNine()
+    {
+        using var store = new SubscriptionStore(_db);
+        store.Save(new("a", "Netflix", 229.99m, "TRY", "month", new DateTime(2026, 11, 11)));
+        store.Save(new("b", "iCloud", 0.99m, "USD", "month", new DateTime(2026, 11, 20)));
+        var evening = new DateTime(2026, 12, 10, 8, 0, 0);
+        Assert.Empty(store.TakeDueReminders(evening));                 // before 09:00
+        var due = store.TakeDueReminders(evening.AddHours(2));
+        Assert.Equal(("a", new DateTime(2026, 12, 11)), (due.Single().Sub.Id, due.Single().Next));
+        Assert.Equal(229.99m, due.Single().Sub.Price);
+        Assert.Empty(store.TakeDueReminders(evening.AddHours(5)));     // once per renewal
+        Assert.Single(store.TakeDueReminders(new DateTime(2027, 1, 10, 9, 0, 0))); // the next one
+    }
+
+    [Fact]
+    public void AcceptsOnlyAValidSubscription()
+    {
+        bool Ok(string json) => SubscriptionStore.TryParse(JsonDocument.Parse(json).RootElement, out _);
+        Assert.True(Ok("""{"id":"x","name":" Netflix ","price":229.99,"currency":"TRY","period":"month","start":"2026-11-11"}"""));
+        Assert.False(Ok("""{"id":"x","name":"N","price":0,"currency":"TRY","period":"month","start":"2026-11-11"}"""));
+        Assert.False(Ok("""{"id":"x","name":"N","price":1.234,"currency":"TRY","period":"month","start":"2026-11-11"}"""));
+        Assert.False(Ok("""{"id":"x","name":"N","price":5,"currency":"try","period":"month","start":"2026-11-11"}"""));
+        Assert.False(Ok("""{"id":"x","name":"N","price":5,"currency":"TRY","period":"day","start":"2026-11-11"}"""));
+        Assert.False(Ok("""{"id":"x","name":"N","price":5,"currency":"TRY","period":"month","start":"11/11/2026"}"""));
+        Assert.False(Ok("""{"id":"x","name":"  ","price":5,"currency":"TRY","period":"month","start":"2026-11-11"}"""));
+    }
+}

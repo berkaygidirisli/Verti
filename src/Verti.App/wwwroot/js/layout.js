@@ -23,16 +23,18 @@ const VALIGN = ['top', 'middle', 'bottom'];
 const SIZES = {
   clock: { w: 160, h: 60, maxH: 260 }, date: { w: 160, h: 28, maxH: 120 }, greeting: { w: 160, h: 28, maxH: 160 },
   calendar: { w: 300, h: 300 }, today: { w: 220, h: 160 }, week: { w: 380, h: 160 }, todo: { w: 220, h: 230 },
-  plans: { w: 220, h: 160 }, music: { w: 400, h: 320 }, photos: { w: 200, h: 160 }, pc: { w: 260, h: 240 },
+  plans: { w: 220, h: 160 }, music: { w: 400, h: 300 }, photos: { w: 200, h: 160 }, pc: { w: 260, h: 240 },
   server: { w: 260, h: 200 }, hydration: { w: 260, h: 300 },
+  subscriptions: { w: 260, h: 200 },
 };
 const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
 // The catalog's groups. Categories only sort the catalog: cards are added one at a time.
 const CATALOG = {
-  Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration'], Media: ['music', 'photos'],
+  Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration'],
+  Money: ['subscriptions'], Media: ['music', 'photos'],
   Devices: ['pc', 'server'],
 };
-const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration' }).map(([k, v]) => [k, t(v)]));
+const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions' }).map(([k, v]) => [k, t(v)]));
 
 // Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
 // stays there because snapping is off by default).
@@ -54,6 +56,7 @@ const TALL = [
   ]),
   // Cards new in v2 are only in the catalog at first (hidden), with the size they come in at.
   { id: 'hydration', x: 0, y: 0, w: 2, h: 12, hidden: true },
+  { id: 'subscriptions', x: 0, y: 0, w: 2, h: 11, hidden: true },
 ];
 // Wide screens: cards side by side, 30 rows (rows shrink a little to fit a 1080p screen).
 const WIDE = [
@@ -72,6 +75,7 @@ const WIDE = [
     { id: 'server', x: 3, y: 13, w: 1, h: 17 },
   ]),
   { id: 'hydration', x: 0, y: 0, w: 1, h: 12, hidden: true },
+  { id: 'subscriptions', x: 0, y: 0, w: 1, h: 11, hidden: true },
 ];
 // Each monitor orientation has its own saved layout (host: layouts\<monitor>-<orientation>.json), and its own number
 // of rows: the height of its default layout.

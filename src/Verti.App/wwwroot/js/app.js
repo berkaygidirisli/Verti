@@ -10,6 +10,7 @@ import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
 import { initPlans } from './widgets/plans.js';
 import { initHydration, refreshHydration } from './widgets/hydration.js';
+import { initSubscriptions, refreshSubscriptions } from './widgets/subscriptions.js';
 import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
@@ -370,12 +371,14 @@ tickClock = startClock({
   onDayChange: (now) => {
     showToday(now);
     refreshHydration();
+    refreshSubscriptions();
   },
 });
 
 initTodo();
 initPlans();
 initHydration();
+initSubscriptions();
 initMusic();
 initServer();
 initPhotos();

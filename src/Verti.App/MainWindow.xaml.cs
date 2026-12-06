@@ -32,7 +32,8 @@ public partial class MainWindow : Window
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
-    private readonly DispatcherTimer _hydrationTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private DateTime? _lastReminder;
     private readonly GoogleSync _google;
     private readonly MediaService _media;
@@ -92,7 +93,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
-        _hydrationTimer.Tick += (_, _) => RemindToDrink();
+        _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); };
     }
 
     /// <summary>The theme on screen: Ember between sunset and sunrise if that's on.</summary>
@@ -218,7 +219,7 @@ public partial class MainWindow : Window
         DebugLog.Write("Explorer took the window or WebView2 down; relaunching");
         _statsTimer.Stop();
         _serverTimer.Stop();
-        _hydrationTimer.Stop();
+        _reminderTimer.Stop();
         _tray?.Dispose();
         for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
         ((App)Application.Current).Restart();
@@ -356,7 +357,7 @@ public partial class MainWindow : Window
         UpdateMemoryLevel();
         _statsTimer.Start();
         _serverTimer.Start();
-        _hydrationTimer.Start();
+        _reminderTimer.Start();
         if (_settings.EmberAtNight) Locate();
         await _media.StartAsync();
     }
@@ -819,6 +820,22 @@ public partial class MainWindow : Window
                 Post("hydration", _hydration.State(_settings, DateTime.Now));
                 break;
 
+            case "getSubscriptions":
+                Post("subscriptions", _subscriptions.State());
+                break;
+
+            case "saveSubscription":
+                if (SubscriptionStore.TryParse(data, out var sub)) _subscriptions.Save(sub);
+                else DebugLog.Write("rejected an invalid subscription from the UI");
+                Post("subscriptions", _subscriptions.State());
+                break;
+
+            case "deleteSubscription" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var subId) && subId.ValueKind == JsonValueKind.String)
+                    _subscriptions.Delete(subId.GetString()!);
+                Post("subscriptions", _subscriptions.State());
+                break;
+
             case "getPlans":
                 Post("plans", new { items = _plans.All() });
                 break;
@@ -939,11 +956,23 @@ public partial class MainWindow : Window
         _tray?.Notify(Strings.T("Time for some water"), Strings.T("{0} of {1} ml today", today, _settings.HydrationTarget));
     }
 
+    /// <summary>Every minute: one Windows notification for the subscriptions renewing today or tomorrow, once per renewal.</summary>
+    private void RemindOfRenewals()
+    {
+        if (_paused) return; // shown once the fullscreen app ends
+        var now = DateTime.Now;
+        var due = _subscriptions.TakeDueReminders(now);
+        if (due.Count == 0) return;
+        _tray?.Notify(Strings.T("Subscriptions renewing"), string.Join("\n", due.Select(d => Strings.T(
+            d.Next == now.Date ? "{0} renews today: {1}" : "{0} renews tomorrow: {1}",
+            d.Sub.Name, $"{d.Sub.Price.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo(Strings.Language == "tr" ? "tr-TR" : "en-US"))} {d.Sub.Currency}"))));
+    }
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _statsTimer.Stop();
         _serverTimer.Stop();
-        _hydrationTimer.Stop();
+        _reminderTimer.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
         _tray?.Dispose();
@@ -951,6 +980,7 @@ public partial class MainWindow : Window
         _todos.Dispose();
         _plans.Dispose();
         _hydration.Dispose();
+        _subscriptions.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }
