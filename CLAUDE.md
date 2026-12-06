@@ -99,7 +99,7 @@ Every message is `{ "type": string, "data": object }`.
 - `saveEvent { id?, title, date, start?, end?, note? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
 - `getTodos`: the host replies with `todos`
-- `saveTodo { id, text, done }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`)
+- `saveTodo { id, text, done, remind?, repeat?, snooze? }`: insert or update; the UI makes the id. Text is trimmed, 1–500 chars (`Services/TodoStore.cs`). `remind` (local `YYYY-MM-DDTHH:mm`, null = no reminder) makes it a reminder, `repeat` `none`, `day`, `week` or `month`, `snooze` a later time for this once
 - `deleteTodo { id }`
 - `getPhotos`: the host replies with `photos`. `addPhotoFolder` opens a folder picker and adds the choice; `removePhotoFolder { folder }` removes one. Both reply with `settings` and `photos`
 - `getHydration`: the host replies with `hydration`. `drink { ml }` (1–5000) logs a drink now, `undoDrink` removes today's last one, `saveHydration { target?, sizes?, remind? }` changes the goal (target 100–10000 ml, `sizes` the two quick buttons, 10–5000 ml each, `remind` 0 = off or 30, 45, 60, 90, 120 minutes; kept in settings.json). Each replies with `hydration` (`Services/HydrationStore.cs`)
@@ -127,7 +127,7 @@ Every message is `{ "type": string, "data": object }`.
 - `mode { edit: bool, attach: string }`: `attach` says which attach strategy worked
 - `stats { machine, cpu, cpuTemp, gpu: { name, load, temp } | null, ram: { usedGb, totalGb }, disks: [{ name, usedGb, totalGb }], processes: [{ name, cpu }] }`: GPU and temperatures come from LibreHardwareMonitorLib. `processes` are the three programs using the most CPU since the last sample (% of the whole CPU, a program's processes summed; empty on the first sample). Without admin rights (Verti starts without them) only the GPU reads; `cpuTemp` and `gpu.temp` are null when unreadable
 - `events { from, to, items: [{ id, title, date, start, end, note }] }`: events live in SQLite at `%AppData%\Verti\verti.db`
-- `todos { items: [{ id, text, done }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over
+- `todos { items: [{ id, text, done, remind, repeat, snooze }] }`: in the order they were added, also in `verti.db`. On its first hosted start the UI moves any old localStorage to-dos over. Reminders stay local (Google Tasks has no time of day). Every minute the host shows one Windows notification for the open to-dos whose time (`snooze`, else `remind`) has come, once per time (`notified` column), not while a fullscreen app runs. The card lists due ones first with Snooze (10 minutes); checking off a repeating one moves `remind` on to its next time instead of marking it done
 - `hydration { target, sizes, remind, today, canUndo, weekStart, week: [ml × 7] }`: water drunk today and on each day of this week from Monday (`weekStart`, `YYYY-MM-DD`), from the `drinks` table in `verti.db`; a day runs from midnight. The UI asks again when the day changes. With a reminder set, the host shows a Windows notification (the tray icon's) when nothing was drunk for that long, between 09:00 and 22:00, while today is under the target, not while a fullscreen app runs
 - `subscriptions { items: [{ id, name, price, currency, period, start }] }`: in the order they were added, in `verti.db`. No payment log: the next renewal is the start plus whole periods (from the 31st, a short month's last day), worked out by the page and, for the reminder, by the host (`SubscriptionStore.Next`). The card sorts by it and totals per month per currency (no exchange rates). From 09:00 the host shows one Windows notification for the subscriptions renewing today or tomorrow, once per renewal (`reminded` column), not while a fullscreen app runs
 - `plans { items: [{ id, title, milestones: [{ id, text, done }] }] }`: in the order they were added, also in `verti.db`. "+ To-do" on a milestone copies its text into the to-do list (not linked)
@@ -224,8 +224,9 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    shows the monthly total per currency and the list by next renewal (marked when within 3 days). No payment log: the
    next date comes from the first payment and the period. A Windows notification the day before a renewal (or on the
    day, if Verti wasn't running). Step 3 may take the reminder over.
-3. **Open: reminders** (no voice yet): stored reminders and a Windows notification when one is due; subscriptions and
-   hydration can use them.
+3. ✅ **Reminders** (no voice yet), in the to-do card: a bell on a to-do sets a date, time and repeat (once, every day,
+   week or month). A Windows notification when it's due; on the card it moves to the top with Snooze (10 minutes), and
+   checking it off ends it or moves a repeating one on. Water and subscription reminders keep their own rules.
 4. **Open: local music.** A tab on the music card that lists the owner's music folder and plays it in Verti (the
    host serves the files, like the photo folders). Today a folder can only be played in another player (e.g. Media
    Player) and controlled from the Browser tab.

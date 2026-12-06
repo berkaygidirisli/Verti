@@ -12,7 +12,7 @@ test('To-do: open items first, the count, and check, add, remove', () => {
   eq($('todoCount').textContent, '1 of 2 done', 'count');
 
   $('todoList').querySelector('.todo-item:not(.done) input').click();
-  eq(lastSent('saveTodo'), { id: 'b', text: 'Bread', done: true }, 'checked');
+  eq(lastSent('saveTodo'), { id: 'b', text: 'Bread', done: true, remind: null, repeat: 'none', snooze: null }, 'checked');
 
   $('todoInput').value = '  Eggs  ';
   $('todoForm').requestSubmit();
@@ -113,6 +113,15 @@ test('YouTube tab: connect step, then the playlists', () => {
     playlists: [{ id: 'LL', title: 'Liked videos', count: null }, { id: 'PL1', title: 'Mix', count: 12 }] });
   eq(texts('#ytPlaylist option'), ['Liked videos', 'Mix (12)'], 'playlists');
   ok($('ytSetup').hidden, 'connect step still shown');
+  const google = (active) => ({ configured: true, accounts: [{ key: 'k1', email: 'me@example.com' }, { key: 'k2', email: 'b@example.com' }], active, busy: false, signingIn: false, status: '', lastSync: null });
+  $('tabYoutube').click();
+  host('google', google('k1'));
+  const count = sent.length;
+  host('google', { ...google('k1'), busy: true }); // a sync run
+  ok(!sent.slice(count).some((m) => m.type === 'getYoutube'), 'playlists asked for again on a sync');
+  host('google', google('k2'));
+  ok(sent.slice(count).some((m) => m.type === 'getYoutube'), 'playlists not asked for after switching account');
+  $('tabBrowser').click();
 }, once);
 
 test('Hydration: today against the target, this week, quick add, undo and the goal', () => {
@@ -186,4 +195,38 @@ test('Subscriptions: next renewal first, the monthly total per currency, add, ed
   eq(lastSent('deleteSubscription'), { id: 'b' }, 'deleted');
   host('subscriptions', { items: [] });
   ok(!$('subsEmpty').hidden, 'empty text hidden');
+}, once);
+
+test('To-do reminders: set one, due first with Snooze, a repeating one moves on when checked', () => {
+  const at = (minutes) => {
+    const d = new Date(Date.now() + minutes * 60_000);
+    return `${todayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  host('todos', { items: [
+    { id: 'a', text: 'Call mum', done: false },
+    { id: 'b', text: 'Pills', done: false, remind: at(-5), repeat: 'day', snooze: null },
+    { id: 'c', text: 'Bins', done: false, remind: at(60 * 24 * 3), repeat: 'none', snooze: null },
+  ] });
+  eq([...document.querySelectorAll('#todoList .todo-text')].map((n) => n.firstChild.textContent), ['Pills', 'Call mum', 'Bins'], 'due first');
+  const due = $('todoList').querySelector('.todo-item.due');
+  ok(due && due.textContent.includes('every day'), 'due item');
+  ok($('todoList').querySelectorAll('.todo-bell.on').length === 2, 'bells on');
+
+  [...due.querySelectorAll('button')].find((b) => b.textContent === 'Snooze').click();
+  const snoozed = lastSent('saveTodo');
+  ok(snoozed.id === 'b' && snoozed.snooze > snoozed.remind && !snoozed.done, 'snoozed');
+
+  [...$('todoList').querySelectorAll('.todo-item')].find((li) => li.textContent.includes('Pills')).querySelector('input').click(); // snoozed, checked off
+  const moved = lastSent('saveTodo');
+  ok(moved.id === 'b' && !moved.done && moved.snooze === null && moved.remind > at(0), `moved on: ${JSON.stringify(moved)}`);
+
+  [...$('todoList').querySelectorAll('.todo-item')].find((li) => li.textContent.includes('Call mum')).querySelector('.todo-bell').click();
+  ok($('remindDialog').open, 'dialog not open');
+  const f = $('remindForm').elements;
+  f.date.value = todayKey();
+  f.time.value = '23:59';
+  f.repeat.value = 'week';
+  $('remindForm').requestSubmit();
+  eq(lastSent('saveTodo'), { id: 'a', text: 'Call mum', done: false, remind: `${todayKey()}T23:59`, repeat: 'week', snooze: null }, 'set');
+  ok(!$('remindDialog').open, 'dialog still open');
 }, once);

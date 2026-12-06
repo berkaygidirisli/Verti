@@ -400,6 +400,28 @@
   </form>
 </dialog>
 
+<dialog class="dialog" id="remindDialog" aria-labelledby="remindTitle">
+  <form id="remindForm" novalidate>
+    <h2 id="remindTitle">Reminder</h2>
+    <p class="remind-what" id="remindWhat"></p>
+    <div class="field-row">
+      <label class="field">Date <input name="date" type="date" class="text-input"></label>
+      <label class="field">Time <input name="time" type="time" class="text-input"></label>
+    </div>
+    <label class="field">Repeat
+      <select name="repeat" class="text-input">
+        <option value="none">Once</option><option value="day">Every day</option><option value="week">Every week</option><option value="month">Every month</option>
+      </select>
+    </label>
+    <p class="form-error" id="remindError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="removeReminder">Remove reminder</button>
+      <button type="button" class="btn" id="cancelReminder">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="dialog" id="subDialog" aria-labelledby="subDialogTitle">
   <form id="subForm" novalidate>
     <h2 id="subDialogTitle">New subscription</h2>

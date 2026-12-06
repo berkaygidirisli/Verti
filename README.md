@@ -4,7 +4,7 @@ A desktop dashboard and personal agenda that lives on your monitor like a live w
 desktop icons and stays usable there: click, scroll and type into it without lifting it above your windows.
 Built for a vertical (portrait) monitor first; landscape screens get their own wide layout.
 
-**Widgets:** clock and greeting, month calendar, today's agenda, this week, to-do list, plans with milestones,
+**Widgets:** clock and greeting, month calendar, today's agenda, this week, to-do list (with reminders), plans with milestones,
 hydration (daily target, this week, a reminder to drink water), subscriptions (monthly total, what renews next, a reminder the day before), music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
 top processes) and Home server (via Glances, with Docker containers).
 

@@ -311,5 +311,22 @@
   "Money": "Para",
   "Subscriptions renewing": "Yenilenen abonelikler",
   "{0} renews today: {1}": "{0} bugün yenileniyor: {1}",
-  "{0} renews tomorrow: {1}": "{0} yarın yenileniyor: {1}"
+  "{0} renews tomorrow: {1}": "{0} yarın yenileniyor: {1}",
+  "Time": "Saat",
+  "Repeat": "Tekrar",
+  "Once": "Bir kez",
+  "Every day": "Her gün",
+  "Every week": "Her hafta",
+  "Every month": "Her ay",
+  "every day": "her gün",
+  "every week": "her hafta",
+  "every month": "her ay",
+  "Remove reminder": "Hatırlatıcıyı kaldır",
+  "Tomorrow": "Yarın",
+  "Snoozed to {0}": "{0} saatine ertelendi",
+  "Snooze": "Ertele",
+  "Snooze \"{0}\" for 10 minutes": "\"{0}\" 10 dakika ertelensin",
+  "Reminder for \"{0}\"": "\"{0}\" için hatırlatıcı",
+  "Remind me of \"{0}\"": "\"{0}\" için hatırlat",
+  "Pick a date and a time.": "Bir tarih ve saat seçin."
 }

@@ -247,3 +247,40 @@ public sealed class SubscriptionTests : IDisposable
         Assert.False(Ok("""{"id":"x","name":"  ","price":5,"currency":"TRY","period":"month","start":"2026-11-11"}"""));
     }
 }
+
+public sealed class TodoReminderTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    [Fact]
+    public void NotifiesOnceWhenDueAndAgainAfterASnooze()
+    {
+        using var store = new TodoStore(_db);
+        store.Save(new("a", "Pills", false, "2026-12-07T09:00", "day"));
+        store.Save(new("b", "Bins", false, "2026-12-07T18:00"));
+        store.Save(new("c", "Done one", true, "2026-12-07T08:00"));
+        store.Save(new("d", "No reminder", false));
+        Assert.Equal(["a"], store.TakeDueReminders(new DateTime(2026, 12, 7, 9, 0, 0)).Select(t => t.Id));
+        Assert.Empty(store.TakeDueReminders(new DateTime(2026, 12, 7, 9, 5, 0)));
+        store.Save(new("a", "Pills", false, "2026-12-07T09:00", "day", "2026-12-07T09:15"));
+        Assert.Empty(store.TakeDueReminders(new DateTime(2026, 12, 7, 9, 10, 0)));
+        Assert.Equal(["a"], store.TakeDueReminders(new DateTime(2026, 12, 7, 9, 15, 0)).Select(t => t.Id));
+        Assert.Equal(("2026-12-07T09:00", "day", "2026-12-07T09:15"), store.All().Where(t => t.Id == "a").Select(t => (t.Remind, t.Repeat, t.Snooze)).Single());
+    }
+
+    [Fact]
+    public void AcceptsOnlyValidReminders()
+    {
+        bool Ok(string json) => TodoStore.TryParse(JsonDocument.Parse(json).RootElement, out _);
+        Assert.True(Ok("""{"id":"a","text":"x","done":false}"""));
+        Assert.True(Ok("""{"id":"a","text":"x","done":false,"remind":"2026-12-07T09:00","repeat":"month","snooze":null}"""));
+        Assert.False(Ok("""{"id":"a","text":"x","done":false,"remind":"2026-12-07 09:00"}"""));
+        Assert.False(Ok("""{"id":"a","text":"x","done":false,"remind":"2026-12-07T09:00","repeat":"year"}"""));
+    }
+}

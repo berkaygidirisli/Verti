@@ -203,7 +203,17 @@ export function initYoutube() {
   if (bridge.isHosted) {
     bridge.on('youtube', renderState);
     bridge.on('youtubeVideos', showVideos);
-    bridge.on('google', () => { if (visible) bridge.send('getYoutube'); }); // account added, switched or signed out
+    // Account added, switched or signed out. Not on every `google` message: each sync run sends two, and loading the
+    // playlists again empties the tab meanwhile.
+    let accounts = null;
+    bridge.on('google', (g) => {
+      const now = `${g.active}|${g.accounts.map((a) => a.key).join()}`;
+      if (accounts !== null && now !== accounts) {
+        if (visible) bridge.send('getYoutube');
+        else state = null; // asked for when the tab is shown
+      }
+      accounts = now;
+    });
     return;
   }
   // Browser preview: no host, so show the connect step.

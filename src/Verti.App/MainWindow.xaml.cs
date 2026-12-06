@@ -93,7 +93,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
-        _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); };
+        _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); RemindOfTodos(); };
     }
 
     /// <summary>The theme on screen: Ember between sunset and sunrise if that's on.</summary>
@@ -966,6 +966,14 @@ public partial class MainWindow : Window
         _tray?.Notify(Strings.T("Subscriptions renewing"), string.Join("\n", due.Select(d => Strings.T(
             d.Next == now.Date ? "{0} renews today: {1}" : "{0} renews tomorrow: {1}",
             d.Sub.Name, $"{d.Sub.Price.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo(Strings.Language == "tr" ? "tr-TR" : "en-US"))} {d.Sub.Currency}"))));
+    }
+
+    /// <summary>Every minute: one Windows notification for the to-dos whose reminder time has come, once each time.</summary>
+    private void RemindOfTodos()
+    {
+        if (_paused) return; // shown once the fullscreen app ends
+        var due = _todos.TakeDueReminders(DateTime.Now);
+        if (due.Count > 0) _tray?.Notify(Strings.T("Reminder"), string.Join("\n", due.Select(t => t.Text)));
     }
 
     private void OnClosed(object? sender, EventArgs e)

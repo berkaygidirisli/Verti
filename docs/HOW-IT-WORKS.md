@@ -305,7 +305,7 @@ All under `src/Verti.App/`.
 | `TrayIcon.cs` | The notification-area icon and its menu (WinForms `NotifyIcon`). |
 | **Services/** | |
 | `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`, and `WriteSafely`: writes a temp file, flushes it to the disk, then swaps it in, so a crash mid-save never leaves an empty file. |
-| `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. |
+| `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. `TodoStore.TakeDueReminders` gives the one-minute timer the to-do reminders that are due and not yet notified of. |
 | `HydrationStore.cs` | The `drinks` table (one row per drink, local time), today and this week's totals for the `hydration` message, the goal's checks (kept in settings.json), and `ReminderDue`: `MainWindow` asks it every minute and shows the tray icon's notification. |
 | `SubscriptionStore.cs` | The `subscriptions` table (price in cents), the `subscriptions` message, `Next` (the next renewal from the first payment and the period) and `TakeDueReminders`, which the same one-minute timer asks for the renewals of today and tomorrow not yet reminded of. |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |

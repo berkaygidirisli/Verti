@@ -202,6 +202,19 @@ button, input { font: inherit; color: inherit; }
 .todo-item.just-done { animation: settle .35s ease; }
 .todo-remove { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; opacity: 0; transition: opacity .2s; }
 .todo-item:hover .todo-remove, .todo-item.hovered .todo-remove, .todo-remove:focus-visible { opacity: 1; }
+/* Reminders: the bell shows on hover, or always once set; a due one is marked in the accent color. */
+.todo-item { flex-shrink: 0; flex-wrap: wrap; row-gap: 0; } /* the list scrolls; its rows keep their height */
+.todo-actions { flex-basis: 100%; padding: 0 0 6px 30px; }
+.todo-item label { min-width: 0; }
+.todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.todo-when { font-size: 12px; color: var(--muted); }
+.todo-item.due .todo-when { color: var(--accent); font-weight: 500; }
+.todo-bell { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s; }
+.todo-bell.on { color: var(--accent); opacity: 1; }
+.todo-item:hover .todo-bell, .todo-item.hovered .todo-bell, .todo-bell:focus-visible { opacity: 1; }
+.todo-item.done .todo-bell { display: none; }
+.remind-what { margin: -6px 0 0; color: var(--muted); }
+#removeReminder { margin-right: auto; }
 @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(.98); } 100% { transform: scale(1); } }
 
 .todo-form { margin-top: 12px; }
