@@ -49,7 +49,8 @@ button, input { font: inherit; color: inherit; }
 
 .dashboard {
   height: 100%;
-  padding: 44px;
+  /* --inset-*: the taskbar's room on this monitor (app.js), so no card sits under it. */
+  padding: calc(44px + var(--inset-top, 0px)) calc(44px + var(--inset-right, 0px)) calc(44px + var(--inset-bottom, 0px)) calc(44px + var(--inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--gap);
@@ -128,7 +129,7 @@ button, input { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
 }
-.settings-btn { position: fixed; top: 28px; right: 28px; z-index: 5; }
+.settings-btn { position: fixed; top: calc(28px + var(--inset-top, 0px)); right: calc(28px + var(--inset-right, 0px)); z-index: 5; }
 
 .btn, .pill {
   padding: 10px 18px;
@@ -343,7 +344,7 @@ body.no-anim .marquee > span { display: inline; }
 
 .scrim { position: fixed; inset: 0; background: rgba(20, 16, 10, .35); z-index: 10; }
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0;
+  position: fixed; top: var(--inset-top, 0px); right: var(--inset-right, 0px); bottom: var(--inset-bottom, 0px);
   width: min(600px, 100%);
   background: var(--card);
   border-left: 1px solid var(--line);
@@ -436,7 +437,7 @@ textarea.text-input { resize: vertical; }
 /* ---------- Edit mode ---------- */
 
 .edit-banner {
-  position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  position: fixed; top: var(--inset-top, 0px); left: 50%; transform: translateX(-50%);
   z-index: 20;
   display: flex; align-items: center; gap: 12px;
   padding: 10px 16px;
@@ -516,11 +517,11 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 
 /* An edge strip in the dashboard's padding: its button fades in when the pointer comes near (.hovered: wallpaper). */
 .page-edge {
-  position: fixed; top: 96px; bottom: 96px; width: 44px; z-index: 5; /* clear of the Settings button */
+  position: fixed; top: calc(96px + var(--inset-top, 0px)); bottom: calc(96px + var(--inset-bottom, 0px)); width: 44px; z-index: 5; /* clear of the Settings button */
   display: flex; align-items: center; justify-content: center;
 }
-.page-edge.prev { left: 0; }
-.page-edge.next { right: 0; }
+.page-edge.prev { left: var(--inset-left, 0px); }
+.page-edge.next { right: var(--inset-right, 0px); }
 .page-edge[hidden] { display: none; }
 .page-btn {
   width: 36px; height: 72px; padding: 0; border-radius: 12px;
@@ -530,7 +531,7 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 }
 .page-edge:is(:hover, .hovered) .page-btn, .page-btn:focus-visible { opacity: 1; }
 .page-dots {
-  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 5;
+  position: fixed; bottom: calc(12px + var(--inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 5;
   display: flex; gap: 4px;
 }
 .page-dots[hidden] { display: none; }

@@ -62,3 +62,13 @@ test('Every Turkish text keeps the {0} {1} … places of its English one', async
   const bad = Object.entries(table).filter(([en, tr]) => !tr.trim() || places(en) !== places(tr)).map(([en]) => en);
   eq(bad, [], 'texts with missing or extra places');
 }, once);
+
+test("Cards, dots and buttons stay clear of the taskbar's room on the monitor", () => {
+  const px = (n) => n * devicePixelRatio; // the host sends window pixels
+  host('settings', { insets: { top: 0, right: 0, bottom: px(48), left: 0 } });
+  const grid = document.querySelector('.grid').getBoundingClientRect();
+  ok(grid.bottom <= innerHeight - 48 - 44 + 1, `cards end at ${grid.bottom} of ${innerHeight}`);
+  eq(getComputedStyle($('pageDots')).bottom, '60px', 'page dots');
+  host('settings', { insets: null });
+  ok(document.querySelector('.grid').getBoundingClientRect().bottom > grid.bottom, 'room kept without a taskbar');
+}, () => tall() && english());

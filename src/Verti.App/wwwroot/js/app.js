@@ -40,6 +40,10 @@ function applySettings(settings) {
   document.body.classList.toggle('no-anim', !state.animations);
   document.body.classList.toggle('follow-rm', state.followReducedMotion);
   setSnap(state.snapCards === true);
+  // The taskbar's room on Verti's monitor (window pixels): app.css keeps the cards and buttons clear of it.
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    document.body.style.setProperty(`--inset-${side}`, `${(state.insets?.[side] ?? 0) / devicePixelRatio}px`);
+  }
   const bg = state.backgroundOn && state.background; // { key, fit } from the host: the chosen picture or the Windows wallpaper
   document.body.classList.toggle('has-bg', Boolean(bg));
   const style = document.body.style;

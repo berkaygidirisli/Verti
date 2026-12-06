@@ -3,7 +3,8 @@ using Verti.Native;
 
 namespace Verti.Desktop;
 
-internal sealed record MonitorInfo(string Device, Win32.RECT Bounds, bool IsPrimary)
+/// <summary>`Work` is the monitor minus the taskbar (and other docked bars).</summary>
+internal sealed record MonitorInfo(string Device, Win32.RECT Bounds, Win32.RECT Work, bool IsPrimary)
 {
     public bool IsPortrait => Bounds.Height > Bounds.Width;
 }
@@ -18,7 +19,7 @@ internal static class MonitorService
             {
                 var info = new Win32.MONITORINFOEX { cbSize = Marshal.SizeOf<Win32.MONITORINFOEX>() };
                 if (Win32.GetMonitorInfo(handle, ref info))
-                    list.Add(new MonitorInfo(info.szDevice, info.rcMonitor, (info.dwFlags & 1) != 0));
+                    list.Add(new MonitorInfo(info.szDevice, info.rcMonitor, info.rcWork, (info.dwFlags & 1) != 0));
                 return true;
             }, IntPtr.Zero);
         return list;

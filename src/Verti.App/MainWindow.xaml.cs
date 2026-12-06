@@ -43,6 +43,7 @@ public partial class MainWindow : Window
 
     private IntPtr _hwnd;
     private Win32.RECT _monitor;
+    private MonitorInfo? _shown; // the monitor Verti is on, as last placed
     private string _layoutPath = "";
     private bool _editMode;
     private DesktopMouseWatcher? _mouse;
@@ -177,7 +178,12 @@ public partial class MainWindow : Window
         want.Bottom -= 1; // as UseMonitor
         Win32.GetWindowRect(_hwnd, out var now);
         if (Web.ActualHeight * VisualTreeHelper.GetDpi(this).DpiScaleY < now.Height - 2) LiftSizeCap();
-        if (monitor.Device == _monitorDevice && now.Equals(want)) return;
+        if (monitor.Device == _monitorDevice && now.Equals(want))
+        {
+            // The taskbar moved, grew or (un)hid: the page keeps its cards clear of it.
+            if (!monitor.Work.Equals(_shown?.Work)) { _shown = monitor; Post("settings", SettingsMessage()); }
+            return;
+        }
         DebugLog.Write($"screens changed: {monitor.Device} at {want.Left},{want.Top}; was at {now.Left},{now.Top}; placing again");
         UseMonitor(monitor);
         EnterWallpaperMode();
@@ -281,6 +287,7 @@ public partial class MainWindow : Window
     private void UseMonitor(MonitorInfo monitor)
     {
         _monitorDevice = monitor.Device;
+        _shown = monitor;
         _monitor = monitor.Bounds;
         // One pixel short of the monitor: a focused window covering a whole monitor counts as fullscreen, and
         // Windows then drops that monitor's taskbar behind it. The missing row is under the taskbar anyway.
@@ -583,6 +590,8 @@ public partial class MainWindow : Window
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
         monitor = _monitorDevice,
+        // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
+        insets = _shown is { } m ? new { top = m.Work.Top - m.Bounds.Top, right = m.Bounds.Right - m.Work.Right, bottom = m.Bounds.Bottom - m.Work.Bottom, left = m.Work.Left - m.Bounds.Left } : null,
         monitors = MonitorService.All().Select(m => new { device = m.Device, text = MonitorText(m) }),
     };
 
