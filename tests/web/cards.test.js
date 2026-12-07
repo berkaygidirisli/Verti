@@ -25,7 +25,12 @@ test('To-do: open items first, the count, and check, add, remove', () => {
   $('todoForm').requestSubmit();
   eq(sent.length, count, 'messages after adding only spaces');
 
-  [...$('todoList').querySelectorAll('.todo-item')].find((li) => li.textContent.includes('Milk')).querySelector('.todo-remove').click();
+  const remove = [...$('todoList').querySelectorAll('.todo-item')].find((li) => li.textContent.includes('Milk')).querySelector('.todo-remove');
+  const deletes = sent.filter((m) => m.type === 'deleteTodo').length;
+  remove.click();
+  eq([remove.textContent, sent.filter((m) => m.type === 'deleteTodo').length], ['Delete?', deletes], 'first click only asks');
+  remove.dispatchEvent(new FocusEvent('blur', { relatedTarget: null })); // the desktop took the focus (wallpaper)
+  remove.click();
   eq(lastSent('deleteTodo'), { id: 'a' }, 'removed');
 }, once);
 

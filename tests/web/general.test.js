@@ -1,5 +1,5 @@
 // The page as a whole: themes, clock formats, Settings tabs, what counts as clickable on the wallpaper, language.
-import { test, host, eq, ok, tall, english, $, lastSent } from './harness.js';
+import { test, host, sent, eq, ok, tall, english, $, lastSent } from './harness.js';
 import { t, pct, num } from '/js/i18n.js';
 
 const once = () => tall() && english();
@@ -75,6 +75,23 @@ test('Settings tabs: one page at a time, arrow keys move between tabs', () => {
   eq(shown(), ['page-general'], 'pages shown after →');
   eq($('tab-general').getAttribute('aria-selected'), 'true', 'selected tab');
   $('tab-appearance').click();
+}, once);
+
+test('Settings drawer: Esc closes it, the page behind is inert, focus goes back to the gear', () => {
+  $('openSettings').click();
+  eq([$('settings').hidden, document.querySelector('main').inert, document.activeElement.id], [false, true, 'closeSettings'], 'opened');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  eq([$('settings').hidden, document.querySelector('main').inert, document.activeElement.id], [true, false, 'openSettings'], 'closed');
+}, once);
+
+test('Reset layout takes two clicks, even when the page loses focus between them', () => {
+  const saves = () => sent.filter((m) => m.type === 'saveLayout').length;
+  const before = saves();
+  $('resetLayout').click();
+  eq([$('resetLayout').textContent, saves()], ['Sure? Reset all pages', before], 'first click only asks');
+  $('resetLayout').dispatchEvent(new FocusEvent('blur', { relatedTarget: null })); // the desktop took the focus (wallpaper)
+  $('resetLayout').click();
+  eq([$('resetLayout').textContent, saves()], ['Reset layout', before + 1], 'reset');
 }, once);
 
 test('On the wallpaper, buttons take a press and empty space leaves it to the desktop', () => {

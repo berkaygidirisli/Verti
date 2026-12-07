@@ -136,11 +136,21 @@ function syncSettingsUi() {
   $('forgetServerPassword').hidden = !state.serverPassword;
 }
 
+// Open, the drawer is the only thing reachable: the rest is inert, Esc closes it, and focus goes back to the gear.
+const behindDrawer = '#editBanner, #openSettings, main, .page-edge, #pageDots';
 function openSettings(open) {
+  if (open === !$('settings').hidden) return;
   $('settings').hidden = !open;
   $('scrim').hidden = !open;
-  if (open) bridge.send('getGoogle'); // e.g. google-client.json was added since start-up
+  for (const node of document.querySelectorAll(behindDrawer)) node.inert = open;
+  if (open) {
+    bridge.send('getGoogle'); // e.g. google-client.json was added since start-up
+    $('closeSettings').focus();
+  } else $('openSettings').focus({ preventScroll: true });
 }
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('settings').hidden && !document.querySelector('dialog[open]')) openSettings(false);
+});
 
 $('openSettings').addEventListener('click', () => openSettings(true));
 $('closeSettings').addEventListener('click', () => openSettings(false));
@@ -396,7 +406,22 @@ $('addCard').addEventListener('click', () => {
   $('catalog').hidden = !$('catalog').hidden;
   $('addCard').setAttribute('aria-expanded', String(!$('catalog').hidden));
 });
-$('resetLayout').addEventListener('click', resetLayout);
+// Two clicks: it wipes every page.
+$('resetLayout').addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  if (!btn.dataset.armed) {
+    Object.assign(btn, { textContent: t('Sure? Reset all pages') }).dataset.armed = '1';
+    return;
+  }
+  delete btn.dataset.armed;
+  btn.textContent = t('Reset layout');
+  resetLayout();
+});
+$('resetLayout').addEventListener('blur', (e) => {
+  if (!e.relatedTarget) return; // on the wallpaper the page loses focus between the two clicks
+  delete e.currentTarget.dataset.armed;
+  e.currentTarget.textContent = t('Reset layout');
+});
 
 // ---------- Widgets ----------
 

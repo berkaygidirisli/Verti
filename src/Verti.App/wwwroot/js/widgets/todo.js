@@ -59,6 +59,13 @@ export function addTodo(text) {
   add?.(text.trim().slice(0, 500));
 }
 
+// Leaving the row cancels an armed remove. Not 'mouseleave': on the wallpaper Windows reports a leave after every move.
+document.addEventListener('pointermove', (e) => {
+  for (const b of document.querySelectorAll('.todo-remove[data-armed]')) {
+    if (!b.closest('.todo-item').contains(e.target)) b.dispatchEvent(new Event('disarm'));
+  }
+});
+
 export function initTodo() {
   let todos = [];
   const list = document.getElementById('todoList');
@@ -124,9 +131,24 @@ export function initTodo() {
       removeBtn.className = 'todo-remove';
       removeBtn.setAttribute('aria-label', tx('Remove "{0}"', t.text));
       removeBtn.textContent = '×';
+      // Two clicks, like an agenda event: the first asks "Delete?"; leaving the row or tabbing away cancels.
       removeBtn.addEventListener('click', () => {
+        if (!removeBtn.dataset.armed) {
+          removeBtn.dataset.armed = '1';
+          removeBtn.textContent = tx('Delete?');
+          removeBtn.setAttribute('aria-label', tx('Click again to delete'));
+          return;
+        }
         remove(t.id);
         render();
+      });
+      removeBtn.addEventListener('disarm', () => {
+        delete removeBtn.dataset.armed;
+        removeBtn.textContent = '×';
+        removeBtn.setAttribute('aria-label', tx('Remove "{0}"', t.text));
+      });
+      removeBtn.addEventListener('blur', (e) => {
+        if (e.relatedTarget) removeBtn.dispatchEvent(new Event('disarm')); // on the wallpaper the page loses focus between clicks
       });
 
       li.append(label, bell, removeBtn, ...extra);
