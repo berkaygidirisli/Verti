@@ -246,6 +246,7 @@ button, input { font: inherit; color: inherit; }
 /* ---------- Plans ---------- */
 
 .head-end { display: flex; align-items: baseline; gap: 10px; }
+.head-end .btn { white-space: nowrap; }
 .plans { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .plan-open {
   width: 100%; padding: 8px 10px; margin: 0; box-sizing: border-box;

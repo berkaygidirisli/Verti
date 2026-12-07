@@ -1,7 +1,7 @@
 // One day: its events with Remove buttons, and a row to add a new one.
 import { saveEvent, deleteEvent } from './events.js';
 import { openEventEditor } from './event-editor.js';
-import { t, locale } from './i18n.js';
+import { t, locale, time } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const dialog = $('dayDialog');
@@ -10,7 +10,7 @@ const f = form.elements;
 let day = null;
 let events = [];
 
-const timeText = (ev) => (ev.start ? (ev.end ? `${ev.start}–${ev.end}` : ev.start) : t('All day'));
+const timeText = (ev) => (ev.start ? (ev.end ? `${time(ev.start)}–${time(ev.end)}` : time(ev.start)) : t('All day'));
 
 function render() {
   if (!dialog.open) return;

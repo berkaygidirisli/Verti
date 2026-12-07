@@ -16,6 +16,20 @@ export function t(en, ...args) {
 
 /** A number as the language writes it: 9.7 / 9,7. */
 export const num = (n, digits = 1) => Number(n).toLocaleString(locale, { maximumFractionDigits: digits });
+// Times follow the clock's 12/24-hour setting. app.js sets it, and sends 'clock24' on the document when it changes.
+let hour24 = true;
+/** Returns true when the setting changed. */
+export function setClock24(on) {
+  const changed = hour24 !== (on !== false);
+  hour24 = on !== false;
+  return changed;
+}
+/** A time ('HH:mm' or a Date) as the clock shows it: 09:30, or 9:30 AM. */
+export function time(v) {
+  const d = typeof v === 'string' ? new Date(`2000-01-01T${v}`) : v;
+  return d.toLocaleTimeString(locale, hour24 ? { hour: '2-digit', minute: '2-digit', hour12: false } : { hour: 'numeric', minute: '2-digit', hour12: true });
+}
+
 /** A percentage: 13% / %13. */
 export const pct = (n, digits = 0) => (lang === 'tr' ? `%${num(n, digits)}` : `${num(n, digits)}%`);
 

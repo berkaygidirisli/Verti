@@ -3,7 +3,7 @@
 // or month. When the time comes the host shows a Windows notification and the item turns due here: checking it off
 // ends a one-time reminder, or moves a repeating one to its next time; Snooze puts it off 10 minutes.
 import * as bridge from '../bridge.js';
-import { t as tx, locale } from '../i18n.js';
+import { t as tx, locale, time as clock } from '../i18n.js';
 import { dayKey } from './calendar.js';
 
 const KEY = 'verti.todos';
@@ -34,10 +34,11 @@ function whenText(t) {
   const today = new Date();
   const tomorrow = new Date(today);
   tomorrow.setDate(today.getDate() + 1);
-  const time = d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  const time = clock(d);
   const day = dayKey(d) === dayKey(today) ? tx('Today') : dayKey(d) === dayKey(tomorrow) ? tx('Tomorrow')
     : d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-  const text = t.snooze ? tx('Snoozed to {0}', time) : `${day} ${time}`;
+  const when = dayKey(d) === dayKey(today) ? time : `${day} ${time}`;
+  const text = isDue(t) ? tx('Due since {0}', when) : t.snooze ? tx('Snoozed to {0}', time) : `${day} ${time}`;
   return t.repeat && t.repeat !== 'none' && !t.snooze ? `${text} · ${REPEAT[t.repeat]}` : text;
 }
 
@@ -200,6 +201,7 @@ export function initTodo({ onChange } = {}) {
   let dueKey = '';
   const key = () => dayKey(new Date()) + todos.filter((t) => isDue(t)).map((t) => t.id).join();
   setInterval(() => { if (key() !== dueKey) render(); }, 20_000);
+  document.addEventListener('clock24', render);
 
   add = (text) => {
     const t = { id: crypto.randomUUID(), text, done: false };

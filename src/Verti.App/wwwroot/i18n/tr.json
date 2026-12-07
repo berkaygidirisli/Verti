@@ -355,5 +355,6 @@
   "Nothing playing. Start music in any player, or open the YouTube tab.": "Çalan bir şey yok. Herhangi bir oynatıcıda müzik başlatın ya da YouTube sekmesini açın.",
   "No photos yet. Add a folder in Settings → Cards.": "Henüz fotoğraf yok. Ayarlar → Kartlar'dan bir klasör ekleyin.",
   "No server yet. Add its address in Settings → Cards.": "Henüz sunucu yok. Adresini Ayarlar → Kartlar'dan ekleyin.",
-  "Added on a new page ({0})": "Yeni bir sayfaya eklendi ({0})"
+  "Added on a new page ({0})": "Yeni bir sayfaya eklendi ({0})",
+  "Due since {0}": "Zamanı geldi: {0}"
 }

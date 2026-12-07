@@ -2,7 +2,7 @@
 // Click a day (month or week) to list its events in the agenda; double-click it, or "+ Add", to add and remove events.
 // TODO: Google Calendar sync.
 
-import { t, locale } from '../i18n.js';
+import { t, locale, time } from '../i18n.js';
 
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => t(d));
 const mondayIndex = (d) => (d.getDay() + 6) % 7;
@@ -30,7 +30,7 @@ function eventButton(ev, className) {
   const b = el('button', className);
   b.type = 'button';
   b.dataset.eventId = ev.id;
-  if (ev.start) b.append(el('span', 'event-time', ev.end ? `${ev.start}–${ev.end}` : ev.start), ' ');
+  if (ev.start) b.append(el('span', 'event-time', ev.end ? `${time(ev.start)}–${time(ev.end)}` : time(ev.start)), ' ');
   b.append(el('span', 'event-title', ev.title));
   b.title = ev.note ? `${ev.title}\n${ev.note}` : ev.title;
   return b;
@@ -111,10 +111,12 @@ function fitWeek() {
     more.type = 'button';
     slot.append(more);
     let hidden = 0;
-    for (let i = chips.length - 1; i >= 0 && (hidden === 0 || slot.scrollHeight > slot.clientHeight); i--) {
+    // The first event always stays: a day never shows only "+N more".
+    for (let i = chips.length - 1; i >= 1 && (hidden === 0 || slot.scrollHeight > slot.clientHeight); i--) {
       chips[i].hidden = true;
       more.textContent = t('+{0} more', ++hidden);
     }
+    if (!hidden) { more.remove(); continue; } // one event that doesn't fit: shown, clipped
     more.setAttribute('aria-label', t('{0} more on this day, show them in the agenda', hidden));
   }
 }
@@ -133,6 +135,7 @@ function renderAgenda() {
     ? t('Today')
     : fromKey(selected).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
   $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : $('agendaTitle').textContent));
+  $('agendaToday').hidden = isToday && month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
   const list = eventsOn(selected);
   $('agendaEmpty').hidden = list.length > 0;
   // An empty day still says what comes next, so the card is useful at a glance.
@@ -140,7 +143,7 @@ function renderAgenda() {
   $('agendaNext').hidden = !next;
   if (next) {
     const day = fromKey(next.date).toLocaleDateString(locale, { weekday: 'short', day: 'numeric' });
-    $('agendaNext').textContent = t('Next: {0}', `${day}${next.start ? `, ${next.start}` : ''} · ${next.title}`);
+    $('agendaNext').textContent = t('Next: {0}', `${day}${next.start ? `, ${time(next.start)}` : ''} · ${next.title}`);
   }
   $('agenda').replaceChildren(...list.map((ev) => {
     const li = el('li', 'agenda-row');
@@ -198,7 +201,16 @@ export function initCalendar(options) {
     selected = dayKey(isThisMonth ? today : month);
     render();
     opts.onRangeChange(visibleRange());
+    backSoon();
   };
+  // Another day or month goes back to today after a minute left alone, so a glance never reads the wrong day.
+  let idle = 0;
+  const backSoon = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => (document.querySelector('dialog[open]') ? backSoon() : showToday(new Date())), 60_000);
+  };
+  $('agendaToday').addEventListener('click', () => { clearTimeout(idle); showToday(new Date()); });
+  document.addEventListener('clock24', render);
   $('calPrev').addEventListener('click', () => step(-1));
   $('calNext').addEventListener('click', () => step(1));
 
@@ -213,6 +225,7 @@ export function initCalendar(options) {
     }
     for (const slot of $('week').querySelectorAll('.week-slot')) slot.classList.toggle('selected', slot.dataset.date === key);
     renderAgenda();
+    backSoon();
   };
   // The week card can be resized in layout mode: refit what each day shows.
   new ResizeObserver(() => fitWeek()).observe($('week'));

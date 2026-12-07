@@ -318,3 +318,15 @@ test('The month fits the calendar card, the device lists scroll, and a card unde
   ok(card('calendar').classList.contains('by-gear'), 'calendar in the top-right corner not kept clear of the Settings button');
   host('layout', { saved: null });
 }, once);
+
+test('Landscape: a new page keeps the clock and date too', () => {
+  still();
+  load(null);
+  const items = Object.entries(placed()).filter(([id]) => id !== 'server').map(([id, i]) => ({ id, ...i, ...(id === 'pc' ? { w: 2 } : {}) }));
+  load({ page: 0, pages: [{ items }] }); // full: no room for the server
+  editing(true);
+  $('catalog').querySelector('button[data-widget="server"]').click();
+  eq(Object.entries(placed()).filter(([, i]) => !i.hidden).map(([id]) => id), ['clock', 'date', 'server'], 'cards on the new page');
+  card('server').querySelector('.card-hide').click();
+  editing(false);
+}, () => once() && !tall());

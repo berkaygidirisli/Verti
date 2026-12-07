@@ -300,3 +300,22 @@ test('Empty states: the to-do says how to add one, an empty day shows what comes
   ok($('agendaNext').hidden, 'next event shown with none coming');
   host('todos', { items: [] });
 }, once);
+
+test('Wrong information: times follow the 24-hour setting, an overdue reminder says so, another day has a way back', () => {
+  const asked = lastSent('getEvents');
+  host('events', { ...asked, items: [{ id: 'e1', title: 'Dentist', date: todayKey(), start: '14:00', end: '15:00', note: '' }] });
+  host('settings', { clock24: false });
+  ok(/2:00\s?PM/.test($('agenda').textContent), `12-hour agenda: ${$('agenda').textContent}`);
+  host('settings', { clock24: true });
+  ok($('agenda').textContent.includes('14:00–15:00'), '24-hour agenda');
+
+  host('todos', { items: [{ id: 'r', text: 'Pills', done: false, remind: `${todayKey()}T00:00`, repeat: 'none', snooze: null }] });
+  ok($('todoList').textContent.includes('Due since 00:00'), `overdue: ${$('todoList').textContent}`);
+  host('todos', { items: [] });
+
+  ok($('agendaToday').hidden, 'way back shown on today');
+  [...$('calGrid').querySelectorAll('[data-date]')].find((c) => c.dataset.date !== todayKey()).click();
+  ok(!$('agendaToday').hidden, 'no way back from another day');
+  $('agendaToday').click();
+  ok($('agendaToday').hidden && $('agendaTitle').textContent === 'Today', 'not back on today');
+}, once);

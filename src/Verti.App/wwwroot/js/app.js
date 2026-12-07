@@ -1,7 +1,7 @@
 import { themes, applyTheme, setCustomThemes } from './themes.js';
 import { initThemeEditor, showThemeEditor } from './theme-editor.js';
 import * as bridge from './bridge.js';
-import { t, lang, translatePage } from './i18n.js';
+import { t, lang, translatePage, setClock24 } from './i18n.js';
 import { startClock, dateSamples } from './widgets/clock.js';
 import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
 import { initEvents, loadEvents, deleteEvent } from './events.js';
@@ -60,6 +60,7 @@ function applySettings(settings) {
   root.setProperty('--font-body', `"${state.textFont}", system-ui, sans-serif`);
   style.setProperty('--clock-font', `"${state.clockFont}", var(--font-display)`);
   style.setProperty('--date-font', `"${state.dateFont}", var(--font-body)`);
+  if (setClock24(state.clock24)) document.dispatchEvent(new Event('clock24')); // event and reminder times redraw
   syncSettingsUi();
   tickClock?.();
 }
