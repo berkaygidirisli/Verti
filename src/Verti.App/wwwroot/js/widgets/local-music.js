@@ -11,6 +11,8 @@ const PAUSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24
 const REPEAT_LABEL = { none: t('Repeat: off'), list: t('Repeat: all'), track: t('Repeat: this song') };
 const ORIGIN = 'https://music.verti.local/';
 const MAX_RESULTS = 200;
+const SAVED_KEY = 'verti.localMusic'; // { url, time, urls, shuffle, repeat }: picked up again after a restart
+const MAX_SAVED = 2000;               // a longer queue comes back as the whole library
 
 const audio = new Audio();
 audio.preload = 'metadata';
@@ -24,6 +26,9 @@ let shuffle = false;
 let repeat = 'none';
 let view = { artist: null, album: null }; // the library level shown; both null = the artists
 let seeking = false;
+let restored = false;
+let savedAt = 0;
+let resumeAt = 0;      // where the restored song goes once its length is known
 
 const current = () => (pos >= 0 ? queue[order[pos]] : null);
 const artistOf = (track) => track.albumArtist || track.artist || t('Unknown artist');
@@ -63,8 +68,10 @@ export function playList(list, index) {
 function load(play) {
   const track = current();
   if (!track) return;
+  resumeAt = 0;
   audio.src = track.url;
   if (play) audio.play().catch(() => {}); // a song that can't play reports an error, which moves on
+  save();
   render();
   renderList();
   if ('mediaSession' in navigator) {
@@ -117,6 +124,32 @@ function playPause() {
 function playAll() {
   const list = listed();
   playList(list, shuffle ? Math.floor(Math.random() * list.length) : 0);
+}
+
+/** Remembers the song, where in it, the queue (in playing order), shuffle and repeat. */
+function save() {
+  savedAt = Date.now();
+  const urls = current() && order.length <= MAX_SAVED ? order.map((i) => queue[i].url) : null;
+  localStorage.setItem(SAVED_KEY, JSON.stringify({ url: current()?.url ?? null, time: resumeAt || audio.currentTime || 0, urls, shuffle, repeat }));
+}
+
+function saved() {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY)) ?? {}; } catch { return {}; }
+}
+
+/** After a restart: the last song waits, paused, where it was left, with its queue. Once, when the songs first arrive. */
+function restore() {
+  restored = true;
+  const { url, time, urls } = saved();
+  const byUrl = new Map(music.tracks.map((tr) => [tr.url, tr]));
+  if (!byUrl.has(url) || current()) return; // gone from the folders, or something already plays
+  queue = urls ? urls.map((u) => byUrl.get(u)).filter(Boolean) : music.tracks;
+  order = queue.map((_, i) => i);
+  pos = queue.indexOf(byUrl.get(url));
+  load(false);
+  resumeAt = Number(time) || 0;
+  save();
+  showPlayer();
 }
 
 function toggle(btn, on, label) {
@@ -268,15 +301,30 @@ function setMusic(m) {
   music = { folders: m?.folders ?? [], scanning: Boolean(m?.scanning), tracks: m?.tracks ?? [] };
   // A level whose songs went away (a folder removed) goes back to the artists.
   if (view.artist !== null && !music.tracks.some((tr) => artistOf(tr) === view.artist)) view = { artist: null, album: null };
+  if (!restored && music.tracks.length) restore();
   if (!$('localLibrary').hidden || !current()) renderList();
   render();
 }
 
 export function initLocalMusic() {
+  ({ shuffle = false, repeat = 'none' } = saved());
+  if (!REPEAT_LABEL[repeat]) repeat = 'none';
   audio.volume = Number(localStorage.getItem('verti.localVolume') ?? 100) / 100;
   $('localVolume').value = Math.round(audio.volume * 100);
+  audio.addEventListener('loadedmetadata', () => {
+    if (resumeAt) audio.currentTime = Math.min(resumeAt, audio.duration || 0);
+    resumeAt = 0;
+  });
   for (const type of ['play', 'pause', 'loadedmetadata']) audio.addEventListener(type, render);
-  audio.addEventListener('timeupdate', tick);
+  audio.addEventListener('timeupdate', () => {
+    tick();
+    if (Date.now() - savedAt > 5000) save();
+  });
+  audio.addEventListener('pause', save);
+  addEventListener('pagehide', save);
+  // One player at a time: YouTube starting pauses this, and this starting pauses YouTube (youtube.js).
+  audio.addEventListener('play', () => document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'local' })));
+  document.addEventListener('verti-playing', (e) => { if (e.detail !== 'local') audio.pause(); });
   audio.addEventListener('ended', () => next(true));
   audio.addEventListener('error', () => { if (audio.src) next(true); }); // a song that can't play: on to the next
   $('localArt').addEventListener('load', (e) => { e.target.hidden = false; });
@@ -288,10 +336,12 @@ export function initLocalMusic() {
   $('localShuffle').addEventListener('click', () => {
     shuffle = !shuffle;
     if (current()) arrange(order[pos]);
+    save();
     render();
   });
   $('localRepeat').addEventListener('click', () => {
     repeat = { none: 'list', list: 'track', track: 'none' }[repeat];
+    save();
     render();
   });
   $('localSeek').addEventListener('input', () => { seeking = true; });

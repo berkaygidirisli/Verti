@@ -123,6 +123,7 @@ function onPlayerState(e) {
     lastIndex = index;
     userSkip = false;
     failures = 0;
+    document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'youtube' })); // My music pauses (local-music.js)
   }
   render();
 }
@@ -169,6 +170,7 @@ export function setYoutubeVisible(show) {
 export function initYoutube() {
   // The card on another page (or off the pages) hides the player, which must stay visible: pause it.
   new IntersectionObserver(([e]) => { if (!e.isIntersecting && playerReady && playing()) player.pauseVideo(); }).observe($('musicYoutube'));
+  document.addEventListener('verti-playing', (e) => { if (e.detail !== 'youtube' && playing()) player.pauseVideo(); });
   // Connecting again after an error is fine: with the permission already saved, no browser opens.
   $('ytConnect').addEventListener('click', () => bridge.send(state?.connecting ? 'youtubeCancelConnect' : 'youtubeConnect'));
   $('ytPlaylist').addEventListener('change', (e) => {

@@ -108,18 +108,45 @@ const until = async (check, what) => {
   ok(check(), what);
 };
 
-test('My music: add a folder, browse artist → album → songs, play, next, search', async () => {
+test('My music: after a restart the last song waits, paused, where it was, with its queue', async () => {
+  const [second, , first] = LIBRARY;
+  localStorage.setItem('verti.localMusic', JSON.stringify({ url: first.url, time: 0.5, urls: [first.url, second.url], shuffle: false, repeat: 'none' }));
   $('tabLocal').click();
   ok(lastSent('getMusic'), 'songs not asked for when the tab opened');
+  host('music', { folders: ['C:\\Music'], scanning: true, tracks: [] }); // the host's first answer after a start
+  host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
+  ok(!$('localPlayer').hidden, 'player not shown');
+  eq([$('localTitle').textContent, $('localPlay').getAttribute('aria-label')], ['First', 'Play'], 'song, paused');
+  await until(() => Number($('localSeek').value) === 500, `position ${$('localSeek').value} of 1000`);
+  eq(JSON.parse(localStorage.getItem('verti.localMusic')).time, 0.5, 'position lost before the song loaded');
+  $('localNext').click();
+  eq($('localTitle').textContent, 'Second', 'next in the saved queue');
+  eq(JSON.parse(localStorage.getItem('verti.localMusic')).url, second.url, 'new song not remembered');
+  $('localNext').click();
+  eq($('localTitle').textContent, 'First', 'the saved queue has two songs, not the whole album');
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Pause', 'not playing');
+  document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'youtube' })); // YouTube started
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Play', 'YouTube starting did not pause My music');
+  let told = null;
+  document.addEventListener('verti-playing', (e) => { told = e.detail; }, { once: true });
+  $('localPlay').click();
+  await until(() => told === 'local', 'My music starting did not tell YouTube');
+  $('localPlay').click();
+  $('tabBrowser').click();
+}, once);
+
+test('My music: add a folder, browse artist → album → songs, play, next, search', async () => {
+  $('tabLocal').click();
   host('music', { folders: [], scanning: false, tracks: [] });
   ok(!$('localSetup').hidden && $('localPlayer').hidden && $('localLibrary').hidden, 'no add-a-folder step');
   $('localAddFolder').click();
   ok(sent.at(-1).type === 'addMusicFolder', 'folder picker not asked for');
   host('music', { folders: ['C:\\Music'], scanning: true, tracks: [] });
+  ok(!$('localPlayer').hidden, 'the song from before not shown');
+  $('localBrowse').click();
   eq(texts('#localList li'), ['Reading your music…'], 'while the first scan runs');
 
   host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
-  ok($('localSetup').hidden && !$('localLibrary').hidden, 'library not shown before anything plays');
   eq([$('localWhere').textContent, rows()], ['Artists', ['A', 'B', 'Unknown artist']], 'artists (album artist first)');
   pick('A');
   eq([$('localWhere').textContent, rows(), texts('#localList .local-detail')], ['A', ['Album1'], ['3 songs']], "the artist's albums");
