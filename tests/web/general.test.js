@@ -88,7 +88,7 @@ test('Reset layout takes two clicks, even when the page loses focus between them
   const saves = () => sent.filter((m) => m.type === 'saveLayout').length;
   const before = saves();
   $('resetLayout').click();
-  eq([$('resetLayout').textContent, saves()], ['Sure? Reset all pages', before], 'first click only asks');
+  eq([$('resetLayout').textContent, saves()], ['Reset all pages?', before], 'first click only asks');
   $('resetLayout').dispatchEvent(new FocusEvent('blur', { relatedTarget: null })); // the desktop took the focus (wallpaper)
   $('resetLayout').click();
   eq([$('resetLayout').textContent, saves()], ['Reset layout', before + 1], 'reset');

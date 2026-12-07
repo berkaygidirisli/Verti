@@ -27,8 +27,8 @@ export function renderServer(s) {
   $('serverName').textContent = (s.machine ?? s.address) + uptime;
   meters ??= createMeters($('serverStats'));
   meters.render(s);
-  // The containers (CasaOS apps), running and busiest first: the first three, and how many run.
-  containers ??= createList($('serverStats'), t('Containers'));
+  // The Docker containers (CasaOS apps), running and busiest first: the first three, and how many run.
+  containers ??= createList($('serverStats'), t('Apps'));
   const list = s.containers ?? [];
   const running = list.filter((c) => c.status === 'running').length;
   containers.render(list.slice(0, 3).map((c) => ({ name: c.name, value: t(c.status) })), t('{0} of {1} running', running, list.length));

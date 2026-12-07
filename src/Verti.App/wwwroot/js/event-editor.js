@@ -42,7 +42,7 @@ $('deleteEvent').addEventListener('click', (e) => {
   const del = e.currentTarget;
   if (!editing) return;
   if (!del.dataset.armed) {
-    Object.assign(del, { textContent: t('Sure? Delete') }).dataset.armed = '1';
+    Object.assign(del, { textContent: t('Delete?') }).dataset.armed = '1';
     return;
   }
   deleteEvent(editing.id);

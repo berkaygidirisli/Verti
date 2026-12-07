@@ -28,7 +28,7 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | Backend | **No separate process**. The C# host pushes data to the UI over WebView2 messages | Simpler; one process |
 | Wallpaper mode | Window attached behind the desktop icons, and **usable while the icons stay on top**: a low-level mouse hook on its own thread (`Desktop/DesktopMouseWatcher.cs`) sees the mouse over Verti's monitor, and where no icon or window covers Verti the host posts moves and left presses to WebView2's input window (`Chrome_RenderWidgetHostHWND`). A press waits 60 ms and is dropped if Explorer selected an icon with it, or if nothing clickable is under it (the host asks the page: `vertiClickable` in `app.js`), so a held press on empty space draws Explorer's selection box. Wheel and hover go through the page instead (`wheel`, `pointer` messages; `.hovered` stands in for `:hover`), because Chromium hands a posted wheel to the window under the cursor and Windows ends its hover at once. Keys too: while a Verti text field has focus and the desktop is the active window, a low-level keyboard hook (`Desktop/DesktopKeyboard.cs`) posts them to the same window, characters as `WM_CHAR` in the active keyboard layout; Ctrl shortcuts (A, C, X, V, Z, Y) go to the page as `keyCommand`, Win and Alt shortcuts stay with Windows. Verti never leaves its place below the icons; a press anywhere else ends the typing (`blurField`) | Owner wants to use widgets without a hotkey and keep desktop icons visible. The icon layer takes all mouse and key input on the wallpaper itself, so it has to be handed over |
 | Layout mode | **Global hotkey Win + Shift + D**: detaches into a topmost window to move, resize, hide and bring back cards, then goes back | Owner's split: using widgets ≠ arranging them |
-| Music | **Windows media session (SMTC)** first: `GlobalSystemMediaTransportControlsSessionManager` shows now-playing and play/pause/next for *any* player. Owner mostly uses **YouTube Music**. A **Browser** tab shows that; a **YouTube** tab plays the owner's YouTube playlists (YouTube Data API + embedded player). **No Spotify tab** (owner has no Premium) | YouTube Music has no official public API. Spotify dev mode needs Premium and was restricted in Feb 2026; Spotify can't play inside WebView2 (no Widevine) |
+| Music | **Windows media session (SMTC)** first: `GlobalSystemMediaTransportControlsSessionManager` shows now-playing and play/pause/next for *any* player. Owner mostly uses **YouTube Music**. A **Now playing** tab shows that; a **YouTube** tab plays the owner's YouTube playlists (YouTube Data API + embedded player). **No Spotify tab** (owner has no Premium) | YouTube Music has no official public API. Spotify dev mode needs Premium and was restricted in Feb 2026; Spotify can't play inside WebView2 (no Widevine) |
 | Calendar | **Local store always**; **two-way sync with Google Calendar** once a Google account is added in Settings | Works offline; syncs when connected |
 | Home server | CasaOS box running **Glances** (REST API, default port 61208) | No custom agent needed |
 | PC sensors | CPU / RAM / disk via Win32; **GPU load and temperatures via LibreHardwareMonitorLib**. Verti runs **without admin**, so CPU, motherboard and disk temperatures (kernel driver) stay unread | It's a .NET library; asking for admin at every login isn't worth one number |
@@ -177,7 +177,7 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
 4. ✅ **Data layer:** SQLite in the host (Microsoft.Data.Sqlite) for to-dos, plans and events. Move the to-do list off localStorage.
 5. ✅ **Plans widget:** goals with milestones and progress bars; milestones can create to-dos.
 6. ✅ **Calendar:** local events (create/edit in edit mode), week and month views, then **Google Calendar + Google Tasks sync** (OAuth desktop flow, account switching in Settings). Credentials stay out of git (see `.gitignore`).
-7. ✅ **Music:** an SMTC now-playing card with album art and controls (Browser tab), plus a YouTube tab with playlists in YouTube's embedded player.
+7. ✅ **Music:** an SMTC now-playing card with album art and controls (Now playing tab), plus a YouTube tab with playlists in YouTube's embedded player.
 8. ✅ **Devices:**
    - ✅ LibreHardwareMonitorLib for GPU and temperatures, plus top processes (PC) and containers (server)
    - ✅ Home server card through the Glances API (address in Settings)
@@ -218,7 +218,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    - Saved as `{ page, pages: [{ items }] }` in the same file per monitor and orientation; an old file (one list)
      becomes page 1. One wheel gesture turns one page. The YouTube player pauses when its card isn't on screen.
 1. ✅ **Hydration tracker** (Health in the catalog). On the card: today against the daily target, this week's days
-   (Monday first) as bars with the week's total, two quick-add buttons (250 and 500 ml at first) and Undo. "Goal" on
+   (Monday first) as bars with the week's total, two quick-add buttons (250 and 500 ml at first) and Undo. "Set goal" on
    the card sets the target, the buttons' sizes and a reminder (off, or every 30 minutes to 2 hours), a Windows
    notification between 09:00 and 22:00 while under the target. A day starts at midnight. Step 3 may take the reminder
    over.
@@ -233,7 +233,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    at 09:00 for an all-day one, and early ones chosen per event (a day, 2 days, a week, 2 weeks, a month before, at 09:00).
 4. **Open: local music.** A tab on the music card that lists the owner's music folder and plays it in Verti (the
    host serves the files, like the photo folders). Today a folder can only be played in another player (e.g. Media
-   Player) and controlled from the Browser tab.
+   Player) and controlled from the Now playing tab.
 5. **Open: economy and finance tracker** with graphs: gold, currencies, crypto, funds. Open: which items and sources
    (Turkish Central Bank rates, CoinGecko, TEFAS, gold), values in TRY, history kept daily for the graphs.
 6. **Open: astrology.** Open: a daily horoscope, or the sky itself (moon phase, planets), or both.

@@ -61,20 +61,20 @@
     </article>
 
     <article class="card" data-widget="plans">
-      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan">+ New</button></span></header>
+      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan">+ Add</button></span></header>
       <p class="empty" id="plansEmpty">No plans yet. Add a goal and break it into milestones.</p>
       <ul class="plans" id="plansList"></ul>
     </article>
 
     <article class="card" data-widget="subscriptions">
-      <header class="card-head"><h2>Subscriptions</h2><button type="button" class="btn small" id="addSubscription">+ New</button></header>
+      <header class="card-head"><h2>Subscriptions</h2><button type="button" class="btn small" id="addSubscription">+ Add</button></header>
       <p class="subs-total" id="subsTotal"></p>
       <p class="empty" id="subsEmpty">No subscriptions yet. Add the services you pay for.</p>
       <ul class="subs" id="subsList"></ul>
     </article>
 
     <article class="card" data-widget="hydration">
-      <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal">Goal</button></header>
+      <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal">Set goal</button></header>
       <form class="hydration-goal" id="hydrationGoal" hidden>
         <label class="field">Daily target (ml)<input class="text-input" type="number" id="hydrationTarget" min="100" max="10000" step="50"></label>
         <div class="field-row">
@@ -107,7 +107,7 @@
         <h2>Music</h2>
         <span class="head-end">
           <span class="tabs" role="tablist" aria-label="Music source">
-            <button type="button" role="tab" class="tab" id="tabBrowser" aria-selected="true" aria-controls="musicBrowser">Browser</button>
+            <button type="button" role="tab" class="tab" id="tabBrowser" aria-selected="true" aria-controls="musicBrowser">Now playing</button>
             <button type="button" role="tab" class="tab" id="tabYoutube" aria-selected="false" aria-controls="musicYoutube" tabindex="-1">YouTube</button>
           </span>
         </span>
@@ -294,7 +294,7 @@
     <label class="setting-row" for="serverAddress">Home server
       <input id="serverAddress" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
     </label>
-    <label class="setting-row" for="serverPassword">Glances password
+    <label class="setting-row" for="serverPassword">Server password (Glances)
       <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if Glances asks for one">
     </label>
     <button type="button" class="btn small" id="forgetServerPassword" hidden>Forget saved password</button>
@@ -318,7 +318,7 @@
       </div>
       <p class="form-error" id="hotkeyError" role="alert"></p>
     </details>
-    <label class="setting-row">Snap cards up to fill gaps <input type="checkbox" id="snapCards"></label>
+    <label class="setting-row">Move cards up to fill gaps <input type="checkbox" id="snapCards"></label>
     <p class="muted">Off: a card stays where you drop it.</p>
     <label class="setting-row" id="monitorRow" for="monitorSelect" hidden>Monitor <select id="monitorSelect" class="text-input"></select></label>
     <button type="button" class="btn" id="resetLayout">Reset layout</button>

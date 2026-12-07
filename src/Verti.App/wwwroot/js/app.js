@@ -183,7 +183,7 @@ $('themeName').addEventListener('change', (e) => {
 $('deleteTheme').addEventListener('click', (e) => {
   const del = e.currentTarget;
   if (!del.dataset.armed) {
-    Object.assign(del, { textContent: t('Sure? Delete') }).dataset.armed = '1';
+    Object.assign(del, { textContent: t('Delete?') }).dataset.armed = '1';
     return;
   }
   Object.assign(del, { textContent: t('Delete theme') });
@@ -411,7 +411,7 @@ $('addCard').addEventListener('click', () => {
 $('resetLayout').addEventListener('click', (e) => {
   const btn = e.currentTarget;
   if (!btn.dataset.armed) {
-    Object.assign(btn, { textContent: t('Sure? Reset all pages') }).dataset.armed = '1';
+    Object.assign(btn, { textContent: t('Reset all pages?') }).dataset.armed = '1';
     return;
   }
   delete btn.dataset.armed;

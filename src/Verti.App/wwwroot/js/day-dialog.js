@@ -33,7 +33,7 @@ function render() {
     remove.setAttribute('aria-label', t('Remove {0}', ev.title));
     remove.addEventListener('click', () => {
       if (remove.dataset.armed) deleteEvent(ev.id);
-      else Object.assign(remove, { textContent: t('Sure?') }).dataset.armed = '1';
+      else Object.assign(remove, { textContent: t('Delete?') }).dataset.armed = '1';
     });
 
     li.append(open, remove);

@@ -64,7 +64,7 @@ export function initAccounts() {
   const signOut = $('googleSignOut');
   signOut.addEventListener('click', () => {
     if (!signOut.dataset.armed) {
-      Object.assign(signOut, { textContent: t('Sure? Sign out') }).dataset.armed = '1';
+      Object.assign(signOut, { textContent: t('Sign out?') }).dataset.armed = '1';
       setTimeout(() => { delete signOut.dataset.armed; signOut.textContent = t('Sign out'); }, 4000);
       return;
     }

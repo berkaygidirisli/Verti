@@ -80,7 +80,7 @@ async function ensurePlayer() {
       },
       onStateChange: onPlayerState,
       onError: (e) => {
-        $('ytArtist').textContent = t("Can't play this one (YouTube error {0}).", e.data);
+        $('ytArtist').textContent = t("YouTube won't play this video here.");
         // Skip it (e.g. its owner blocked playing it outside YouTube), but don't spin through a list where none plays.
         if (++failures < 10) { userSkip = true; player.nextVideo(); }
       },
