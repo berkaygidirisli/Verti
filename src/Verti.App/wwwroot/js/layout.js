@@ -62,15 +62,15 @@ const TALL = [
 const WIDE = [
   { id: 'clock', x: 0, y: 0, w: 1, h: 5 },
   { id: 'date', x: 0, y: 5, w: 1, h: 2 },
+  { id: 'today', x: 1, y: 0, w: 2, h: HEAD }, // the top band, between the clock and the greeting
   { id: 'greeting', x: 3, y: 0, w: 1, h: HEAD },
   ...below([
     { id: 'calendar', x: 0, y: 0, w: 1, h: 13 },
-    { id: 'today', x: 1, y: 0, w: 1, h: 13 },
+    { id: 'todo', x: 1, y: 0, w: 1, h: 13 },
     { id: 'music', x: 2, y: 0, w: 1, h: 13 },
     { id: 'photos', x: 3, y: 0, w: 1, h: 13 },
     { id: 'week', x: 0, y: 13, w: 2, h: 7 },
-    { id: 'todo', x: 0, y: 20, w: 1, h: 10 },
-    { id: 'plans', x: 1, y: 20, w: 1, h: 10 },
+    { id: 'plans', x: 0, y: 20, w: 2, h: 10 },
     { id: 'pc', x: 2, y: 13, w: 1, h: 17 },
     { id: 'server', x: 3, y: 13, w: 1, h: 17 },
   ]),
@@ -218,10 +218,10 @@ function draw() {
     const card = cards.get(it.id);
     card.hidden = Boolean(it.hidden);
     place(card, it);
+    card.classList.toggle('by-gear', it.y < 2 && it.x + it.w === COLS); // keep its text and buttons clear of the Settings button
     if (BARE.includes(it.id)) {
       card.dataset.align = it.align ?? (it.id === 'greeting' ? 'end' : 'start');
       card.dataset.valign = it.valign ?? 'middle';
-      card.classList.toggle('by-gear', it.y < 2 && it.x + it.w === COLS); // keep the text clear of the Settings button
       card.classList.toggle('selected', it.id === selected);
     }
   }
@@ -281,7 +281,11 @@ const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
 /** From the catalog: into free space on this page, or onto a new page at the end. */
 function add(id) {
   if (!fits(back(items.map((i) => ({ ...i })), id))) {
-    pages.push(empty());
+    // The new page keeps this page's clock and date where they are, so the time stays in view; unless the card needs the room.
+    const fresh = empty();
+    for (const it of items.filter((i) => ['clock', 'date'].includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it);
+    if (!fits(back(fresh.map((i) => ({ ...i })), id))) for (const i of fresh) i.hidden = true;
+    pages.push(fresh);
     page = pages.length - 1;
     items = pages[page];
     back(items, id);
@@ -296,7 +300,9 @@ function add(id) {
 /** Off this page, back into the catalog; an empty page goes away. */
 function remove(id) {
   items.find((i) => i.id === id).hidden = true;
-  if (pages.length > 1 && items.every((i) => i.hidden)) {
+  // A page goes with its last card; the clock, date and greeting alone don't keep it.
+  const left = items.filter((i) => !i.hidden);
+  if (pages.length > 1 && (!left.length || (!BARE.includes(id) && left.every((i) => BARE.includes(i.id))))) {
     pages.splice(page, 1);
     const dir = page < pages.length ? 1 : -1; // the next page takes its place, or the one before when it was last
     page = Math.min(page, pages.length - 1);

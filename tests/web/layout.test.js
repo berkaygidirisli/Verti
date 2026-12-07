@@ -234,11 +234,11 @@ test('A card with no room on the page makes a new page; removing its last card r
   ok($('pageDots').hidden, 'dots with one page');
   editing(true);
   $('catalog').querySelector('button[data-widget="server"]').click();
-  eq(shown(), ['server'], 'cards on the new page');
+  eq(shown(), ['clock', 'date', 'server'], 'cards on the new page: the clock and date come along');
   eq([dots().length, current()], [2, 1], 'dots');
   ok(!document.querySelector('.page-edge.prev').hidden && document.querySelector('.page-edge.next').hidden, 'edge buttons');
   const saved = lastSent('saveLayout');
-  eq([saved.page, saved.pages.length, saved.pages[1].items.map((i) => i.id)], [1, 2, ['server']], 'saved pages');
+  eq([saved.page, saved.pages.length, saved.pages[1].items.map((i) => i.id).sort()], [1, 2, ['clock', 'date', 'server']], 'saved pages');
   card('server').querySelector('.card-hide').click();
   eq([lastSent('saveLayout').page, lastSent('saveLayout').pages.length], [0, 1], 'saved after removing');
   ok($('pageDots').hidden && !card('calendar').hidden, 'not back on page 1');
@@ -307,3 +307,13 @@ test('A page turn slides: the dots change at once, the cards after the old page 
   ok(!card('music').hidden && card('calendar').hidden, 'page 2 not shown after the slide');
   eq(getComputedStyle(card('music')).animationName, 'none', "music's load animation played again");
 }, () => once() && tall());
+
+test('The month fits the calendar card, the device lists scroll, and a card under the Settings button keeps clear of it', () => {
+  host('layout', { saved: null });
+  const cal = card('calendar');
+  ok(cal.scrollHeight <= cal.clientHeight + 1, `the calendar is cut off: ${cal.scrollHeight}px in ${cal.clientHeight}px`);
+  eq(getComputedStyle(card('pc').querySelector('.meters')).overflowY, 'auto', 'This PC list');
+  load({ page: 0, pages: [{ items: [{ id: 'calendar', x: 2, y: 0, w: 2, h: 13 }] }] });
+  ok(card('calendar').classList.contains('by-gear'), 'calendar in the top-right corner not kept clear of the Settings button');
+  host('layout', { saved: null });
+}, once);

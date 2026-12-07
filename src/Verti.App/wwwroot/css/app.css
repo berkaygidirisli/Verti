@@ -110,7 +110,7 @@ button, input { font: inherit; color: inherit; }
 
 /* Long lists inside a card scroll; everything else in the card keeps its size. */
 .card > * { flex-shrink: 0; }
-.card > .agenda, .card > .todo-list, .card > .plans {
+.card > .agenda, .card > .todo-list, .card > .plans, .card > .meters {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -152,9 +152,11 @@ button, input { font: inherit; color: inherit; }
 /* ---------- Calendar ---------- */
 
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
+/* The weeks share the card's height, up to 44px each, so a short card still shows the whole month. */
+.card > .cal-grid { flex: 1 1 auto; min-height: 0; grid-template-rows: auto; grid-auto-rows: minmax(0, 44px); align-content: start; }
 .cal-dow { font-size: 12px; font-weight: 600; color: var(--muted); padding-bottom: 6px; }
 .cal-cell {
-  height: 44px; border: 0; border-radius: 12px; background: transparent;
+  min-height: 0; border: 0; border-radius: 12px; background: transparent;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   font-size: 15px; position: relative;
 }
@@ -511,6 +513,7 @@ body.editing .card-hide {
 /* Header extras make room for the hide button while arranging. */
 body.editing .card-head > :not(h2) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
+.banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
 /* The catalog ("Add card"): cards on no page, by category. */
 .catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; flex-basis: 100%; justify-content: center; }
 .catalog[hidden] { display: none; }
@@ -545,6 +548,7 @@ body.editing .grip::after {
 }
 body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::after { background: var(--accent); opacity: 1; }
 .card.bare.by-gear { padding-right: 48px; }
+.card.by-gear:not(.bare) .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
 .drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: var(--soft); }
 /* A spot that would push a card off the screen: dropping there puts the card back. */
 .drop-hint.blocked {

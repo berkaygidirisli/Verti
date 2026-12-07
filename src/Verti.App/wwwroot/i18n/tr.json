@@ -252,7 +252,7 @@
   "Left": "Sol",
   "Center": "Orta",
   "Right": "Sağ",
-  "Layout · drag to move, corner to resize, × to remove ·": "Düzen · taşımak için sürükleyin, boyut için köşeden çekin, kaldırmak için × ·",
+  "Drag to move, corner to resize, × to remove ·": "Taşımak için sürükleyin, boyut için köşeden çekin, kaldırmak için × ·",
   "Add card": "Kart ekle",
   "Add {0}": "Ekle: {0}",
   "Every card is on a page.": "Bütün kartlar bir sayfada.",
