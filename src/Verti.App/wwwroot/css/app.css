@@ -153,7 +153,7 @@ button, input { font: inherit; color: inherit; }
 .week-slot:is(:hover, .hovered) { background: var(--track); }
 /* Theme pills show their colors: background, card, accent. */
 .pill-dots { display: inline-flex; margin-right: 8px; vertical-align: -1px; }
-.pill-dots span { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); }
+.pill-dots span { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--muted); } /* a dark dot keeps its edge on a dark pill */
 .pill-dots span + span { margin-left: -3px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.small { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
@@ -191,6 +191,7 @@ button, input { font: inherit; color: inherit; }
 /* An empty day is only an outline, so the days with events stand out. */
 .week-slot:not(:has(.event-chip)) { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .week-slot.selected { box-shadow: inset 0 0 0 2px var(--accent); }
+.week-day.today .week-slot.selected { box-shadow: inset 0 0 0 1px var(--line); } /* today is marked by its name; the ring is for another day */
 
 /* ---------- Events ---------- */
 
@@ -229,7 +230,7 @@ button, input { font: inherit; color: inherit; }
 .todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .todo-when { font-size: 12px; color: var(--muted); }
 .todo-item.due .todo-when { color: var(--accent); font-weight: 500; }
-.todo-bell { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; opacity: .35; transition: opacity .2s; } /* faint, so reminders can be found */
+.todo-bell { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; opacity: .6; transition: opacity .2s; } /* quieter than a set one, still easy to find */
 .todo-bell.on { color: var(--accent); opacity: 1; }
 .todo-item:hover .todo-bell, .todo-item.hovered .todo-bell, .todo-bell:focus-visible { opacity: 1; }
 .todo-item.done .todo-bell { display: none; }
@@ -242,7 +243,7 @@ button, input { font: inherit; color: inherit; }
   width: 100%;
   padding: 11px 14px;
   border-radius: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--muted) 50%, var(--line)); /* a field's edge has to show (3:1) */
   background: var(--bg);
 }
 
@@ -402,7 +403,7 @@ body.no-anim .marquee > span { display: inline; }
   .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab,
   .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title { font-size: 14px; }
 }
-.meter-track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,
    which makes the page redo layout and paint on every frame of the glide. */
 .meter-fill { height: 100%; width: 100%; border-radius: 3px; background: var(--accent); transform: translateX(-100%); transition: transform .8s ease; }
@@ -434,6 +435,7 @@ body.no-anim .marquee > span { display: inline; }
 .settings-page { display: flex; flex-direction: column; gap: 28px; }
 .settings-page[hidden] { display: none; }
 .setting-group { display: flex; flex-direction: column; gap: 12px; }
+.setting-group > .btn { align-self: flex-start; }
 .setting-group h3 { font-size: 13px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; min-height: 40px; }
 .setting-row .text-input { max-width: 280px; }
@@ -609,7 +611,7 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
   width: 36px; height: 72px; padding: 0; border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
-  opacity: .25; transition: opacity .25s ease; /* faint while there are more pages; full when the pointer is near */
+  opacity: .6; transition: opacity .25s ease; /* quiet while there are more pages; full when the pointer is near */
 }
 .page-edge:is(:hover, .hovered) .page-btn, .page-btn:focus-visible { opacity: 1; }
 .page-dots {
@@ -617,6 +619,17 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
   display: flex; gap: 0;
 }
 .page-dots[hidden] { display: none; }
+/* Checkboxes in the theme's colours (the browser's own stay grey on Ember and Vice). */
+input[type="checkbox"] {
+  appearance: none; width: 18px; height: 18px; margin: 0; flex-shrink: 0; cursor: pointer;
+  display: inline-grid; place-content: center; border: 2px solid var(--muted); border-radius: 5px; background: transparent;
+}
+input[type="checkbox"]::before {
+  content: ''; width: 10px; height: 10px; background: var(--on-accent); transform: scale(0); transition: transform .12s ease;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::before { transform: scale(1); }
 .page-hint {
   position: fixed; bottom: calc(48px + var(--inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 5;
   margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
@@ -628,7 +641,7 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
   display: flex; align-items: center; justify-content: center;
 }
 .page-dots button::after {
-  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .7;
+  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 1;
   transition: opacity .25s ease, transform .25s ease;
 }
 .page-dots button[aria-current="page"]::after { background: var(--accent); opacity: 1; transform: scale(1.25); }
