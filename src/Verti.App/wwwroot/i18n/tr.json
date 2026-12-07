@@ -1,4 +1,6 @@
 {
+  "Can't reach {0}. Showing the last prices.": "{0} adresine ulaşılamıyor. Son fiyatlar gösteriliyor.",
+  "Can't reach {0}.": "{0} adresine ulaşılamıyor.",
   "My music": "Müziğim",
   "Add a music folder…": "Müzik klasörü ekle…",
   "Library": "Kitaplık",

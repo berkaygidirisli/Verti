@@ -133,6 +133,103 @@ public sealed class MediaNameTests
     public void NamesThePlayer(string aumid, string name) => Assert.Equal(name, MediaService.AppName(aumid));
 }
 
+/// <summary>The finance card's sources (saved answers, so no network) and its store.</summary>
+public sealed class FinanceTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
+
+    [Fact]
+    public void ReadsTruncgilsTurkishNumbers()
+    {
+        var rates = FinanceService.ParseTruncgil("""
+            {"Update_Date":"2026-12-08 00:15:02","USD":{"Alış":"50,9945","Tür":"Döviz","Satış":"51,0136","Değişim":"%0,00"},
+             "gram-altin":{"Satış":"6.195,07","Tür":"Altın","Değişim":"%-0,09","Alış":"6.194,20"},"odd":{"Alış":"-"}}
+            """);
+        Assert.Equal(["USD", "gram-altin"], rates.Keys); // "Update_Date" and a price that is not a number are left out
+        Assert.Equal((50.9945, 0.0), (rates["USD"].Price, rates["USD"].Change!.Value));
+        Assert.Equal((6194.2, -0.09), (rates["gram-altin"].Price, rates["gram-altin"].Change!.Value));
+    }
+
+    [Fact]
+    public void ReadsCoinGecko()
+    {
+        var prices = FinanceService.ParseCoinPrices("""{"bitcoin":{"try":2426815,"try_24h_change":-1.5},"gone":{}}""");
+        Assert.Equal((2426815.0, -1.5), (prices["bitcoin"].Price, prices["bitcoin"].Change!.Value));
+        Assert.False(prices.ContainsKey("gone"));
+
+        var noon = new DateTimeOffset(DateTime.Today.AddDays(-1).AddHours(12)).ToUnixTimeMilliseconds();
+        var history = FinanceService.ParseCoinHistory($$"""{"prices":[[{{noon}},100],[{{noon + 3_600_000}},110],[{{noon + 86_400_000}},120]]}""");
+        Assert.Equal([(DateTime.Today.AddDays(-1), 110.0), (DateTime.Today, 120.0)], history); // the day's last price
+
+        var found = FinanceService.ParseCoinSearch("""{"coins":[{"id":"bitcoin","name":"Bitcoin","symbol":"BTC"},{"id":"","name":"x"}],"exchanges":[]}""");
+        Assert.Equal([("bitcoin", "Bitcoin", "BTC")], found);
+    }
+
+    [Fact]
+    public void KeepsOnePricePerDayAndForgetsAnItemWithItsHoldings()
+    {
+        using var store = new FinanceStore(_db);
+        Assert.True(FinanceStore.TryParseItem(Json("""{"kind":"gold","code":"gram-altin","name":"Gram gold"}"""), out var gold));
+        Assert.True(store.Add(gold));
+        Assert.False(store.Add(gold));
+        var today = DateTime.Today;
+        store.SetPrice(gold.Id, today.AddDays(-1), 6000, null, today.AddDays(-1));
+        store.SetPrice(gold.Id, today, 6100, 0.5, today);
+        store.SetPrice(gold.Id, today, 6194.2, -0.09, today); // a later poll the same day
+        Assert.Equal([6000, 6194.2], store.History(gold.Id, today.AddDays(-6), today).Select(p => p.Price));
+
+        Assert.True(FinanceStore.TryParseHolding(Json("""{"id":"h1","item":"gold:gram-altin","amount":10,"cost":55000.5,"date":"2026-01-02"}"""), today, out var h));
+        store.SaveHolding(h);
+        var state = JsonSerializer.Serialize(store.State(null), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Contains("\"price\":6194.2,\"change\":-0.09", state);
+        Assert.Contains("\"amount\":10,\"cost\":55000.5", state);
+
+        store.Delete(gold.Id);
+        Assert.Empty(store.Items());
+        Assert.Empty(store.Holdings());
+        Assert.Empty(store.History(gold.Id, today.AddDays(-6), today));
+    }
+
+    [Fact]
+    public void AFundPriceTypedInChangesAgainstTheOneBefore()
+    {
+        using var store = new FinanceStore(_db);
+        Assert.True(FinanceStore.TryParseItem(Json("""{"kind":"fund","code":"TTE","name":"TTE"}"""), out var fund));
+        store.Add(fund);
+        var today = DateTime.Today;
+        store.SetManualPrice(fund.Id, today.AddDays(-3), 2, today);
+        store.SetManualPrice(fund.Id, today, 2.5, today);
+        Assert.Equal(25, store.History(fund.Id, today, today).Single().Change!.Value, 6);
+    }
+
+    [Theory]
+    [InlineData("""{"kind":"currency","code":"USD","name":"US dollar"}""", true)]
+    [InlineData("""{"kind":"currency","code":"TRY","name":"Lira"}""", false)] // everything is in TRY already
+    [InlineData("""{"kind":"currency","code":"usd","name":"x"}""", false)]
+    [InlineData("""{"kind":"gold","code":"bilezik","name":"x"}""", false)] // not one the card offers
+    [InlineData("""{"kind":"crypto","code":"bitcoin&x=1","name":"x"}""", false)] // goes into a URL
+    [InlineData("""{"kind":"fund","code":"TTE","name":""}""", false)]
+    [InlineData("""{"kind":"stock","code":"THYAO","name":"x"}""", false)]
+    public void ChecksItemsFromThePage(string json, bool valid) => Assert.Equal(valid, FinanceStore.TryParseItem(Json(json), out _));
+
+    [Theory]
+    [InlineData("""{"id":"h","item":"crypto:bitcoin","amount":0.05,"cost":120000,"date":"2026-01-01"}""", true)]
+    [InlineData("""{"id":"h","item":"crypto:bitcoin","amount":0,"cost":1,"date":"2026-01-01"}""", false)]
+    [InlineData("""{"id":"h","item":"crypto:bitcoin","amount":1,"cost":1.005,"date":"2026-01-01"}""", false)]
+    [InlineData("""{"id":"h","item":"crypto:bitcoin","amount":1,"cost":1,"date":"2999-01-01"}""", false)] // in the future
+    [InlineData("""{"id":"h","item":"crypto:bitcoin","amount":"1","cost":1,"date":"2026-01-01"}""", false)]
+    public void ChecksHoldingsFromThePage(string json, bool valid) =>
+        Assert.Equal(valid, FinanceStore.TryParseHolding(Json(json), new DateTime(2026, 12, 8), out _));
+}
+
 public sealed class TypingTests
 {
     [Theory]

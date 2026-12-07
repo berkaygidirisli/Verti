@@ -34,6 +34,10 @@ public partial class MainWindow : Window
     private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly DispatcherTimer _financeTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private string? _financeError;
+    private bool _financePolling;
     private List<Track> _tracks = [];
     private bool _musicScanning, _musicAgain;
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -96,6 +100,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
+        _financeTimer.Tick += (_, _) => { if (!_paused) PollFinance(); };
         _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); RemindOfTodos(); RemindOfEvents(); };
     }
 
@@ -223,6 +228,7 @@ public partial class MainWindow : Window
         DebugLog.Write("Explorer took the window or WebView2 down; relaunching");
         _statsTimer.Stop();
         _serverTimer.Stop();
+        _financeTimer.Stop();
         _reminderTimer.Stop();
         _tray?.Dispose();
         for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
@@ -385,6 +391,7 @@ public partial class MainWindow : Window
         UpdateMemoryLevel();
         _statsTimer.Start();
         _serverTimer.Start();
+        _financeTimer.Start();
         _reminderTimer.Start();
         if (_settings.EmberAtNight) Locate();
         await _media.StartAsync();
@@ -655,6 +662,41 @@ public partial class MainWindow : Window
         catch (UnauthorizedAccessException) { e.Response = env.CreateWebResourceResponse(null, 403, "Forbidden", ""); }
     }
 
+    /// <summary>Sends the finance card's state, fetches the latest prices, keeps them as today's and sends it again.</summary>
+    private async void PollFinance()
+    {
+        Post("finance", _finance.State(_financeError));
+        var items = _finance.Items();
+        if (_financePolling || items.Count == 0) return;
+        _financePolling = true;
+        try
+        {
+            var (prices, error) = await FinanceService.Fetch(items);
+            var now = DateTime.Now;
+            foreach (var (id, (price, change)) in prices)
+                if (_finance.Has(id)) _finance.SetPrice(id, now.Date, price, change, now); // not one removed while this ran
+            _financeError = error;
+        }
+        finally { _financePolling = false; }
+        Post("finance", _finance.State(_financeError));
+    }
+
+    /// <summary>A coin just added: its past year, so its graph is full at once. Today's price comes from the next poll.</summary>
+    private async void FillCoinHistory(FinanceItem coin)
+    {
+        var today = DateTime.Today;
+        foreach (var (day, price) in await FinanceService.CoinHistory(coin.Code))
+            if (day < today && _finance.Has(coin.Id)) _finance.SetPrice(coin.Id, day, price, null, day);
+        Post("finance", _finance.State(_financeError));
+    }
+
+    /// <summary>Sends the coins matching a search; `query` as the page sent it, so it can drop answers to older searches.</summary>
+    private async void SearchCoins(string query, string text)
+    {
+        var found = await FinanceService.SearchCoins(text);
+        Post("cryptoResults", new { query, items = found?.Select(c => new { c.Id, c.Name, c.Symbol }), error = found is null ? Strings.T("Can't reach {0}.", "CoinGecko") : null });
+    }
+
     /// <summary>Sends the home server's status; nothing while no address is set and nothing was shown.</summary>
     private async void PollServer()
     {
@@ -724,6 +766,7 @@ public partial class MainWindow : Window
                 _google.SyncNow();
                 _media.Refresh();
                 PollServer();
+                PollFinance();
                 break;
 
             case "mediaControl" when data.ValueKind == JsonValueKind.Object:
@@ -953,6 +996,58 @@ public partial class MainWindow : Window
                 Post("subscriptions", _subscriptions.State());
                 break;
 
+            case "getFinance":
+                Post("finance", _finance.State(_financeError));
+                break;
+
+            case "saveFinanceItem":
+                if (FinanceStore.TryParseItem(data, out var financeItem))
+                {
+                    if (_finance.Add(financeItem) && financeItem.Kind == "crypto") FillCoinHistory(financeItem);
+                    PollFinance();
+                }
+                else DebugLog.Write("rejected an invalid finance item from the UI");
+                break;
+
+            case "deleteFinanceItem" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var financeId) && financeId.ValueKind == JsonValueKind.String)
+                    _finance.Delete(financeId.GetString()!);
+                Post("finance", _finance.State(_financeError));
+                break;
+
+            case "saveHolding":
+                if (FinanceStore.TryParseHolding(data, DateTime.Today, out var holding) && _finance.Has(holding.Item)) _finance.SaveHolding(holding);
+                else DebugLog.Write("rejected an invalid holding from the UI");
+                Post("finance", _finance.State(_financeError));
+                break;
+
+            case "deleteHolding" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var holdingId) && holdingId.ValueKind == JsonValueKind.String)
+                    _finance.DeleteHolding(holdingId.GetString()!);
+                Post("finance", _finance.State(_financeError));
+                break;
+
+            case "setFundPrice":
+                if (FinanceStore.TryParseManualPrice(data, DateTime.Today, out var fund, out var fundDay, out var fundPrice) && _finance.Has(fund))
+                    _finance.SetManualPrice(fund, fundDay, fundPrice, DateTime.Now);
+                else DebugLog.Write("rejected an invalid fund price from the UI");
+                Post("finance", _finance.State(_financeError));
+                break;
+
+            case "getFinanceHistory" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var historyId) && historyId.ValueKind == JsonValueKind.String
+                    && data.TryGetProperty("days", out var days) && days.TryGetInt32(out var dayCount) && dayCount is 7 or 30 or 365)
+                {
+                    var item = historyId.GetString()!;
+                    Post("financeHistory", new { id = item, days = dayCount, points = _finance.History(item, DateTime.Today.AddDays(1 - dayCount), DateTime.Today).Select(p => new { p.Date, p.Price }) });
+                }
+                break;
+
+            case "searchCrypto" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("query", out var query) && query.ValueKind == JsonValueKind.String && query.GetString()!.Trim() is { Length: > 0 and <= 50 } text)
+                    SearchCoins(query.GetString()!, text);
+                break;
+
             case "getPlans":
                 Post("plans", new { items = _plans.All() });
                 break;
@@ -1116,6 +1211,7 @@ public partial class MainWindow : Window
     {
         _statsTimer.Stop();
         _serverTimer.Stop();
+        _financeTimer.Stop();
         _reminderTimer.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
@@ -1126,6 +1222,7 @@ public partial class MainWindow : Window
         _hydration.Dispose();
         _subscriptions.Dispose();
         _music.Dispose();
+        _finance.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }
