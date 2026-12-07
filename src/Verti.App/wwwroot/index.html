@@ -131,6 +131,17 @@
           <p class="muted" id="astroLocateText"></p>
           <button type="button" class="btn small" id="astroLocateBtn">Use my location</button>
         </div>
+        <button type="button" class="btn small" id="astroPlaceBtn" aria-expanded="false" aria-controls="astroPlace" hidden>Choose a place</button>
+        <div class="astro-place" id="astroPlace" hidden>
+          <label class="field">City or town<input class="text-input" type="search" id="astroPlaceQuery" maxlength="100" autocomplete="off" spellcheck="false"></label>
+          <p class="muted" id="astroPlaceStatus" role="status"></p>
+          <ul class="astro-places" id="astroPlaces"></ul>
+          <div class="astro-place-actions">
+            <button type="button" class="btn small quiet" id="astroPlaceClear">Remove place</button>
+            <button type="button" class="btn small" id="astroPlaceCancel">Cancel</button>
+          </div>
+          <p class="muted">Places: Open-Meteo</p>
+        </div>
       </div>
     </article>
 

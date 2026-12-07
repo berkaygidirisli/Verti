@@ -2,7 +2,7 @@
 // planets with their signs and retrogrades, the coming new and full moons and eclipses, and sunrise and sunset.
 // All worked out on this PC (js/sky.js). The reading is fixed texts chosen by the sky, not a written horoscope.
 import * as bridge from '../bridge.js';
-import { t, locale, pct, time } from '../i18n.js';
+import { t, lang, locale, pct, time } from '../i18n.js';
 import { SIGNS, sunSign, sky, upcoming } from '../sky.js';
 import { dayKey } from './calendar.js';
 
@@ -57,8 +57,10 @@ const RETROGRADE = {
   Saturn: 'Saturn is retrograde: a good time to revisit rules and old duties.',
 };
 
-let settings = { birthDate: '', sun: null };
+let settings = { birthDate: '', sun: null, place: null };
 let locating = ''; // after "Use my location": 'finding', then 'failed' if Windows gave none
+let search = 0; // the latest place search; answers to older ones are dropped
+let searchTimer = 0;
 
 /** Which of the eight phases: 0 new, 2 first quarter, 4 full, 6 last quarter, the odd ones between. */
 export const phaseIndex = (phase) => Math.round(phase / 45) % 8;
@@ -123,26 +125,52 @@ function render() {
   }));
 
   const sun = settings.sun;
-  $('astroSun').textContent = sun ? t('Sunrise {0} · sunset {1}', time(sun.rise), time(sun.set)) : '';
+  $('astroSun').textContent = sun ? t('Sunrise {0} · sunset {1}', time(sun.rise), time(sun.set)) + (settings.place ? ` · ${settings.place.name}` : '') : '';
   $('astroLocate').hidden = !bridge.isHosted || !sun || sun.located;
   $('astroLocateText').textContent = locating === 'failed'
     ? t("Windows didn't give a location. Turn it on in Windows Settings → Privacy & security → Location, then try again.")
-    : t('Rough times. Verti can use Windows location for sunrise and sunset where you are.');
+    : t('Rough times. Choose your place, or let Verti use Windows location.');
   $('astroLocateBtn').disabled = locating === 'finding';
   $('astroLocateBtn').textContent = locating === 'finding' ? t('Finding your location…') : t('Use my location');
+  $('astroPlaceBtn').hidden = !bridge.isHosted || !$('astroPlace').hidden;
+  $('astroPlaceBtn').textContent = settings.place ? t('Change place') : t('Choose a place');
+}
+
+/** Up to 8 places matching `query`, from Open-Meteo's free place search (only the typed text is sent). */
+async function findPlaces(query) {
+  const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=${lang}&format=json`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const places = ((await res.json()).results ?? []).map((p) => ({
+    name: p.name, lat: p.latitude, lon: p.longitude,
+    where: [...new Set([p.name, p.admin1, p.country].filter(Boolean))].join(', '),
+  }));
+  return places.filter((p, i) => places.findIndex((q) => q.where === p.where) === i); // villages of one name in one region read the same
+}
+
+function showPicker(open) {
+  $('astroPlace').hidden = !open;
+  $('astroPlaceBtn').setAttribute('aria-expanded', String(open));
+  clearTimeout(searchTimer);
+  search++;
+  $('astroPlaceQuery').value = '';
+  $('astroPlaces').replaceChildren();
+  $('astroPlaceStatus').textContent = '';
+  $('astroPlaceClear').hidden = !settings.place;
+  render();
+  (open ? $('astroPlaceQuery') : $('astroPlaceBtn')).focus();
 }
 
 /** From the settings: the birth date (for the sign) and today's sunrise and sunset. */
-export function setAstrologySettings({ birthDate = '', sun = null }) {
-  const same = birthDate === settings.birthDate && JSON.stringify(sun) === JSON.stringify(settings.sun);
+export function setAstrologySettings({ birthDate = '', sun = null, place = null }) {
+  const same = birthDate === settings.birthDate && JSON.stringify(sun) === JSON.stringify(settings.sun) && JSON.stringify(place) === JSON.stringify(settings.place);
   if (same && locating !== 'finding') return;
   if (locating === 'finding') locating = sun?.located ? '' : 'failed'; // the host answers "locate" with settings
-  settings = { birthDate, sun };
+  settings = { birthDate, sun, place };
   render();
 }
 
-/** `onBirthDate` saves a birth date typed on the card (the setting). */
-export function initAstrology({ onBirthDate }) {
+/** `onBirthDate` saves a birth date typed on the card, `onPlace` a place chosen on it ({ name, lat, lon }, or null). */
+export function initAstrology({ onBirthDate, onPlace }) {
   const input = $('astroBirth');
   input.max = dayKey(new Date());
   input.addEventListener('change', () => {
@@ -152,6 +180,36 @@ export function initAstrology({ onBirthDate }) {
     locating = 'finding';
     bridge.send('locate');
     render();
+  });
+  $('astroPlaceBtn').addEventListener('click', () => showPicker(true));
+  $('astroPlaceCancel').addEventListener('click', () => showPicker(false));
+  $('astroPlaceClear').addEventListener('click', () => {
+    onPlace(null);
+    showPicker(false);
+  });
+  $('astroPlaceQuery').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const query = $('astroPlaceQuery').value.trim();
+    const mine = ++search;
+    $('astroPlaces').replaceChildren();
+    $('astroPlaceStatus').textContent = '';
+    if (query.length < 2) return;
+    searchTimer = setTimeout(async () => {
+      $('astroPlaceStatus').textContent = t('Searching…');
+      const found = await findPlaces(query).catch(() => null);
+      if (mine !== search) return;
+      $('astroPlaceStatus').textContent = !found ? t("Can't reach {0}.", 'Open-Meteo') : found.length ? '' : t('No places found.');
+      $('astroPlaces').replaceChildren(...(found ?? []).map((p) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: p.where });
+        b.addEventListener('click', () => {
+          onPlace({ name: p.name, lat: p.lat, lon: p.lon });
+          showPicker(false);
+        });
+        const li = document.createElement('li');
+        li.append(b);
+        return li;
+      }));
+    }, 400);
   });
   render();
   setInterval(render, 30 * 60e3); // the Moon moves about a degree in two hours

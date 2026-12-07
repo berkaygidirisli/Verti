@@ -116,7 +116,9 @@ public partial class MainWindow : Window
         _ => "F4EFE4",
     };
 
-    private (DateTime Rise, DateTime Set) Sun() => SunTimes.For(DateTime.Now, _where);
+    private (DateTime Rise, DateTime Set) Sun() => SunTimes.For(DateTime.Now, Where);
+    /// <summary>The place chosen on the astrology card, else Windows location, else none.</summary>
+    private (double Lat, double Lon)? Where => _settings.Place is { } p ? (p.Lat, p.Lon) : _where;
 
     private bool IsNight()
     {
@@ -723,7 +725,8 @@ public partial class MainWindow : Window
         background = (_background = CurrentBackground()) is { } bg ? new { key = bg.Key, fit = bg.Fit } : null,
         _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards, _settings.EventRemind, _settings.BirthDate,
         night = _night,
-        sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
+        sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = Where is not null },
+        _settings.Place,
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
         monitor = _monitorDevice,
         // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
@@ -1118,6 +1121,12 @@ public partial class MainWindow : Window
                 if (Flag("snapCards") is { } snapCards) _settings.SnapCards = snapCards;
                 if (data.TryGetProperty("eventRemind", out var er) && er.ValueKind == JsonValueKind.Number && er.TryGetInt32(out var eventRemind)
                     && EventStore.RemindChoices.Contains(eventRemind)) _settings.EventRemind = eventRemind;
+                if (data.TryGetProperty("place", out var placeData) && SettingsStore.TryParsePlace(placeData, out var place))
+                {
+                    _settings.Place = place;
+                    _night = IsNight();
+                    Post("settings", SettingsMessage()); // new sunrise and sunset
+                }
                 if (data.TryGetProperty("birthDate", out var birth) && birth.ValueKind == JsonValueKind.String && SettingsStore.IsBirthDate(birth.GetString()!))
                     _settings.BirthDate = birth.GetString()!;
                 if (data.TryGetProperty("dateFormat", out var dateFormat) && dateFormat.GetString() is "long" or "medium" or "short")

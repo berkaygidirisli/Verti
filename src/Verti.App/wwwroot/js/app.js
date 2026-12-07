@@ -466,7 +466,7 @@ initPlans();
 initHydration();
 initSubscriptions();
 initFinance();
-initAstrology({ onBirthDate: (birthDate) => saveSettings({ birthDate }) });
+initAstrology({ onBirthDate: (birthDate) => saveSettings({ birthDate }), onPlace: (place) => saveSettings({ place }) });
 initMusic();
 initServer();
 initPhotos();

@@ -1,5 +1,11 @@
 {
-  "Rough times. Verti can use Windows location for sunrise and sunset where you are.": "Yaklaşık saatler. Verti, bulunduğunuz yerin gün doğumu ve batımı için Windows konumunu kullanabilir.",
+  "Rough times. Choose your place, or let Verti use Windows location.": "Yaklaşık saatler. Yerinizi seçin ya da Verti Windows konumunu kullansın.",
+  "Choose a place": "Yer seç",
+  "Change place": "Yeri değiştir",
+  "City or town": "Şehir ya da ilçe",
+  "Remove place": "Yeri kaldır",
+  "No places found.": "Yer bulunamadı.",
+  "Places: Open-Meteo": "Yerler: Open-Meteo",
   "Use my location": "Konumumu kullan",
   "Finding your location…": "Konumunuz bulunuyor…",
   "Windows didn't give a location. Turn it on in Windows Settings → Privacy & security → Location, then try again.": "Windows bir konum vermedi. Windows Ayarları → Gizlilik ve güvenlik → Konum'dan açıp yeniden deneyin.",

@@ -311,6 +311,23 @@ public sealed class BirthDateTests
     public void BirthDateCannotBeInTheFuture() => Assert.False(SettingsStore.IsBirthDate(DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")));
 }
 
+public sealed class PlaceTests
+{
+    [Theory]
+    [InlineData("null", true, null)]
+    [InlineData("""{ "name": " İstanbul ", "lat": 41.01, "lon": 28.95 }""", true, "İstanbul")]
+    [InlineData("""{ "name": "", "lat": 41, "lon": 28 }""", false, null)]
+    [InlineData("""{ "name": "Nowhere", "lat": 91, "lon": 28 }""", false, null)]
+    [InlineData("""{ "name": "Nowhere", "lat": 41, "lon": -181 }""", false, null)]
+    [InlineData("""{ "name": "Nowhere", "lat": "41", "lon": 28 }""", false, null)]
+    [InlineData("\"İstanbul\"", false, null)]
+    public void PlaceNeedsANameAndARealPosition(string json, bool valid, string? name)
+    {
+        Assert.Equal(valid, SettingsStore.TryParsePlace(JsonDocument.Parse(json).RootElement, out var place));
+        Assert.Equal(name, place?.Name);
+    }
+}
+
 public sealed class SafeWriteTests
 {
     [Fact]

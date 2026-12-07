@@ -47,6 +47,8 @@ public sealed class AppSettings
     public bool EmberAtNight { get; set; }
     /// <summary>Sunrise and sunset from Windows location even without EmberAtNight (asked for on the astrology card).</summary>
     public bool UseLocation { get; set; }
+    /// <summary>A place chosen on the astrology card for sunrise and sunset; it wins over Windows location. Null = none.</summary>
+    public Place? Place { get; set; }
     /// <summary>Animations stop when Windows' "Animation effects" is off (prefers-reduced-motion).</summary>
     public bool FollowReducedMotion { get; set; } = true;
     /// <summary>Animations and polling pause while a fullscreen app, game or presentation is in front.</summary>
@@ -113,6 +115,19 @@ public static class SettingsStore
         return new AppSettings();
     }
 
+    /// <summary>A place the page may save: null (none), or a name of 1–100 characters with a real latitude and longitude.</summary>
+    public static bool TryParsePlace(JsonElement e, out Place? place)
+    {
+        place = null;
+        if (e.ValueKind == JsonValueKind.Null) return true;
+        if (e.ValueKind != JsonValueKind.Object
+            || !e.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String || n.GetString()!.Trim() is not { Length: >= 1 and <= 100 } name
+            || !e.TryGetProperty("lat", out var la) || la.ValueKind != JsonValueKind.Number || !la.TryGetDouble(out var lat) || lat is < -90 or > 90
+            || !e.TryGetProperty("lon", out var lo) || lo.ValueKind != JsonValueKind.Number || !lo.TryGetDouble(out var lon) || lon is < -180 or > 180) return false;
+        place = new Place(name, lat, lon);
+        return true;
+    }
+
     /// <summary>A birth date the page may save: "" (none), or a real `YYYY-MM-DD` from 1900 to today.</summary>
     public static bool IsBirthDate(string text) => text == ""
         || DateTime.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
@@ -136,3 +151,6 @@ public static class SettingsStore
         File.Move(temp, path, overwrite: true);
     }
 }
+
+/// <summary>A place on Earth by name, for sunrise and sunset.</summary>
+public sealed record Place(string Name, double Lat, double Lon);

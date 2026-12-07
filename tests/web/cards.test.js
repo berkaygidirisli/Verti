@@ -354,6 +354,41 @@ test('Astrology: "Use my location" asks the host, says so while it looks, and sa
   eq([$('astroLocate').hidden, $('astroSun').textContent], [true, 'Sunrise 07:48 · sunset 16:39'], 'located');
 }, once);
 
+test('Astrology: choose a place by searching, change it, remove it; a failed search says so', async () => {
+  host('settings', { sun: { rise: '07:00', set: '19:00', located: false }, place: null });
+  const button = $('astroPlaceBtn');
+  eq([button.hidden, button.textContent], [false, 'Choose a place'], 'button');
+  button.click();
+  ok(!$('astroPlace').hidden && button.hidden && $('astroPlaceClear').hidden, 'picker not open');
+  const realFetch = window.fetch;
+  let asked = '';
+  window.fetch = async (url) => {
+    asked = url;
+    const twin = { name: 'Ankara', admin1: 'Androy', country: 'Madagascar', latitude: -25, longitude: 46 };
+    return { ok: true, json: async () => ({ results: [{ name: 'İstanbul', admin1: 'İstanbul', country: 'Türkiye', latitude: 41.01, longitude: 28.95 }, twin, { ...twin, latitude: -25.1 }] }) };
+  };
+  try {
+    const type = async (text) => { $('astroPlaceQuery').value = text; $('astroPlaceQuery').dispatchEvent(new Event('input')); await wait(500); };
+    await type('Ist');
+    ok(asked.startsWith('https://geocoding-api.open-meteo.com/v1/search?name=Ist&') && asked.includes('language=en'), `asked ${asked}`);
+    eq(texts('#astroPlaces button'), ['İstanbul, Türkiye', 'Ankara, Androy, Madagascar'], 'results, the same name in one region once');
+    $('astroPlaces').querySelector('button').click();
+    eq(lastSent('saveSettings').place, { name: 'İstanbul', lat: 41.01, lon: 28.95 }, 'saved');
+    ok($('astroPlace').hidden, 'picker still open');
+    host('settings', { sun: { rise: '07:48', set: '16:39', located: true }, place: { name: 'İstanbul', lat: 41.01, lon: 28.95 } });
+    eq([$('astroSun').textContent, button.textContent, $('astroLocate').hidden], ['Sunrise 07:48 · sunset 16:39 · İstanbul', 'Change place', true], 'with a place');
+    button.click();
+    window.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await type('Ankara');
+    eq($('astroPlaceStatus').textContent, "Can't reach Open-Meteo.", 'offline');
+    $('astroPlaceClear').click();
+    eq(lastSent('saveSettings').place, null, 'removed');
+  } finally {
+    window.fetch = realFetch;
+  }
+  host('settings', { place: null, sun: { rise: '07:00', set: '19:00', located: false } });
+}, once);
+
 test('Astrology: the reading follows the Moon from your sign, its phase, then a planet in your sign before a retrograde', async () => {
   const { reading, phaseIndex } = await import('/js/widgets/astrology.js');
   const sky = (moon, phase, planets = {}) => ({ phase, bodies: ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'].map((name) => ({ name, sign: name === 'Moon' ? moon : planets[name]?.sign ?? 'cancer', retrograde: planets[name]?.retrograde ?? false })) });
