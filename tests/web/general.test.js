@@ -13,7 +13,7 @@ test('Themes: Ember and Cream colour the page, Ember after sunset only at night'
   host('settings', { night: true });
   eq(document.documentElement.dataset.theme, 'ember', 'theme at night');
   host('settings', { emberAtNight: false, night: false });
-  eq([token('bg'), token('accent')], ['#F4EFE4', '#85683F'], 'Cream');
+  eq([token('bg'), token('accent')], ['#F4EFE4', '#7A5E37'], 'Cream');
 }, once);
 
 test('Themes: Vice, and any number of own themes: new, colour, rename, delete', () => {
@@ -55,6 +55,7 @@ test('Themes: Vice, and any number of own themes: new, colour, rename, delete', 
   eq([saved.customThemes.map((c) => c.name), saved.theme], [['Theme 1'], 'cream'], 'deleted');
   host('settings', { ...saved, customThemes: [] });
   eq([...$('themePills').querySelectorAll('.pill')].map((p) => p.textContent), ['Cream', 'Ember', 'Vice', '+ New theme'], 'pills');
+  eq([...document.querySelectorAll('[data-theme="ember"] .pill-dots span')].map((d) => getComputedStyle(d).backgroundColor), ['rgb(28, 28, 28)', 'rgb(38, 38, 38)', 'rgb(255, 122, 26)'], 'Ember pill colors');
 }, once);
 
 test('Clock: 24-hour and 12-hour, and the date formats', () => {

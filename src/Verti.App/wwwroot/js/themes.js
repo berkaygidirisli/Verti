@@ -7,7 +7,7 @@ export const themes = {
     line: '#E4DCCB',
     text: '#45433F',
     muted: '#69665F',
-    accent: '#85683F',
+    accent: '#7A5E37',
     'on-accent': '#FFFFFF',
     track: '#ECE5D6',
     soft: '#EFE7D6',

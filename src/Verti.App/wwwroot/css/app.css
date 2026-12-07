@@ -5,7 +5,7 @@
   --line: #E4DCCB;
   --text: #45433F;
   --muted: #69665F;
-  --accent: #85683F;
+  --accent: #7A5E37;
   --on-accent: #FFFFFF;
   --track: #ECE5D6;
   --soft: #EFE7D6;
@@ -148,6 +148,13 @@ button, input { font: inherit; color: inherit; }
 .btn { border-radius: 12px; }
 .pill { border-radius: 999px; }
 .pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* Hover (.hovered on the wallpaper): a soft fill shows what takes a click. */
+:is(.btn:not(.primary), .pill:not([aria-pressed="true"]), .icon-btn, .cal-cell:not(.today)):is(:hover, .hovered) { background: var(--soft); }
+.week-slot:is(:hover, .hovered) { background: var(--track); }
+/* Theme pills show their colors: background, card, accent. */
+.pill-dots { display: inline-flex; margin-right: 8px; vertical-align: -1px; }
+.pill-dots span { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); }
+.pill-dots span + span { margin-left: -3px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.small { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
 .icon-btn.small { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; line-height: 1; }
@@ -219,7 +226,7 @@ button, input { font: inherit; color: inherit; }
 .todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .todo-when { font-size: 12px; color: var(--muted); }
 .todo-item.due .todo-when { color: var(--accent); font-weight: 500; }
-.todo-bell { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s; }
+.todo-bell { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; opacity: .35; transition: opacity .2s; } /* faint, so reminders can be found */
 .todo-bell.on { color: var(--accent); opacity: 1; }
 .todo-item:hover .todo-bell, .todo-item.hovered .todo-bell, .todo-bell:focus-visible { opacity: 1; }
 .todo-item.done .todo-bell { display: none; }
@@ -358,7 +365,7 @@ body.no-anim .marquee > span { display: inline; }
 .repeat-one { position: absolute; top: 5px; right: 5px; font: 600 10px var(--font-display); display: none; }
 .music-btn.track .repeat-one { display: block; }
 .music-volume { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.music-volume input { flex: 1; min-width: 0; height: 16px; margin: 0; accent-color: var(--accent); }
+.music-volume input { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: var(--accent); }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Meters ---------- */
@@ -504,7 +511,7 @@ textarea.text-input { resize: vertical; }
   font-size: 14px;
 }
 .edit-banner button { border: 0; border-radius: 8px; padding: 6px 12px; background: var(--on-accent); color: var(--accent); font-weight: 600; cursor: pointer; }
-body.editing .card { outline: 2px dashed var(--line); outline-offset: 4px; }
+body.editing .card { outline: 2px dashed var(--muted); outline-offset: 4px; } /* bounds matter while arranging */
 body.editing .card-head { cursor: grab; touch-action: none; }
 .resize-handle { display: none; }
 body.editing .resize-handle {
@@ -527,6 +534,8 @@ body.editing .card-hide {
 body.editing .card-head > :not(h2) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
 .banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
+.banner-note { font-weight: 600; opacity: 1; }
+.banner-note[hidden] { display: none; }
 /* The catalog ("Add card"): cards on no page, by category. */
 .catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; flex-basis: 100%; justify-content: center; }
 .catalog[hidden] { display: none; }
@@ -587,20 +596,20 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
   width: 36px; height: 72px; padding: 0; border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
-  opacity: 0; transition: opacity .25s ease;
+  opacity: .25; transition: opacity .25s ease; /* faint while there are more pages; full when the pointer is near */
 }
 .page-edge:is(:hover, .hovered) .page-btn, .page-btn:focus-visible { opacity: 1; }
 .page-dots {
   position: fixed; bottom: calc(12px + var(--inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 5;
-  display: flex; gap: 4px;
+  display: flex; gap: 0;
 }
 .page-dots[hidden] { display: none; }
 .page-dots button {
-  width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer;
+  width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
 .page-dots button::after {
-  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .45;
+  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .7;
   transition: opacity .25s ease, transform .25s ease;
 }
 .page-dots button[aria-current="page"]::after { background: var(--accent); opacity: 1; transform: scale(1.25); }

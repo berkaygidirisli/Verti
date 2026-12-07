@@ -83,7 +83,13 @@ function syncSettingsUi() {
       Object.assign(document.createElement('button'), { type: 'button', className: 'pill own new', textContent: t('+ New theme'), hidden: state.customThemes.length >= 50 }));
     state.customThemes.forEach((c, i) => { pills.querySelectorAll('.own')[i].dataset.theme = c.id; });
   }
-  for (const pill of pills.querySelectorAll('.pill:not(.new)')) pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
+  for (const pill of pills.querySelectorAll('.pill:not(.new)')) {
+    pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
+    // Its colors, so a theme can be seen before it is picked (and an own theme's follow its editor).
+    const dots = pill.querySelector('.pill-dots') ?? pill.insertAdjacentElement('afterbegin', Object.assign(document.createElement('span'), { className: 'pill-dots', ariaHidden: 'true', innerHTML: '<span></span><span></span><span></span>' }));
+    const c = themes[pill.dataset.theme];
+    if (c) ['bg', 'card', 'accent'].forEach((k, i) => { dots.children[i].style.background = c[k]; });
+  }
   const own = currentCustom();
   $('themeEditor').hidden = !own;
   if (own) {

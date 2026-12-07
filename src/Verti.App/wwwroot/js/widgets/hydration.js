@@ -20,7 +20,7 @@ function render(s) {
     b.textContent = `+${ml(size)}`;
     b.dataset.ml = size;
   });
-  $('hydrationUndo').disabled = !s.canUndo;
+  $('hydrationUndo').hidden = !s.canUndo; // nothing to undo: not shown, rather than a button that looks like text
 
   const top = Math.max(s.target, ...s.week);
   const today = dayKey(new Date());

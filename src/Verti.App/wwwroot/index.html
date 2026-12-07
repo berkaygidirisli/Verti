@@ -15,6 +15,7 @@
   <button type="button" id="doneEditing">Done</button>
   <span class="align-tools" id="alignTools" hidden></span>
   <span class="catalog" id="catalog" hidden></span>
+  <small class="banner-hint banner-note" id="bannerNote" role="status" hidden></small>
   <small class="banner-hint">Drag to move, corner to resize, × to remove · <span id="bannerHotkey">Win + Shift + D</span></small>
   <small id="attachInfo" hidden></small>
 </div>
@@ -272,6 +273,12 @@
     <label class="setting-row" for="dateFormat">Date format
       <select id="dateFormat" class="text-input"><option value="long"></option><option value="medium"></option><option value="short"></option></select>
     </label>
+    <p class="muted">Move and resize the clock, date and greeting in layout mode, like the cards.</p>
+  </section>
+  </div>
+  <div class="settings-page" id="page-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
+  <section class="setting-group">
+    <h3>Calendar</h3>
     <label class="setting-row" for="eventRemind">Event reminders
       <select id="eventRemind" class="text-input">
         <option value="0">Off</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option>
@@ -279,13 +286,7 @@
       </select>
     </label>
     <p class="muted">All-day events are reminded of at 09:00. Earlier reminders (a day to a month before) are set on each event.</p>
-    <label class="setting-row" for="userName">Your name
-      <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
-    </label>
-    <p class="muted">Move and resize the clock, date and greeting in layout mode, like the cards.</p>
   </section>
-  </div>
-  <div class="settings-page" id="page-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
   <section class="setting-group">
     <h3>Photo album</h3>
     <ul class="folder-list" id="photoFolders"></ul>
@@ -353,6 +354,9 @@
     <label class="setting-row" id="pauseRow">Pause when a fullscreen app or game runs <input type="checkbox" id="pauseFullscreen"></label>
   </section>
   <section class="setting-group">
+    <label class="setting-row" for="userName">Your name
+      <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
+    </label>
     <label class="setting-row" id="startupRow">Start with Windows <input type="checkbox" id="startupToggle"></label>
     <label class="setting-row" for="languageSelect">Language
       <select id="languageSelect" class="text-input"><option value="en">English</option><option value="tr" lang="tr">Türkçe</option></select>

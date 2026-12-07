@@ -278,6 +278,15 @@ const back = (list, id) => {
 };
 const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
 
+// A short note in the banner, e.g. that a card went onto a new page.
+let noteTimer = 0;
+function note(text) {
+  const el = document.getElementById('bannerNote');
+  Object.assign(el, { textContent: text, hidden: false });
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { el.hidden = true; }, 5000);
+}
+
 /** From the catalog: into free space on this page, or onto a new page at the end. */
 function add(id) {
   if (!fits(back(items.map((i) => ({ ...i })), id))) {
@@ -290,6 +299,7 @@ function add(id) {
     items = pages[page];
     back(items, id);
     slide(1);
+    note(t('Added on a new page ({0})', pages.length));
   } else {
     back(items, id);
     render();

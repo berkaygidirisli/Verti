@@ -235,6 +235,7 @@ test('A card with no room on the page makes a new page; removing its last card r
   editing(true);
   $('catalog').querySelector('button[data-widget="server"]').click();
   eq(shown(), ['clock', 'date', 'server'], 'cards on the new page: the clock and date come along');
+  eq([$('bannerNote').hidden, $('bannerNote').textContent], [false, 'Added on a new page (2)'], 'banner note');
   eq([dots().length, current()], [2, 1], 'dots');
   ok(!document.querySelector('.page-edge.prev').hidden && document.querySelector('.page-edge.next').hidden, 'edge buttons');
   const saved = lastSent('saveLayout');

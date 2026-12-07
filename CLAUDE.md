@@ -45,7 +45,7 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | line | #E4DCCB | #383838 | #3D2A66 |
 | text | #45433F | #EDEDED | #FFFFFF |
 | muted | #69665F | #B5B5B5 | #D2C2F0 |
-| accent | #85683F | #FF7A1A | #FF5FA8 |
+| accent | #7A5E37 | #FF7A1A | #FF5FA8 |
 | on-accent | #FFFFFF | #1C1C1C | #1B1035 |
 | track | #ECE5D6 | #3A3A3A | #382660 |
 | soft | #EFE7D6 | #33291F | #3B1E4F |
