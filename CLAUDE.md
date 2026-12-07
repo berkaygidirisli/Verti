@@ -244,7 +244,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    tabs (only playing YouTube pauses it, and the other way round), and shows up in Windows' media session, so media
    keys and the Now playing tab control it. The host serves the files like the photo folders, with HTTP ranges for
    seeking.
-5. **Finance tracker** (planned with the owner 2026-12-08). Prices and the owner's holdings, all in TRY: the items he
+5. ✅ **Finance tracker** (planned with the owner 2026-12-08). Prices and the owner's holdings, all in TRY: the items he
    picks, their price and today's change, a graph per item (week, month or year, one point a day), and what he owns
    (amount, what he paid, when) with its value now and the gain since. Items: currencies and Turkish gold (gram, çeyrek,
    yarım, tam, Cumhuriyet) at market rates from Truncgil's free JSON (unofficial; no history, so Verti keeps its own

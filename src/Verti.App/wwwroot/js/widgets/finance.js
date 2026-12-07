@@ -2,7 +2,7 @@
 // its worth, and a graph per item. The host fetches prices every 5 minutes and keeps one per day (FinanceStore.cs);
 // funds have no source, so their prices are typed here.
 import * as bridge from '../bridge.js';
-import { t, locale, pct, time } from '../i18n.js';
+import { t, lang, locale, time } from '../i18n.js';
 import { dayKey } from './calendar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,7 +25,11 @@ export function money(n, digits) {
   return new Intl.NumberFormat(locale, { style: 'currency', currency: 'TRY', currencyDisplay: 'narrowSymbol', minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d }).format(n);
 }
 const amount = (n) => n.toLocaleString(locale, { maximumFractionDigits: 8 });
-const signed = (n, digits = 1) => (n > 0 ? '+' : n < 0 ? '−' : '') + pct(Math.abs(n), digits);
+// Always `digits` decimals, so the rows line up (0.00%, not 0%).
+const signed = (n, digits = 1) => {
+  const s = Math.abs(n).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return (n > 0 ? '+' : n < 0 ? '−' : '') + (lang === 'tr' ? `%${s}` : `${s}%`);
+};
 const arrow = (n) => (n > 0 ? '▲ ' : n < 0 ? '▼ ' : '');
 const item = (id) => state.items.find((i) => i.id === id);
 const owned = (id) => state.holdings.filter((h) => h.item === id);
@@ -362,6 +366,7 @@ function previewHistory(it, n) {
 }
 
 export function initFinance() {
+  document.addEventListener('clock24', render); // the "updated" time
   if (bridge.isHosted) {
     bridge.on('finance', setState);
     bridge.on('financeHistory', showHistory);

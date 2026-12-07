@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _financeTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private string? _financeError;
-    private bool _financePolling;
+    private bool _financePolling, _financeAgain; // again: asked while a poll ran, e.g. an item added
     private List<Track> _tracks = [];
     private bool _musicScanning, _musicAgain;
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -666,19 +666,25 @@ public partial class MainWindow : Window
     private async void PollFinance()
     {
         Post("finance", _finance.State(_financeError));
-        var items = _finance.Items();
-        if (_financePolling || items.Count == 0) return;
+        if (_financePolling) { _financeAgain = true; return; }
         _financePolling = true;
         try
         {
-            var (prices, error) = await FinanceService.Fetch(items);
-            var now = DateTime.Now;
-            foreach (var (id, (price, change)) in prices)
-                if (_finance.Has(id)) _finance.SetPrice(id, now.Date, price, change, now); // not one removed while this ran
-            _financeError = error;
+            do
+            {
+                _financeAgain = false;
+                var items = _finance.Items();
+                if (items.Count == 0) return;
+                var (prices, error) = await FinanceService.Fetch(items);
+                var now = DateTime.Now;
+                foreach (var (id, (price, change)) in prices)
+                    if (_finance.Has(id)) _finance.SetPrice(id, now.Date, price, change, now); // not one removed while this ran
+                _financeError = error;
+                Post("finance", _finance.State(_financeError));
+            }
+            while (_financeAgain);
         }
         finally { _financePolling = false; }
-        Post("finance", _finance.State(_financeError));
     }
 
     /// <summary>A coin just added: its past year, so its graph is full at once. Today's price comes from the next poll.</summary>

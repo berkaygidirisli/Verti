@@ -234,7 +234,7 @@ test('Finance: prices, what I own and its worth, today and since bought', () => 
   eq($('finWorth').textContent, '₺65,000', 'worth: 10 × 6,000 + 100 × 50');
   eq($('finGain').textContent, '+₺11,000 (+20.4%) since bought · −₺252 today', 'gain and today');
   eq(texts('#finList .sub-name'), ['USD · US Dollar', 'Gram gold', 'Bitcoin', 'TTE'], 'in the order added');
-  eq([...finRow('USD · US Dollar').children].map((n) => n.textContent), ['USD · US Dollar', '₺50.00', 'You own 100 · ₺5,000', '▲ +1%'], 'a row');
+  eq([...finRow('USD · US Dollar').children].map((n) => n.textContent), ['USD · US Dollar', '₺50.00', 'You own 100 · ₺5,000', '▲ +1.00%'], 'a row');
   eq(finRow('Bitcoin').querySelector('.sub-price').textContent, '—', 'no price yet');
   eq(finRow('TTE').querySelector('.sub-when').textContent, 'Enter its price', 'a fund without a price');
   ok($('finSource').textContent.startsWith('Prices: Truncgil, CoinGecko · updated '), `source line: ${$('finSource').textContent}`);
@@ -252,7 +252,7 @@ test('Finance: an item\'s graph by range, its holdings, add one, stop following'
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return todayKey(d); };
   host('financeHistory', { id: 'gold:gram-altin', days: 30, points: [{ date: day(20), price: 5000 }, { date: day(10), price: 6500 }, { date: day(0), price: 6000 }] });
   eq($('finChart').querySelectorAll('polyline').length, 1, 'no line');
-  eq([$('finRangeChange').textContent, $('finChartNote').textContent], ['▲ +20% in this range', 'Low ₺5,000 · high ₺6,500'], 'range texts');
+  eq([$('finRangeChange').textContent, $('finChartNote').textContent], ['▲ +20.0% in this range', 'Low ₺5,000 · high ₺6,500'], 'range texts');
   eq(texts('#finHoldings .sub-price'), ['₺60,000'], 'holding worth');
   ok($('finSetPrice').hidden, 'a price button on gold');
 
