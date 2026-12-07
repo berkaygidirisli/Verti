@@ -326,6 +326,31 @@ button, input { font: inherit; color: inherit; }
 .fin-coins label { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; }
 #deleteSub { margin-right: auto; }
 
+/* ---------- Astrology ---------- */
+
+.astro-sign { font: 600 15px var(--font-display); color: var(--accent); }
+.card > .astro { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: flex; flex-direction: column; gap: 14px; }
+.astro > * { flex-shrink: 0; }
+.astro-reading p { margin: 0; line-height: 1.45; }
+.astro-reading .muted { margin-top: 4px; font-size: 12px; }
+.astro-moon { display: flex; align-items: center; gap: 12px; }
+.astro-moon > div { display: flex; flex-direction: column; }
+.astro-phase { width: 44px; height: 44px; flex: none; }
+.astro-dark { fill: var(--track); stroke: var(--line); stroke-width: .04; }
+.astro-lit { fill: var(--accent); }
+.astro-moon-name { font: 600 16px var(--font-display); }
+.astro-bodies, .astro-events { list-style: none; margin: 0; padding: 0; }
+.astro-bodies { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px 14px; }
+.astro-bodies li { display: flex; gap: 6px; align-items: baseline; font-size: 14px; }
+.astro-body { font-weight: 500; }
+.astro-retro { color: var(--accent); font-weight: 600; font-size: 12px; text-decoration: none; }
+.astro-head { margin: 0 0 -6px; font: 600 14px var(--font-display); }
+.astro-events { display: flex; flex-direction: column; gap: 4px; }
+.astro-events li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.astro-events .muted { white-space: nowrap; }
+.astro-sun { margin: 0; font-size: 14px; }
+.astro-sun-note { margin: -10px 0 0; font-size: 12px; }
+
 /* ---------- Music ---------- */
 
 .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); align-self: center; }
@@ -444,7 +469,8 @@ body.no-anim .marquee > span { display: inline; }
   .subs-total { font-size: 20px; }
   /* Nothing on a card below 14px: it is read from a step away. */
   .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab, .fin-row .fin-change, .fin-source, .pill-group .pill,
-  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail { font-size: 14px; }
+  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail,
+  .astro-retro, .astro-reading .muted, .astro-sun-note { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,

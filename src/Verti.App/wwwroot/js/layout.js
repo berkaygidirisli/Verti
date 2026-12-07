@@ -25,14 +25,14 @@ const SIZES = {
   calendar: { w: 300, h: 300 }, today: { w: 220, h: 160 }, week: { w: 380, h: 160 }, todo: { w: 220, h: 230 },
   plans: { w: 220, h: 160 }, music: { w: 400, h: 300 }, photos: { w: 200, h: 160 }, pc: { w: 260, h: 240 },
   server: { w: 260, h: 200 }, hydration: { w: 260, h: 300 },
-  subscriptions: { w: 260, h: 200 }, finance: { w: 280, h: 260 },
+  subscriptions: { w: 260, h: 200 }, finance: { w: 280, h: 260 }, astrology: { w: 260, h: 300 },
 };
 const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
 // The catalog's groups. Categories only sort the catalog: cards are added one at a time.
 const CATALOG = {
   Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration'],
   Money: ['subscriptions', 'finance'], Media: ['music', 'photos'],
-  Devices: ['pc', 'server'],
+  Devices: ['pc', 'server'], Personal: ['astrology'],
 };
 // What each card is for, shown in the catalog under its name.
 const ABOUT = Object.fromEntries(Object.entries({
@@ -40,9 +40,9 @@ const ABOUT = Object.fromEntries(Object.entries({
   today: "A day's events", week: "This week's events", todo: 'Tasks and reminders', plans: 'Goals with milestones',
   music: 'What is playing, YouTube playlists and your own songs', photos: 'A slideshow from your folders', pc: 'CPU, GPU, memory and drives',
   server: 'Your home server, through Glances', hydration: 'Water today against a goal', subscriptions: 'What renews when, the monthly total',
-  finance: 'Currencies, gold, crypto and funds, and what you own',
+  finance: 'Currencies, gold, crypto and funds, and what you own', astrology: "Your sign, today's sky and the moon calendar",
 }).map(([k, v]) => [k, t(v)]));
-const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance' }).map(([k, v]) => [k, t(v)]));
+const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology' }).map(([k, v]) => [k, t(v)]));
 
 // Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
 // stays there because snapping is off by default).
@@ -66,6 +66,7 @@ const TALL = [
   { id: 'hydration', x: 0, y: 0, w: 2, h: 12, hidden: true },
   { id: 'subscriptions', x: 0, y: 0, w: 2, h: 11, hidden: true },
   { id: 'finance', x: 0, y: 0, w: 2, h: 13, hidden: true },
+  { id: 'astrology', x: 0, y: 0, w: 2, h: 15, hidden: true },
 ];
 // Wide screens: cards side by side, 30 rows (rows shrink a little to fit a 1080p screen).
 const WIDE = [
@@ -86,6 +87,7 @@ const WIDE = [
   { id: 'hydration', x: 0, y: 0, w: 1, h: 12, hidden: true },
   { id: 'subscriptions', x: 0, y: 0, w: 1, h: 11, hidden: true },
   { id: 'finance', x: 0, y: 0, w: 1, h: 13, hidden: true },
+  { id: 'astrology', x: 0, y: 0, w: 1, h: 15, hidden: true },
 ];
 // Each monitor orientation has its own saved layout (host: layouts\<monitor>-<orientation>.json), and its own number
 // of rows: the height of its default layout.

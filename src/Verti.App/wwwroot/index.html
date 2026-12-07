@@ -109,6 +109,28 @@
       <p class="muted fin-source" id="finSource"></p>
     </article>
 
+    <article class="card" data-widget="astrology">
+      <header class="card-head"><h2>Astrology</h2><span class="astro-sign" id="astroSign"></span></header>
+      <div class="astro">
+        <label class="field" id="astroSetup">Your birth date, for your sun sign
+          <input class="text-input" type="date" id="astroBirth" min="1900-01-01">
+        </label>
+        <div class="astro-reading" id="astroReading" hidden>
+          <p id="astroReadingText"></p>
+          <p class="muted">From today's sky</p>
+        </div>
+        <div class="astro-moon">
+          <svg class="astro-phase" id="astroPhase" viewBox="-1 -1 2 2" aria-hidden="true"><circle r="1" class="astro-dark"/><path class="astro-lit"/></svg>
+          <div><span class="astro-moon-name" id="astroMoonName"></span><span class="muted" id="astroMoonLine"></span></div>
+        </div>
+        <ul class="astro-bodies" id="astroBodies" aria-label="Planets"></ul>
+        <h3 class="astro-head">Coming up</h3>
+        <ul class="astro-events" id="astroEvents"></ul>
+        <p class="astro-sun" id="astroSun"></p>
+        <p class="muted astro-sun-note" id="astroSunNote" hidden>Rough times: turn on "Switch to Ember after sunset" in Settings to use your location.</p>
+      </div>
+    </article>
+
     <article class="card" data-widget="hydration">
       <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal">Set goal</button></header>
       <form class="hydration-goal" id="hydrationGoal" hidden>

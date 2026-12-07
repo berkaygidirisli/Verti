@@ -324,6 +324,32 @@ test('Finance: follow a currency, gold, a coin found by search, or a fund', asyn
   $('finBack').click();
 }, once);
 
+test('Astrology: a birth date to set, then the sign and reading; the sky, coming moons, sunrise and sunset', () => {
+  host('settings', { birthDate: '', clock24: true, sun: { rise: '07:12', set: '17:45', located: true } });
+  ok(!$('astroSetup').hidden && $('astroReading').hidden, 'birth date not asked for');
+  eq([$('astroSign').textContent, $('astroSun').textContent, $('astroSunNote').hidden], ['', 'Sunrise 07:12 · sunset 17:45', true], 'no sign, located times');
+  eq([$('astroBodies').children.length, $('astroEvents').children.length], [6, 4], 'Sun and five planets; two moons and two eclipses');
+  $('astroBirth').value = '1999-08-10';
+  $('astroBirth').dispatchEvent(new Event('change'));
+  eq(lastSent('saveSettings').birthDate, '1999-08-10', 'typed on the card');
+  host('settings', { birthDate: '1999-08-10', sun: { rise: '07:00', set: '19:00', located: false } });
+  ok($('astroSetup').hidden && !$('astroReading').hidden, 'reading not shown');
+  eq($('astroSign').textContent, 'Leo', 'sign');
+  ok($('astroReadingText').textContent.startsWith('The Moon '), `reading: ${$('astroReadingText').textContent}`);
+  ok(!$('astroSunNote').hidden, 'rough times not marked');
+  host('settings', { birthDate: '' });
+}, once);
+
+test('Astrology: the reading follows the Moon from your sign, its phase, then a planet in your sign before a retrograde', async () => {
+  const { reading, phaseIndex } = await import('/js/widgets/astrology.js');
+  const sky = (moon, phase, planets = {}) => ({ phase, bodies: ['Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'].map((name) => ({ name, sign: name === 'Moon' ? moon : planets[name]?.sign ?? 'cancer', retrograde: planets[name]?.retrograde ?? false })) });
+  eq(reading('aries', sky('aries', 2)), ['The Moon is in Aries, your own sign. Feelings run close to the surface; put your own needs first today.', 'A new moon: a fresh start. Set an intention for the weeks ahead.'], 'same sign, new moon');
+  eq(reading('pisces', sky('aries', 181, { Mars: { retrograde: true } })).slice(1), ['A full moon: things come to a head. See clearly what has grown.', 'Mars is retrograde: energy runs low. Finish things rather than starting new fights.'], 'full moon, a retrograde');
+  ok(reading('pisces', sky('aries', 90)).at(0).startsWith('The Moon in Aries turns your mind to money'), 'the sign after yours');
+  eq(reading('leo', sky('aries', 90, { Venus: { sign: 'leo' }, Mercury: { retrograde: true } })).at(2), 'Venus is in your sign: charm comes easily, and so does treating yourself.', 'a planet in your sign first');
+  eq([0, 22, 23, 90, 180, 337, 338, 359].map(phaseIndex), [0, 0, 1, 2, 4, 7, 0, 0], 'phase names');
+}, once);
+
 test('Calendar: weeks start on Monday, events show in the day list', () => {
   const first = $('calGrid').querySelector('[data-date]').dataset.date;
   eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');

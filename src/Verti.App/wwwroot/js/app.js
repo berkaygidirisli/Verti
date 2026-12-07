@@ -12,6 +12,7 @@ import { initPlans } from './widgets/plans.js';
 import { initHydration, refreshHydration } from './widgets/hydration.js';
 import { initSubscriptions, refreshSubscriptions } from './widgets/subscriptions.js';
 import { initFinance } from './widgets/finance.js';
+import { initAstrology, setAstrologySettings } from './widgets/astrology.js';
 import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
@@ -62,6 +63,7 @@ function applySettings(settings) {
   style.setProperty('--date-font', `"${state.dateFont}", var(--font-body)`);
   if (setClock24(state.clock24)) document.dispatchEvent(new Event('clock24')); // event and reminder times redraw
   syncSettingsUi();
+  setAstrologySettings(state);
   tickClock?.();
 }
 
@@ -464,6 +466,7 @@ initPlans();
 initHydration();
 initSubscriptions();
 initFinance();
+initAstrology({ onBirthDate: (birthDate) => saveSettings({ birthDate }) });
 initMusic();
 initServer();
 initPhotos();
