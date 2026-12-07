@@ -213,6 +213,117 @@ test('Settings: music folders are listed and can be removed', () => {
   host('settings', { musicFolders: [] });
 }, once);
 
+const FINANCE = {
+  items: [
+    { id: 'currency:USD', kind: 'currency', code: 'USD', name: 'USD · US Dollar', price: 50, change: 1, date: todayKey(), at: `${todayKey()}T14:05` },
+    { id: 'gold:gram-altin', kind: 'gold', code: 'gram-altin', name: 'Gram gold', price: 6000, change: -0.5, date: todayKey(), at: `${todayKey()}T14:05` },
+    { id: 'crypto:bitcoin', kind: 'crypto', code: 'bitcoin', name: 'Bitcoin', price: null, change: null, date: null, at: null },
+    { id: 'fund:TTE', kind: 'fund', code: 'TTE', name: 'TTE', price: null, change: null, date: null, at: null },
+  ],
+  holdings: [
+    { id: 'h1', item: 'gold:gram-altin', amount: 10, cost: 50000, date: '2026-01-02' },
+    { id: 'h2', item: 'currency:USD', amount: 100, cost: 4000, date: '2026-03-04' },
+  ],
+  error: null,
+};
+const finRow = (name) => [...document.querySelectorAll('#finList .fin-row')].find((b) => b.querySelector('.sub-name').textContent === name);
+
+test('Finance: prices, what I own and its worth, today and since bought', () => {
+  host('finance', FINANCE);
+  ok($('finEmpty').hidden && !$('finTotal').hidden, 'total not shown');
+  eq($('finWorth').textContent, '₺65,000', 'worth: 10 × 6,000 + 100 × 50');
+  eq($('finGain').textContent, '+₺11,000 (+20.4%) since bought · −₺252 today', 'gain and today');
+  eq(texts('#finList .sub-name'), ['USD · US Dollar', 'Gram gold', 'Bitcoin', 'TTE'], 'in the order added');
+  eq([...finRow('USD · US Dollar').children].map((n) => n.textContent), ['USD · US Dollar', '₺50.00', 'You own 100 · ₺5,000', '▲ +1%'], 'a row');
+  eq(finRow('Bitcoin').querySelector('.sub-price').textContent, '—', 'no price yet');
+  eq(finRow('TTE').querySelector('.sub-when').textContent, 'Enter its price', 'a fund without a price');
+  ok($('finSource').textContent.startsWith('Prices: Truncgil, CoinGecko · updated '), `source line: ${$('finSource').textContent}`);
+  host('finance', { ...FINANCE, error: "Can't reach CoinGecko. Showing the last prices." });
+  ok($('finSource').textContent.endsWith("Can't reach CoinGecko. Showing the last prices."), 'error not shown');
+  host('finance', { items: [], holdings: [], error: null });
+  ok(!$('finEmpty').hidden && $('finTotal').hidden, 'empty state');
+}, once);
+
+test('Finance: an item\'s graph by range, its holdings, add one, stop following', async () => {
+  host('finance', FINANCE);
+  finRow('Gram gold').click();
+  ok($('finMain').hidden && !$('finDetail').hidden, 'graph not shown');
+  eq(lastSent('getFinanceHistory'), { id: 'gold:gram-altin', days: 30 }, 'a month first');
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return todayKey(d); };
+  host('financeHistory', { id: 'gold:gram-altin', days: 30, points: [{ date: day(20), price: 5000 }, { date: day(10), price: 6500 }, { date: day(0), price: 6000 }] });
+  eq($('finChart').querySelectorAll('polyline').length, 1, 'no line');
+  eq([$('finRangeChange').textContent, $('finChartNote').textContent], ['▲ +20% in this range', 'Low ₺5,000 · high ₺6,500'], 'range texts');
+  eq(texts('#finHoldings .sub-price'), ['₺60,000'], 'holding worth');
+  ok($('finSetPrice').hidden, 'a price button on gold');
+
+  document.querySelector('#finDetail [data-days="7"]').click();
+  eq(lastSent('getFinanceHistory'), { id: 'gold:gram-altin', days: 7 }, 'week');
+  host('financeHistory', { id: 'gold:gram-altin', days: 30, points: [{ date: day(1), price: 1 }, { date: day(0), price: 2 }] }); // late answer
+  eq($('finChart').children.length, 0, 'a late answer for the month was drawn');
+  host('financeHistory', { id: 'gold:gram-altin', days: 7, points: [{ date: day(0), price: 6000 }] });
+  eq($('finChartNote').textContent, 'Not enough days yet: Verti keeps one price a day from when you add an item.', 'one day only');
+
+  $('finAddHolding').click();
+  const hf = $('finHoldingForm').elements;
+  hf.amount.value = '2.5';
+  hf.cost.value = '15000.555';
+  $('finHoldingForm').requestSubmit();
+  const saved = lastSent('saveHolding');
+  eq([saved.item, saved.amount, saved.cost, saved.date], ['gold:gram-altin', 2.5, 15000.56, todayKey()], 'holding sent');
+
+  $('finUnfollow').click();
+  ok(!sent.some((m) => m.type === 'deleteFinanceItem'), 'stopped following on one click');
+  $('finUnfollow').click();
+  eq(lastSent('deleteFinanceItem'), { id: 'gold:gram-altin' }, 'stop following');
+  ok(!$('finMain').hidden, 'list not shown again');
+}, once);
+
+test('Finance: follow a currency, gold, a coin found by search, or a fund', async () => {
+  host('finance', FINANCE);
+  $('addFinance').click();
+  const ff = $('finFollowForm').elements;
+  ok(![...ff.currency.options].some((o) => o.value === 'USD'), 'USD offered though followed');
+  ff.kind.value = 'gold';
+  ff.kind.dispatchEvent(new Event('change'));
+  ok(![...ff.gold.options].some((o) => o.value === 'gram-altin'), 'gram gold offered though followed');
+  ff.gold.value = 'ceyrek-altin';
+  $('finFollowForm').requestSubmit();
+  eq(lastSent('saveFinanceItem'), { kind: 'gold', code: 'ceyrek-altin', name: 'Quarter gold (çeyrek)' }, 'gold');
+
+  $('addFinance').click();
+  ff.kind.value = 'crypto';
+  ff.kind.dispatchEvent(new Event('change'));
+  $('finFollowForm').requestSubmit();
+  eq($('finFollowError').textContent, 'Search for a coin and pick it.', 'nothing picked');
+  ff.query.value = 'sol';
+  ff.query.dispatchEvent(new Event('input'));
+  await wait(450);
+  eq(lastSent('searchCrypto'), { query: 'sol' }, 'search');
+  host('cryptoResults', { query: 'so', items: [{ id: 'old', name: 'Old', symbol: 'old' }], error: null }); // an older search
+  eq($('finCoins').children.length, 0, 'an older search shown');
+  host('cryptoResults', { query: 'sol', items: [{ id: 'solana', name: 'Solana', symbol: 'sol' }, { id: 'solv', name: 'Solv', symbol: 'solv' }], error: null });
+  $('finFollowForm').requestSubmit();
+  eq(lastSent('saveFinanceItem'), { kind: 'crypto', code: 'solana', name: 'Solana' }, 'first match picked');
+
+  $('addFinance').click();
+  ff.kind.value = 'fund';
+  ff.kind.dispatchEvent(new Event('change'));
+  ff.fund.value = 'x';
+  $('finFollowForm').requestSubmit();
+  eq($('finFollowError').textContent, 'A fund code is 2 to 6 letters or digits, like TTE.', 'bad code');
+  ff.fund.value = 'afa';
+  $('finFollowForm').requestSubmit();
+  eq(lastSent('saveFinanceItem'), { kind: 'fund', code: 'AFA', name: 'AFA' }, 'fund, its code as its name');
+
+  finRow('TTE').click();
+  ok(!$('finSetPrice').hidden, 'no price button on a fund');
+  $('finSetPrice').click();
+  $('finPriceForm').elements.price.value = '2.125';
+  $('finPriceForm').requestSubmit();
+  eq(lastSent('setFundPrice'), { item: 'fund:TTE', date: todayKey(), price: 2.125 }, 'fund price');
+  $('finBack').click();
+}, once);
+
 test('Calendar: weeks start on Monday, events show in the day list', () => {
   const first = $('calGrid').querySelector('[data-date]').dataset.date;
   eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');

@@ -291,8 +291,8 @@ test('The catalog lists cards on no page, by category', () => {
   $('addCard').click();
   ok(!$('catalog').hidden, 'catalog closed');
   const listed = [...$('catalog').querySelectorAll('button')].map((b) => b.dataset.widget);
-  // Music is on this page, the rest of the first cards on page 1; the date, greeting, hydration and subscriptions are on none.
-  eq(listed, ['date', 'greeting', 'hydration', 'subscriptions'], 'listed');
+  // Music is on this page, the rest of the first cards on page 1; the date, greeting, hydration, subscriptions and finance are on none.
+  eq(listed, ['date', 'greeting', 'hydration', 'subscriptions', 'finance'], 'listed');
   eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics', 'Health', 'Money'], 'categories');
   $('addCard').click();
   editing(false);

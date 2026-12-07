@@ -300,6 +300,30 @@ button, input { font: inherit; color: inherit; }
 .sub-price { font-size: 15px; font-family: var(--font-display); white-space: nowrap; }
 .sub-when { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
 .sub-when.soon { color: var(--accent); font-weight: 500; }
+/* Finance: the list (a row per price), or one item: its graph and what is owned of it. */
+.fin-main, .fin-detail { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fin-detail { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; gap: 6px; }
+.fin-total { display: flex; flex-direction: column; margin: -6px 0 10px; }
+.fin-worth { font: 600 22px var(--font-display); }
+.card > .fin-main > .subs { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.fin-row .sub-when { grid-column: auto; }
+.fin-row .fin-change { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
+.fin-detail-head { display: flex; align-items: center; gap: 6px; }
+.fin-name { flex: 1; min-width: 0; font: 600 16px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill-group { display: flex; gap: 4px; }
+.pill-group .pill { padding: 3px 9px; font-size: 12px; }
+.fin-price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fin-price { font: 600 20px var(--font-display); }
+.fin-chart { width: 100%; height: 90px; flex: none; overflow: visible; }
+.fin-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fin-area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
+.fin-chart-note:empty { display: none; }
+.fin-holdings { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.fin-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fin-source { margin-top: 8px; font-size: 12px; }
+.fin-source:empty { display: none; }
+.fin-coins { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.fin-coins label { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; }
 #deleteSub { margin-right: auto; }
 
 /* ---------- Music ---------- */
@@ -419,7 +443,7 @@ body.no-anim .marquee > span { display: inline; }
   .meter-grid .meter-row .meter-value { font-size: 15px; }
   .subs-total { font-size: 20px; }
   /* Nothing on a card below 14px: it is read from a step away. */
-  .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab,
+  .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab, .fin-row .fin-change, .fin-source, .pill-group .pill,
   .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
