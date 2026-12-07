@@ -157,6 +157,7 @@ export function initTodo({ onChange } = {}) {
       return li;
     }));
 
+    document.getElementById('todoEmpty').hidden = todos.length > 0;
     const done = todos.filter((t) => t.done).length;
     count.textContent = todos.length ? tx('{0} of {1} done', done, todos.length) : '';
   };

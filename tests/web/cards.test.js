@@ -58,7 +58,7 @@ test('This PC: meters, temperatures, GPU and top processes', () => {
 
 test('Home server: no address, offline, online with containers', () => {
   host('server', null);
-  eq($('serverStatus').textContent, 'Add the server address in Settings.', 'no address');
+  eq($('serverStatus').textContent, 'No server yet. Add its address in Settings → Cards.', 'no address');
   host('server', { address: '192.168.1.20', online: false, error: 'No answer' });
   eq([$('serverName').textContent, $('serverStatus').textContent, $('serverStats').hidden], ['192.168.1.20', 'No answer', true], 'offline');
   host('server', {
@@ -108,7 +108,7 @@ test("Photos: a photo shaped like the card fills it; one that isn't is shown who
   ok(!(await shown(photo(frame.clientWidth, frame.clientHeight))).classList.contains('whole'), 'a photo the shape of the card was shown whole');
   ok((await shown(photo(frame.clientWidth * 4, frame.clientHeight))).classList.contains('whole'), 'a much wider photo was cropped');
   host('photos', { folders: [], items: [] });
-  eq($('photoEmpty').textContent, 'Add a folder in Settings.', 'no folders');
+  eq($('photoEmpty').textContent, 'No photos yet. Add a folder in Settings → Cards.', 'no folders');
 }, once);
 
 test('YouTube tab: connect step, then the playlists', () => {
@@ -286,4 +286,17 @@ test('This PC: a meter past 90% stands out', () => {
   host('stats', { machine: 'DESK', cpu: 95, cpuTemp: null, gpu: null, ram: { usedGb: 4, totalGb: 32 }, disks: [], processes: [] });
   const high = [...$('pcStats').querySelectorAll('.meter.high .meter-label')].map((n) => n.textContent);
   eq(high, ['CPU'], 'high meters');
+}, once);
+
+test('Empty states: the to-do says how to add one, an empty day shows what comes next', () => {
+  host('todos', { items: [] });
+  ok(!$('todoEmpty').hidden, 'to-do empty line not shown');
+  host('todos', { items: [{ id: 'a', text: 'Milk', done: false }] });
+  ok($('todoEmpty').hidden, 'to-do empty line shown with an item');
+  host('events', { from: todayKey(), to: '2099-01-02', items: [{ id: 'g', title: 'Gym', date: '2099-01-01', start: '07:00', end: null, note: '' }] });
+  ok(!$('agendaEmpty').hidden && !$('agendaNext').hidden, 'empty day without its next event');
+  ok($('agendaNext').textContent.startsWith('Next: ') && $('agendaNext').textContent.endsWith(', 07:00 · Gym'), `next event: ${$('agendaNext').textContent}`);
+  host('events', { from: todayKey(), to: todayKey(), items: [] });
+  ok($('agendaNext').hidden, 'next event shown with none coming');
+  host('todos', { items: [] });
 }, once);

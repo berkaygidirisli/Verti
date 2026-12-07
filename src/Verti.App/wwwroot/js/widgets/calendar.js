@@ -135,6 +135,13 @@ function renderAgenda() {
   $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : $('agendaTitle').textContent));
   const list = eventsOn(selected);
   $('agendaEmpty').hidden = list.length > 0;
+  // An empty day still says what comes next, so the card is useful at a glance.
+  const next = list.length ? null : events.find((e) => e.date > selected);
+  $('agendaNext').hidden = !next;
+  if (next) {
+    const day = fromKey(next.date).toLocaleDateString(locale, { weekday: 'short', day: 'numeric' });
+    $('agendaNext').textContent = t('Next: {0}', `${day}${next.start ? `, ${next.start}` : ''} · ${next.title}`);
+  }
   $('agenda').replaceChildren(...list.map((ev) => {
     const li = el('li', 'agenda-row');
     // Two clicks: the first asks "Delete?"; a press elsewhere, or tabbing away, cancels.

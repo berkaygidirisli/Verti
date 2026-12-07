@@ -14,7 +14,7 @@ export function renderServer(s) {
   $('serverStatus').hidden = online;
   if (!s) {
     $('serverName').textContent = '';
-    $('serverStatus').textContent = t('Add the server address in Settings.');
+    $('serverStatus').textContent = t('No server yet. Add its address in Settings → Cards.');
     return;
   }
   if (!online) {

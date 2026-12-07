@@ -43,6 +43,7 @@
     <article class="card" data-widget="today">
       <header class="card-head"><h2 id="agendaTitle">Today</h2><button type="button" class="btn small" id="addEvent">+ Add</button></header>
       <p class="empty" id="agendaEmpty">Nothing planned.</p>
+      <p class="empty agenda-next" id="agendaNext" hidden></p>
       <ul class="agenda" id="agenda"></ul>
     </article>
 
@@ -53,6 +54,7 @@
 
     <article class="card" data-widget="todo">
       <header class="card-head"><h2>To-do</h2><span class="muted" id="todoCount"></span></header>
+      <p class="empty" id="todoEmpty">Nothing to do. Type below to add one.</p>
       <ul class="todo-list" id="todoList"></ul>
       <form id="todoForm" class="todo-form">
         <label class="sr-only" for="todoInput">New task</label>
@@ -113,7 +115,7 @@
         </span>
       </header>
       <div class="music-panel" id="musicBrowser" role="tabpanel" aria-labelledby="tabBrowser">
-        <p class="empty" id="musicEmpty">Nothing playing.</p>
+        <p class="empty" id="musicEmpty">Nothing playing. Start music in any player, or open the YouTube tab.</p>
         <div class="music" id="music" hidden>
           <div class="music-art"><img id="musicArt" alt="" hidden></div>
           <div class="music-info">
@@ -168,7 +170,7 @@
 
     <article class="card" data-widget="photos">
       <header class="card-head"><h2>Photo album</h2><span class="muted" id="photoCount"></span></header>
-      <p class="empty" id="photoEmpty">Add a folder in Settings.</p>
+      <p class="empty" id="photoEmpty">No photos yet. Add a folder in Settings → Cards.</p>
       <div class="photo-frame" id="photoFrame" hidden>
         <div class="photo-layer"><div class="photo-blur"></div><img alt=""></div>
         <div class="photo-layer"><div class="photo-blur"></div><img alt=""></div>

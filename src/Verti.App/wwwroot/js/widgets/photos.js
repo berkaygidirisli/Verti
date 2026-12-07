@@ -24,7 +24,7 @@ function render(folders) {
   const has = items.length > 0;
   $('photoFrame').hidden = !has;
   $('photoEmpty').hidden = has;
-  $('photoEmpty').textContent = tx(!folders.length ? 'Add a folder in Settings.' : 'No photos in these folders.');
+  $('photoEmpty').textContent = tx(!folders.length ? 'No photos yet. Add a folder in Settings → Cards.' : 'No photos in these folders.');
   if (!has) $('photoCount').textContent = '';
 }
 

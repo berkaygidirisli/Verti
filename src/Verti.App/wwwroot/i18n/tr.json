@@ -11,13 +11,11 @@
   "Accounts": "Hesaplar",
   "Add": "Ekle",
   "Add \"{0}\" to the to-do list": "\"{0}\" yapılacaklar listesine ekle",
-  "Add a folder in Settings.": "Ayarlar'dan bir klasör ekleyin.",
   "Add a folder to the photo album": "Fotoğraf albümüne klasör ekle",
   "Add a task…": "Görev ekle…",
   "Add account": "Hesap ekle",
   "Add an event on {0}": "{0} için etkinlik ekle",
   "Add folder…": "Klasör ekle…",
-  "Add the server address in Settings.": "Sunucu adresini Ayarlar'dan ekleyin.",
   "Added": "Eklendi",
   "Agenda": "Ajanda",
   "All day": "Tüm gün",
@@ -123,7 +121,6 @@
   "Not set up yet: google-client.json is missing from %AppData%\\Verti.": "Henüz kurulmadı: %AppData%\\Verti klasöründe google-client.json yok.",
   "Note": "Not",
   "Nothing planned.": "Planlanan bir şey yok.",
-  "Nothing playing.": "Çalan bir şey yok.",
   "Now playing": "Şimdi çalıyor",
   "Offline. Will retry.": "Çevrimdışı. Yeniden denenecek.",
   "On accent": "Vurgu üstünde",
@@ -353,5 +350,9 @@
   "Apps": "Uygulamalar",
   "Server password (Glances)": "Sunucu parolası (Glances)",
   "Move cards up to fill gaps": "Boşlukları doldurmak için kartları yukarı taşı",
-  "YouTube won't play this video here.": "YouTube bu videoyu burada oynatmıyor."
+  "YouTube won't play this video here.": "YouTube bu videoyu burada oynatmıyor.",
+  "Nothing to do. Type below to add one.": "Yapılacak bir şey yok. Eklemek için aşağıya yazın.",
+  "Nothing playing. Start music in any player, or open the YouTube tab.": "Çalan bir şey yok. Herhangi bir oynatıcıda müzik başlatın ya da YouTube sekmesini açın.",
+  "No photos yet. Add a folder in Settings → Cards.": "Henüz fotoğraf yok. Ayarlar → Kartlar'dan bir klasör ekleyin.",
+  "No server yet. Add its address in Settings → Cards.": "Henüz sunucu yok. Adresini Ayarlar → Kartlar'dan ekleyin."
 }
