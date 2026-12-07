@@ -251,7 +251,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    yarım, tam, Cumhuriyet) at market rates from Truncgil's free JSON (unofficial; no history, so Verti keeps its own
    from the day an item is added), crypto from CoinGecko (free, no key; a year of history at once; credit it on the
    card), and funds typed in by hand (TEFAS blocks automated access, checked 2026-12-08).
-6. **Astrology** (planned with the owner 2026-12-08, Personal in the catalog). The sky worked out on this PC, offline, by
+6. ✅ **Astrology** (planned with the owner 2026-12-08, Personal in the catalog). The sky worked out on this PC, offline, by
    Astronomy Engine (MIT, `js/vendor/astronomy.js`, used through `js/sky.js`; tropical zodiac): the Moon's phase and sign,
    the Sun and planets (Mercury to Saturn) with their signs and retrogrades, and a moon calendar (next new and full moons,
    eclipses). A short daily reading built from that sky against the owner's sun sign (the Moon's sign counted from his,
