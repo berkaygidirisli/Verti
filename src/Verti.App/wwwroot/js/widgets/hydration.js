@@ -38,7 +38,7 @@ function render(s) {
     col.querySelector('.hydration-dow').textContent = DOW[i];
     return col;
   }));
-  $('hydrationWeekTotal').textContent = t('This week: {0}', t('{0} L', num(s.week.reduce((a, b) => a + b, 0) / 1000, 1)));
+  $('hydrationWeekTotal').textContent = t('This week: {0}', ml(s.week.reduce((a, b) => a + b, 0)));
 
   // The goal's fields, unless being edited.
   const form = $('hydrationGoal');

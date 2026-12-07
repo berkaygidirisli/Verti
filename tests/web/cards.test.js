@@ -141,8 +141,8 @@ test('Hydration: today against the target, this week, quick add, undo and the go
   const days = [...$('hydrationWeek').children];
   eq(days.length, 7, 'days in the week');
   ok(days[today].classList.contains('today') && days[0].classList.contains('reached') === (today !== 0), 'day marks');
-  const total = (week.reduce((x, y) => x + y) / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 });
-  eq($('hydrationWeekTotal').textContent, `This week: ${total} L`, 'week total');
+  const total = week.reduce((x, y) => x + y).toLocaleString('en');
+  eq($('hydrationWeekTotal').textContent, `This week: ${total} ml`, 'week total (one unit: ml)');
 
   $('hydrationAdd2').click();
   eq(lastSent('drink'), { ml: 500 }, 'drink');
@@ -329,3 +329,11 @@ test('Week: a chip shows the start time only, an empty day is only an outline', 
   eq(getComputedStyle(empty).backgroundColor, 'rgba(0, 0, 0, 0)', 'empty day background');
   host('events', { ...asked, items: [] });
 }, once);
+
+test('Portrait: no card text below 14px', () => {
+  const small = [...document.querySelectorAll('main .card:not(.bare) :not(.repeat-one)')] // the badge on the repeat icon is part of the icon
+    .filter((n) => n.offsetParent && n.childNodes.length && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()))
+    .filter((n) => parseFloat(getComputedStyle(n).fontSize) < 14)
+    .map((n) => `${n.className || n.tagName}: ${getComputedStyle(n).fontSize}`);
+  eq([...new Set(small)], [], 'small text');
+}, () => once());

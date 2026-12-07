@@ -397,8 +397,10 @@ body.no-anim .marquee > span { display: inline; }
 @media (orientation: portrait) {
   .meter-row .meter-value, .agenda-item .event-time, .sub-price { font-size: 16px; }
   .meter-grid .meter-row .meter-value { font-size: 15px; }
-  .todo-when { font-size: 13px; }
   .subs-total { font-size: 20px; }
+  /* Nothing on a card below 14px: it is read from a step away. */
+  .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab,
+  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,
