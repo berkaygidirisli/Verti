@@ -261,7 +261,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    eclipses). A short daily reading built from that sky against the owner's sun sign (the Moon's sign counted from his,
    its phase, retrogrades, a planet in his sign), from fixed English and Turkish texts; no online horoscope (none free and
    reliable, none in Turkish). Sunrise and sunset from what Verti already knows; with rough times the card offers "Use my location" and "Choose a place" (a city search). Only a birth date, for the sun sign.
-7. **Diet and calorie tracker** (planned with the owner 2026-12-08, Health in the catalog). Calories, protein, carbs and
+7. ✅ **Diet and calorie tracker** (planned with the owner 2026-12-08, Health in the catalog). Calories, protein, carbs and
    fat against a goal he types, by meal (breakfast, lunch, dinner, snacks), and this week's calories as bars. Foods: his
    own (per 100 g or per portion, for home cooking) and Open Food Facts products, found by name or barcode number and
    saved as his own on pick, so they work offline after. No camera barcode scanning, no body-based goal, no weight log;
