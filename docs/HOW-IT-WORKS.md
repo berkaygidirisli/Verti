@@ -267,7 +267,8 @@ card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which t
 `horizontal`). One gesture turns one page: after a turn, the wheel has to rest 300 ms. A turn slides: the page on screen slides out
 and fades (150 ms), the new one slides in from the side it is on (220 ms); the dots change at once. With animations
 off it just swaps. The YouTube player pauses
-when its card isn't on screen (YouTube's player must stay visible).
+when its card isn't on screen (YouTube's player must stay visible). My music keeps playing: its `<audio>` element
+lives outside the card.
 
 The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
 stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
@@ -344,7 +345,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
-| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `subscriptions`, `music`, `youtube`, `photos`, `stats` (This PC), `server`. |
+| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `subscriptions`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
 
 **How a widget is written.** Each one exports an `init…()` that finds its elements by id, adds event listeners,
 subscribes with `bridge.on(…)` and asks the host for its data. Drawing is plain DOM work: build elements with

@@ -371,6 +371,25 @@ body.no-anim .marquee > span { display: inline; }
 .music-btn.track .repeat-one { display: block; }
 .music-volume { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .music-volume input { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: var(--accent); }
+/* My music: the player (its progress bar can be dragged), or the library: artists, an artist's albums, or songs. */
+.music-source:has(.local-browse) { justify-content: space-between; gap: 8px; }
+.local-browse { display: inline-flex; align-items: center; gap: 6px; padding-inline: 6px; }
+.local-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.music-seek { width: 100%; height: 20px; margin: 0; accent-color: var(--accent); }
+.local-library { height: 100%; display: flex; flex-direction: column; gap: 4px; }
+.local-bar { display: flex; align-items: center; gap: 6px; }
+.local-bar .text-input { flex: 1; min-width: 0; padding: 6px 10px; }
+.local-where { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; font-size: 13px; color: var(--muted); }
+.local-where > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.local-row {
+  width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 6px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.local-row:is(:hover, .hovered) { background: var(--soft); }
+.local-row[aria-current] .local-name { color: var(--accent); font-weight: 600; }
+.local-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-detail { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Meters ---------- */
@@ -401,7 +420,7 @@ body.no-anim .marquee > span { display: inline; }
   .subs-total { font-size: 20px; }
   /* Nothing on a card below 14px: it is read from a step away. */
   .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab,
-  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title { font-size: 14px; }
+  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,

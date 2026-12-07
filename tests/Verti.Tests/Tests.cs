@@ -124,6 +124,15 @@ public sealed class MusicLibraryTests : IDisposable
     }
 }
 
+public sealed class MediaNameTests
+{
+    [Theory]
+    [InlineData("msedgewebview2.exe", "Verti")] // My music playing in Verti itself
+    [InlineData("MSEdge", "Edge")]
+    [InlineData("Brave.DB32KZSFNC2IPUHHKYCRROBXSU", "Brave")]
+    public void NamesThePlayer(string aumid, string name) => Assert.Equal(name, MediaService.AppName(aumid));
+}
+
 public sealed class TypingTests
 {
     [Theory]

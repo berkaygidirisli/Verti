@@ -87,6 +87,105 @@ test('Music: nothing playing, a track, disabled controls, buttons send controls'
   eq(lastSent('mediaControl'), { action: 'next' }, 'next');
 }, once);
 
+/** A short silent WAV, as a URL the audio element can play. */
+function silence(seconds) {
+  const rate = 8000, n = rate * seconds, view = new DataView(new ArrayBuffer(44 + n));
+  const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, 36 + n, true); text(8, 'WAVEfmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate, true);
+  view.setUint16(32, 1, true); view.setUint16(34, 8, true); text(36, 'data'); view.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) view.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
+}
+const song = (title, artist, album, number, albumArtist = '') =>
+  ({ url: silence(1), title, artist, albumArtist, album, number, durationMs: 1000 });
+const LIBRARY = [song('Second', 'A', 'Album1', 2), song('Elsewhere', 'Guest', 'Album1', 3, 'A'), song('First', 'A', 'Album1', 1),
+  song('Alone', 'B', 'Album2', 0), song('track 07', '', 'Misc', 0)];
+const rows = () => texts('#localList .local-name');
+const pick = (name) => [...document.querySelectorAll('#localList .local-row')].find((b) => b.querySelector('.local-name').textContent === name).click();
+const until = async (check, what) => {
+  for (let i = 0; i < 150 && !check(); i++) await wait(20);
+  ok(check(), what);
+};
+
+test('My music: add a folder, browse artist → album → songs, play, next, search', async () => {
+  $('tabLocal').click();
+  ok(lastSent('getMusic'), 'songs not asked for when the tab opened');
+  host('music', { folders: [], scanning: false, tracks: [] });
+  ok(!$('localSetup').hidden && $('localPlayer').hidden && $('localLibrary').hidden, 'no add-a-folder step');
+  $('localAddFolder').click();
+  ok(sent.at(-1).type === 'addMusicFolder', 'folder picker not asked for');
+  host('music', { folders: ['C:\\Music'], scanning: true, tracks: [] });
+  eq(texts('#localList li'), ['Reading your music…'], 'while the first scan runs');
+
+  host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
+  ok($('localSetup').hidden && !$('localLibrary').hidden, 'library not shown before anything plays');
+  eq([$('localWhere').textContent, rows()], ['Artists', ['A', 'B', 'Unknown artist']], 'artists (album artist first)');
+  pick('A');
+  eq([$('localWhere').textContent, rows(), texts('#localList .local-detail')], ['A', ['Album1'], ['3 songs']], "the artist's albums");
+  pick('Album1');
+  eq(rows(), ['First', 'Second', 'Elsewhere'], 'songs by track number');
+  pick('Second');
+  ok(!$('localPlayer').hidden && $('localLibrary').hidden, 'player not shown after picking a song');
+  eq([$('localTitle').textContent, $('localArtist').textContent], ['Second', 'A · Album1'], 'song shown');
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Pause', 'not playing');
+  eq(navigator.mediaSession.metadata?.title, 'Second', "Windows' media session not told");
+
+  $('localNext').click();
+  eq($('localTitle').textContent, 'Elsewhere', 'next song of the album');
+  $('localNext').click();
+  eq($('localTitle').textContent, 'First', 'next at the end starts the album again');
+  $('localBrowse').click();
+  eq(texts('#localList [aria-current] .local-name'), ['First'], 'the song playing not marked in the list');
+
+  $('localSearch').value = 'MISC';
+  $('localSearch').dispatchEvent(new Event('input'));
+  eq([$('localWhere').textContent, rows()], ['1 song', ['track 07']], 'search by album, any case');
+  $('localBack').click();
+  eq([$('localSearch').value, rows()], ['', ['First', 'Second', 'Elsewhere']], 'back from a search');
+  $('localBack').click();
+  $('localBack').click();
+  $('localBack').click();
+  ok(!$('localPlayer').hidden, 'back from the artists goes to the player');
+  $('localPlay').click();
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Play', 'not paused');
+  $('tabBrowser').click();
+}, once);
+
+test('My music: repeat cycles, shuffle keeps the song, the end of the album stops', async () => {
+  $('tabLocal').click();
+  host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
+  eq($('localRepeat').getAttribute('aria-label'), 'Repeat: off', 'repeat starts off');
+  $('localBrowse').click();
+  pick('A');
+  pick('Album1');
+  $('localPlayAll').click();
+  eq($('localTitle').textContent, 'First', 'play all starts at the first song');
+  $('localShuffle').click();
+  eq([$('localShuffle').getAttribute('aria-pressed'), $('localTitle').textContent], ['true', 'First'], 'shuffle changed the song');
+  $('localShuffle').click();
+  $('localNext').click();
+  $('localNext').click();
+  eq($('localTitle').textContent, 'Elsewhere', 'last song');
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Play' && $('localTitle').textContent === 'Elsewhere', 'did not stop after the last song');
+  $('localRepeat').click();
+  eq($('localRepeat').getAttribute('aria-label'), 'Repeat: all', 'second press');
+  $('localRepeat').click();
+  ok($('localRepeat').classList.contains('track'), 'third press is not this song');
+  $('localRepeat').click();
+  $('tabBrowser').click();
+}, once);
+
+test('Settings: music folders are listed and can be removed', () => {
+  host('settings', { musicFolders: ['C:\\Music', 'D:\\More music'] });
+  eq(texts('#musicFolders .setting-path'), ['C:\\Music', 'D:\\More music'], 'folders');
+  $('musicFolders').querySelector('button').click();
+  eq(lastSent('removeMusicFolder'), { folder: 'C:\\Music' }, 'remove');
+  $('addMusicFolder').click();
+  ok(sent.at(-1).type === 'addMusicFolder', 'add');
+  host('settings', { musicFolders: [] });
+}, once);
+
 test('Calendar: weeks start on Monday, events show in the day list', () => {
   const first = $('calGrid').querySelector('[data-date]').dataset.date;
   eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');

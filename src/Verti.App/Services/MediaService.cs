@@ -211,6 +211,7 @@ public sealed class MediaService
         if (id.Contains("cinhimbnkkaeohfgghhklpknlkffjgod")) return "YouTube Music"; // the YouTube Music web app installed from a Chromium browser
         if (id.Contains("spotify")) return "Spotify";
         if (id.Contains("brave")) return "Brave";
+        if (id.Contains("msedgewebview2")) return "Verti"; // My music, from Verti's own WebView2 (before the Edge check)
         if (id.Contains("msedge")) return "Edge";
         if (id.Contains("chrome")) return "Chrome";
         if (id.Contains("firefox") || id.Contains("308046b0af4a39cb")) return "Firefox";

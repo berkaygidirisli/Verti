@@ -4,6 +4,7 @@ import * as bridge from '../bridge.js';
 import { fitMarquee, setMarqueeText } from '../marquee.js';
 import { setFill } from '../fill.js';
 import { initYoutube, setYoutubeVisible } from './youtube.js';
+import { initLocalMusic, refreshLocalMusic } from './local-music.js';
 import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,16 +22,18 @@ function setText(id, text) {
   setMarqueeText($(id), text);
 }
 
-/** Browser tab = whatever Windows reports; YouTube tab = YouTube playlists in an embedded player. */
-function selectTab(youtube) {
-  $('tabBrowser').setAttribute('aria-selected', String(!youtube));
-  $('tabYoutube').setAttribute('aria-selected', String(youtube));
-  $('tabBrowser').tabIndex = youtube ? -1 : 0;
-  $('tabYoutube').tabIndex = youtube ? 0 : -1;
-  $('musicBrowser').hidden = youtube;
-  $('musicYoutube').hidden = !youtube;
-  localStorage.setItem('verti.musicTab', youtube ? 'youtube' : 'browser');
-  setYoutubeVisible(youtube);
+// Now playing = whatever Windows reports; YouTube = YouTube playlists in an embedded player; My music = the music folders.
+const TABS = { browser: ['tabBrowser', 'musicBrowser'], youtube: ['tabYoutube', 'musicYoutube'], local: ['tabLocal', 'musicLocal'] };
+
+function selectTab(name) {
+  for (const [key, [tab, panel]] of Object.entries(TABS)) {
+    $(tab).setAttribute('aria-selected', String(key === name));
+    $(tab).tabIndex = key === name ? 0 : -1;
+    $(panel).hidden = key !== name;
+  }
+  localStorage.setItem('verti.musicTab', name);
+  setYoutubeVisible(name === 'youtube');
+  if (name === 'local') refreshLocalMusic();
   document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee);
 }
 
@@ -107,17 +110,19 @@ export function initMusic() {
   });
   new ResizeObserver(() => document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee))
     .observe(document.querySelector('[data-widget="music"]'));
-  $('tabBrowser').addEventListener('click', () => selectTab(false));
-  $('tabYoutube').addEventListener('click', () => selectTab(true));
-  // Arrow keys move between the two tabs, as for any tab list.
+  for (const [key, [tab]] of Object.entries(TABS)) $(tab).addEventListener('click', () => selectTab(key));
+  // Arrow keys move between the tabs, as for any tab list.
   document.querySelector('[data-widget="music"] .tabs').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const youtube = $('tabBrowser').getAttribute('aria-selected') === 'true';
-    selectTab(youtube);
-    $(youtube ? 'tabYoutube' : 'tabBrowser').focus();
+    const keys = Object.keys(TABS);
+    const at = keys.findIndex((k) => $(TABS[k][0]).getAttribute('aria-selected') === 'true');
+    const to = keys[(at + (e.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length];
+    selectTab(to);
+    $(TABS[to][0]).focus();
   });
   initYoutube();
-  selectTab(localStorage.getItem('verti.musicTab') === 'youtube');
+  initLocalMusic();
+  selectTab(TABS[localStorage.getItem('verti.musicTab')] ? localStorage.getItem('verti.musicTab') : 'browser');
   setInterval(() => state?.playing && tick(), 1000);
 
   if (bridge.isHosted) {

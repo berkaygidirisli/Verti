@@ -138,7 +138,8 @@ function syncSettingsUi() {
   $('scaleSelect').value = String(state.scale ?? 1);
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
-  renderPhotoFolders(state.photoFolders ?? []);
+  renderFolders('photoFolders', state.photoFolders ?? [], 'removePhotoFolder', 'Remove {0} from the photo album');
+  renderFolders('musicFolders', state.musicFolders ?? [], 'removeMusicFolder', 'Remove {0} from My music');
   $('serverPassword').placeholder = t(state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if the server asks for one');
   $('forgetServerPassword').hidden = !state.serverPassword;
 }
@@ -292,19 +293,20 @@ $('forgetServerPassword').addEventListener('click', () => {
   if (bridge.isHosted) bridge.send('saveSettings', { serverPassword: '' });
   applySettings({ serverPassword: false });
 });
-function renderPhotoFolders(folders) {
-  $('photoFolders').replaceChildren(...folders.map((folder) => {
+function renderFolders(listId, folders, removeType, removeLabel) {
+  $(listId).replaceChildren(...folders.map((folder) => {
     const li = document.createElement('li');
     li.className = 'folder-item';
     const path = Object.assign(document.createElement('span'), { className: 'setting-path', textContent: folder, title: folder });
     const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'todo-remove', textContent: '×' });
-    remove.setAttribute('aria-label', t('Remove {0} from the photo album', folder));
-    remove.addEventListener('click', () => bridge.send('removePhotoFolder', { folder }));
+    remove.setAttribute('aria-label', t(removeLabel, folder));
+    remove.addEventListener('click', () => bridge.send(removeType, { folder }));
     li.append(path, remove);
     return li;
   }));
 }
 $('addPhotoFolder').addEventListener('click', () => bridge.send('addPhotoFolder'));
+$('addMusicFolder').addEventListener('click', () => bridge.send('addMusicFolder'));
 $('startupToggle').addEventListener('change', (e) => bridge.send('saveSettings', { startWithWindows: e.target.checked }));
 // A new language reloads the page: hosted, the host does it once it has the new language (MainWindow.ChangeLanguage).
 $('languageSelect').addEventListener('change', (e) => {

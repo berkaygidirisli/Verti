@@ -52,7 +52,7 @@ async function run({ width, height, query }) {
   const child = spawn(browser, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
     '--force-device-scale-factor=1', '--lang=en-US', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-    '--hide-scrollbars', 'about:blank',
+    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank',
   ], { stdio: 'ignore' });
   try {
     const portFile = join(profile, 'DevToolsActivePort');

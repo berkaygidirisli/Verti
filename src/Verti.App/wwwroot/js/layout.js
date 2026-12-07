@@ -38,7 +38,7 @@ const CATALOG = {
 const ABOUT = Object.fromEntries(Object.entries({
   clock: 'The time', date: "Today's date", greeting: 'Hello, and what comes next', calendar: 'The month at a glance',
   today: "A day's events", week: "This week's events", todo: 'Tasks and reminders', plans: 'Goals with milestones',
-  music: 'What is playing, and YouTube playlists', photos: 'A slideshow from your folders', pc: 'CPU, GPU, memory and drives',
+  music: 'What is playing, YouTube playlists and your own songs', photos: 'A slideshow from your folders', pc: 'CPU, GPU, memory and drives',
   server: 'Your home server, through Glances', hydration: 'Water today against a goal', subscriptions: 'What renews when, the monthly total',
 }).map(([k, v]) => [k, t(v)]));
 const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions' }).map(([k, v]) => [k, t(v)]));
