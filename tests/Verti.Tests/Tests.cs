@@ -345,6 +345,102 @@ public sealed class SafeWriteTests
     }
 }
 
+public sealed class DietTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
+
+    [Fact]
+    public void EntriesTakeTheFoodsValuesWhenSavedAndStayOnTheirDay()
+    {
+        using var store = new DietStore(_db);
+        var monday = new DateTime(2026, 12, 7, 8, 0, 0);
+        store.SaveFood(new Food("bread", "Bread", "g", 250, 9, 49, 3.2, 30));
+        store.SaveFood(new Food("soup", "Lentil soup", "portion", 180, 10, null, 4, null));
+        Assert.True(store.SaveEntry("e1", "breakfast", "bread", 60, monday));
+        Assert.True(store.SaveEntry("e2", "lunch", "soup", 1.5, monday));
+        Assert.False(store.SaveEntry("e3", "lunch", "soup", 101, monday)); // more than 100 portions
+        Assert.False(store.SaveEntry("e3", "lunch", "gone", 1, monday));
+
+        var entries = store.Entries(monday);
+        Assert.Equal(["e1", "e2"], entries.Select(e => e.Id));
+        Assert.Equal((150, 5.4, 29.4, 1.9), (entries[0].Kcal, entries[0].Protein, entries[0].Carbs, entries[0].Fat));
+        Assert.Equal((270, (double?)null), (entries[1].Kcal, entries[1].Carbs));
+
+        // Editing the food leaves the day; editing the entry the next day keeps it on its day, with the food's new values.
+        store.SaveFood(new Food("bread", "Bread", "g", 300, 9, 49, 3.2, 30));
+        Assert.Equal(150, store.Entries(monday)[0].Kcal);
+        Assert.True(store.SaveEntry("e1", "breakfast", "bread", 100, monday.AddDays(1)));
+        Assert.Equal(300, store.Entries(monday)[0].Kcal);
+        Assert.Empty(store.Entries(monday.AddDays(1)));
+
+        store.DeleteFood("soup");
+        Assert.Equal("Lentil soup", store.Entries(monday)[1].Name);
+        Assert.Equal([570, 0, 0, 0, 0, 0, 0], store.Days(monday.Date, 7));
+        Assert.Equal(["bread"], store.Foods().Select(f => f.Id));
+        store.DeleteEntry("e2");
+        Assert.Equal([300, 0], store.Days(monday.Date, 2));
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "off:8690504020509", "name": " Gofret ", "unit": "g", "kcal": 543, "protein": 6.5, "carbs": 58, "fat": 31, "portion": 36 }""", true)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "portion", "kcal": 180 }""", true)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "portion", "kcal": 180, "protein": null }""", true)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "cup", "kcal": 180 }""", false)]
+    [InlineData("""{ "id": "f1", "name": "", "unit": "g", "kcal": 180 }""", false)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "g" }""", false)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "g", "kcal": -1 }""", false)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "g", "kcal": "180" }""", false)]
+    [InlineData("""{ "id": "f1", "name": "Soup", "unit": "g", "kcal": 180, "fat": 2000 }""", false)]
+    [InlineData("""{ "id": "a b", "name": "Soup", "unit": "g", "kcal": 180 }""", false)]
+    public void FoodsAreChecked(string json, bool valid) => Assert.Equal(valid, DietStore.TryParseFood(Json(json), out _));
+
+    [Fact]
+    public void APortionSizeOnlyForFoodsByWeight()
+    {
+        Assert.True(DietStore.TryParseFood(Json("""{ "id": "f", "name": "Egg", "unit": "portion", "kcal": 70, "portion": 50 }"""), out var food));
+        Assert.Null(food.Portion);
+    }
+
+    [Theory]
+    [InlineData("""{ "id": "e1", "meal": "dinner", "food": "bread", "amount": 60 }""", true)]
+    [InlineData("""{ "id": "e1", "meal": "supper", "food": "bread", "amount": 60 }""", false)]
+    [InlineData("""{ "id": "e1", "meal": "dinner", "food": "bread", "amount": 0 }""", false)]
+    [InlineData("""{ "id": "e1", "meal": "dinner", "food": "bread", "amount": 5001 }""", false)]
+    [InlineData("""{ "id": "e1", "meal": "dinner", "food": "bread" }""", false)]
+    public void EntriesAreChecked(string json, bool valid) => Assert.Equal(valid, DietStore.TryParseEntry(Json(json), out _));
+
+    [Fact]
+    public void TheGoalNeedsKcalAndClearsMissingMacros()
+    {
+        var s = new AppSettings { DietProtein = 120 };
+        Assert.False(DietStore.TryApplyGoal(Json("""{ "kcal": 300 }"""), s));
+        Assert.True(DietStore.TryApplyGoal(Json("""{ "kcal": 2200, "carbs": 250, "fat": 5000 }"""), s));
+        Assert.Equal((2200, 0, 250, 0), (s.DietKcal, s.DietProtein, s.DietCarbs, s.DietFat));
+    }
+
+    [Fact]
+    public void ReadsOpenFoodFactsSearchAndProducts()
+    {
+        var hits = FoodSearch.ParseSearch("""{ "hits": [ { "code": "8690120060217", "brands": ["xx:Torku"], "product_name": "Gofret" }, { "code": "1", "product_name": "Bad code" }, { "code": "8690526075518" } ] }""");
+        Assert.Equal([new FoodHit("8690120060217", "Gofret", "Torku")], hits);
+
+        var p = FoodSearch.ParseProduct("8690504020509", """{ "product": { "product_name": "Çikolatalı Gofret", "brands": "Ülker,Ülker Bisküvi", "serving_quantity": "36", "nutriments": { "energy-kcal_100g": 543, "proteins_100g": 6.5, "carbohydrates_100g": 58, "fat_100g": 31 } } }""");
+        Assert.Equal(new FoodProduct("8690504020509", "Çikolatalı Gofret", "Ülker", 543, 6.5, 58, 31, 36), p);
+        var fromKj = FoodSearch.ParseProduct("1234567890123", """{ "product": { "product_name": "Su", "nutriments": { "energy_100g": 418.4 } } }""");
+        Assert.Equal((100.0, (double?)null, (double?)null), (fromKj!.Kcal, fromKj.Protein, fromKj.Portion));
+        Assert.Null(FoodSearch.ParseProduct("1234567890123", """{ "product": { "product_name": "No values", "nutriments": {} } }"""));
+        Assert.Null(FoodSearch.ParseProduct("1234567890123", """{ "status": 0 }"""));
+    }
+}
+
 public sealed class HydrationTests : IDisposable
 {
     private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");

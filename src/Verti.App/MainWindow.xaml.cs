@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly DietStore _diet = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
@@ -699,6 +700,24 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Sends the coins matching a search; `query` as the page sent it, so it can drop answers to older searches.</summary>
+    /// <summary>Sends Open Food Facts' products for a search; `query` as the page sent it, so it can drop older answers.</summary>
+    private async void SearchFoods(string query, string text)
+    {
+        var found = await FoodSearch.Find(text);
+        Post("foodResults", new { query, items = found, error = found is null ? Strings.T("Can't reach {0}.", "Open Food Facts") : null });
+    }
+
+    /// <summary>Sends a product's values (null when it has none listed), for the page to save as one of the owner's foods.</summary>
+    private async void SendFoodProduct(string code)
+    {
+        try { Post("foodProduct", new { code, item = await FoodSearch.Product(code), error = (string?)null }); }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or JsonException)
+        {
+            DebugLog.Write($"open food facts product: {ex.Message}");
+            Post("foodProduct", new { code, item = (FoodProduct?)null, error = Strings.T("Can't reach {0}.", "Open Food Facts") });
+        }
+    }
+
     private async void SearchCoins(string query, string text)
     {
         var found = await FinanceService.SearchCoins(text);
@@ -968,6 +987,46 @@ public partial class MainWindow : Window
                 if (data.TryGetProperty("modifiers", out var mods) && mods.ValueKind == JsonValueKind.Number && mods.TryGetUInt32(out var m)
                     && data.TryGetProperty("key", out var vk) && vk.ValueKind == JsonValueKind.Number && vk.TryGetUInt32(out var k))
                     SetHotkey(m, k);
+                break;
+
+            case "getDiet":
+                Post("diet", _diet.State(_settings, DateTime.Now));
+                break;
+
+            case "saveFood":
+                if (DietStore.TryParseFood(data, out var food)) _diet.SaveFood(food);
+                else DebugLog.Write("rejected an invalid food from the UI");
+                Post("diet", _diet.State(_settings, DateTime.Now));
+                break;
+
+            case "deleteFood" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var foodId) && foodId.ValueKind == JsonValueKind.String) _diet.DeleteFood(foodId.GetString()!);
+                Post("diet", _diet.State(_settings, DateTime.Now));
+                break;
+
+            case "saveEntry":
+                if (!DietStore.TryParseEntry(data, out var eaten) || !_diet.SaveEntry(eaten.Id, eaten.Meal, eaten.Food, eaten.Amount, DateTime.Now))
+                    DebugLog.Write("rejected an invalid diet entry from the UI");
+                Post("diet", _diet.State(_settings, DateTime.Now));
+                break;
+
+            case "deleteEntry" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var entryId) && entryId.ValueKind == JsonValueKind.String) _diet.DeleteEntry(entryId.GetString()!);
+                Post("diet", _diet.State(_settings, DateTime.Now));
+                break;
+
+            case "saveDietGoal" when DietStore.TryApplyGoal(data, _settings):
+                SettingsStore.Save(_settings);
+                Post("diet", _diet.State(_settings, DateTime.Now));
+                break;
+
+            case "searchFoods" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("query", out var foodQuery) && foodQuery.ValueKind == JsonValueKind.String && foodQuery.GetString()!.Trim() is { Length: > 0 and <= 100 } foodText)
+                    SearchFoods(foodQuery.GetString()!, foodText);
+                break;
+
+            case "getFoodProduct" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String) SendFoodProduct(code.GetString()!);
                 break;
 
             case "getHydration":
@@ -1243,6 +1302,7 @@ public partial class MainWindow : Window
         _todos.Dispose();
         _plans.Dispose();
         _hydration.Dispose();
+        _diet.Dispose();
         _subscriptions.Dispose();
         _music.Dispose();
         _finance.Dispose();

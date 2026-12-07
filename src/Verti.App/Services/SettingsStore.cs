@@ -84,6 +84,11 @@ public sealed class AppSettings
     public int HydrationTarget { get; set; } = 2000;
     public List<int> HydrationSizes { get; set; } = [250, 500];
     public int HydrationRemind { get; set; }
+    /// <summary>Diet card: the daily kcal goal, and grams of protein, carbs and fat (0 = no goal for it).</summary>
+    public int DietKcal { get; set; } = 2000;
+    public int DietProtein { get; set; }
+    public int DietCarbs { get; set; }
+    public int DietFat { get; set; }
     /// <summary>Minutes before a timed event its reminder shows; 0 = no event reminders (EventStore.RemindChoices).</summary>
     public int EventRemind { get; set; } = 10;
     /// <summary>The astrology card's birth date, `YYYY-MM-DD` ("" = not set); the page works out the sun sign from it.</summary>
