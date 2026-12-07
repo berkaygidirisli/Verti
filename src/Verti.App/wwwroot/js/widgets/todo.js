@@ -132,7 +132,7 @@ export function initTodo({ onChange } = {}) {
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
       removeBtn.className = 'todo-remove';
-      removeBtn.setAttribute('aria-label', tx('Remove "{0}"', t.text));
+      removeBtn.setAttribute('aria-label', tx('Delete "{0}"', t.text));
       removeBtn.textContent = '×';
       // Two clicks, like an agenda event: the first asks "Delete?"; leaving the row or tabbing away cancels.
       removeBtn.addEventListener('click', () => {
@@ -148,7 +148,7 @@ export function initTodo({ onChange } = {}) {
       removeBtn.addEventListener('disarm', () => {
         delete removeBtn.dataset.armed;
         removeBtn.textContent = '×';
-        removeBtn.setAttribute('aria-label', tx('Remove "{0}"', t.text));
+        removeBtn.setAttribute('aria-label', tx('Delete "{0}"', t.text));
       });
       removeBtn.addEventListener('blur', (e) => {
         if (e.relatedTarget) removeBtn.dispatchEvent(new Event('disarm')); // on the wallpaper the page loses focus between clicks

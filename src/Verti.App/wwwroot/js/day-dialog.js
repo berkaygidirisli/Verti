@@ -28,9 +28,9 @@ function render() {
     open.append(time, ` ${ev.title}`);
     open.addEventListener('click', () => openEventEditor(ev));
 
-    // Two clicks to remove, so a stray click can't delete an event.
-    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: t('Remove') });
-    remove.setAttribute('aria-label', t('Remove {0}', ev.title));
+    // Two clicks to delete, so a stray click can't delete an event.
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: t('Delete') });
+    remove.setAttribute('aria-label', t('Delete "{0}"', ev.title));
     remove.addEventListener('click', () => {
       if (remove.dataset.armed) deleteEvent(ev.id);
       else Object.assign(remove, { textContent: t('Delete?') }).dataset.armed = '1';

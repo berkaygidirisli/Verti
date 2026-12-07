@@ -131,3 +131,13 @@ test("Cards, dots and buttons stay clear of the taskbar's room on the monitor", 
   host('settings', { insets: null });
   ok(document.querySelector('.grid').getBoundingClientRect().bottom > grid.bottom, 'room kept without a taskbar');
 }, () => tall() && english());
+
+test('Clear names: each "+ Add" says what it adds, Edit layout says what it does, an error has its own mark', () => {
+  eq([$('addPlan').getAttribute('aria-label'), $('addSubscription').getAttribute('aria-label')], ['Add a plan', 'Add a subscription'], 'add buttons');
+  eq($('editLayout').textContent, 'Edit layout', 'layout button');
+  const error = $('planError');
+  eq(getComputedStyle(error, '::before').content, 'none', 'mark with no error');
+  error.textContent = 'Something went wrong';
+  eq(getComputedStyle(error, '::before').content, '"!"', 'error mark');
+  error.textContent = '';
+}, () => english() && tall());

@@ -86,7 +86,7 @@ function renderDialog(justDoneId) {
     });
 
     const removeBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'todo-remove', textContent: '×' });
-    removeBtn.setAttribute('aria-label', t('Remove milestone "{0}"', m.text));
+    removeBtn.setAttribute('aria-label', t('Delete milestone "{0}"', m.text));
     removeBtn.addEventListener('click', () => {
       current.milestones = current.milestones.filter((x) => x.id !== m.id);
       saveCurrent();

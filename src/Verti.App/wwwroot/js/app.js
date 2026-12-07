@@ -140,7 +140,7 @@ function syncSettingsUi() {
   $('userName').value = state.userName ?? '';
   $('serverAddress').value = state.serverAddress ?? '';
   renderPhotoFolders(state.photoFolders ?? []);
-  $('serverPassword').placeholder = t(state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if Glances asks for one');
+  $('serverPassword').placeholder = t(state.serverPassword ? 'Saved. Type a new one to change it' : 'Only if the server asks for one');
   $('forgetServerPassword').hidden = !state.serverPassword;
 }
 

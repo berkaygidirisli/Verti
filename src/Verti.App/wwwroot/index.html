@@ -64,13 +64,13 @@
     </article>
 
     <article class="card" data-widget="plans">
-      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan">+ Add</button></span></header>
+      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan" aria-label="Add a plan">+ Add</button></span></header>
       <p class="empty" id="plansEmpty">No plans yet. Add a goal and break it into milestones.</p>
       <ul class="plans" id="plansList"></ul>
     </article>
 
     <article class="card" data-widget="subscriptions">
-      <header class="card-head"><h2>Subscriptions</h2><button type="button" class="btn small" id="addSubscription">+ Add</button></header>
+      <header class="card-head"><h2>Subscriptions</h2><button type="button" class="btn small" id="addSubscription" aria-label="Add a subscription">+ Add</button></header>
       <p class="subs-total" id="subsTotal"></p>
       <p class="empty" id="subsEmpty">No subscriptions yet. Add the services you pay for.</p>
       <ul class="subs" id="subsList"></ul>
@@ -294,20 +294,22 @@
   </section>
   <section class="setting-group">
     <h3>Home server</h3>
-    <label class="setting-row" for="serverAddress">Home server
+    <label class="setting-row" for="serverAddress">Address
       <input id="serverAddress" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
     </label>
-    <label class="setting-row" for="serverPassword">Server password (Glances)
-      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if Glances asks for one">
+    <label class="setting-row" for="serverPassword">Password
+      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if the server asks for one">
     </label>
     <button type="button" class="btn small" id="forgetServerPassword" hidden>Forget saved password</button>
-    <p class="muted">Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
+    <details class="muted setup-help"><summary>How to set it up</summary>
+      <p>Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
+    </details>
   </section>
   </div>
   <div class="settings-page" id="page-layout" role="tabpanel" aria-labelledby="tab-layout" hidden>
   <section class="setting-group">
-    <div class="setting-row">Edit layout
-      <button type="button" class="btn small" id="editLayout" aria-describedby="hotkeyText"><kbd id="hotkeyText">Win + Shift + D</kbd></button>
+    <div class="setting-row"><span>Arrange cards <kbd id="hotkeyText">Win + Shift + D</kbd></span>
+      <button type="button" class="btn small" id="editLayout" aria-describedby="hotkeyText">Edit layout</button>
     </div>
     <details class="hotkey-editor" id="hotkeyEditor">
       <summary>Change shortcut</summary>
