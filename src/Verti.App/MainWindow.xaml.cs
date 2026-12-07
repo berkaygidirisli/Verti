@@ -393,7 +393,7 @@ public partial class MainWindow : Window
         _serverTimer.Start();
         _financeTimer.Start();
         _reminderTimer.Start();
-        if (_settings.EmberAtNight) Locate();
+        if (_settings.EmberAtNight || _settings.UseLocation) Locate();
         await _media.StartAsync();
     }
 
@@ -1000,6 +1000,12 @@ public partial class MainWindow : Window
                 if (data.TryGetProperty("id", out var subId) && subId.ValueKind == JsonValueKind.String)
                     _subscriptions.Delete(subId.GetString()!);
                 Post("subscriptions", _subscriptions.State());
+                break;
+
+            case "locate": // the astrology card's "Use my location"
+                _settings.UseLocation = true;
+                SettingsStore.Save(_settings);
+                Locate(); // answers with settings, located or not
                 break;
 
             case "getFinance":

@@ -1,4 +1,8 @@
 {
+  "Rough times. Verti can use Windows location for sunrise and sunset where you are.": "Yaklaşık saatler. Verti, bulunduğunuz yerin gün doğumu ve batımı için Windows konumunu kullanabilir.",
+  "Use my location": "Konumumu kullan",
+  "Finding your location…": "Konumunuz bulunuyor…",
+  "Windows didn't give a location. Turn it on in Windows Settings → Privacy & security → Location, then try again.": "Windows bir konum vermedi. Windows Ayarları → Gizlilik ve güvenlik → Konum'dan açıp yeniden deneyin.",
   "Personal": "Kişisel",
   "Your sign, today's sky and the moon calendar": "Burcunuz, bugünkü gökyüzü ve ay takvimi",
   "Your birth date, for your sun sign": "Doğum tarihiniz (güneş burcunuz için)",
@@ -7,7 +11,6 @@
   "retrograde": "retro",
   "{0} lit · in {1}": "{0} aydınlık · {1} burcunda",
   "Sunrise {0} · sunset {1}": "Gün doğumu {0} · gün batımı {1}",
-  "Rough times: turn on \"Switch to Ember after sunset\" in Settings to use your location.": "Yaklaşık saatler: konumunuzun kullanılması için Ayarlar'da \"Gün batımından sonra Ember'a geç\" seçeneğini açın.",
   "Aries": "Koç",
   "Taurus": "Boğa",
   "Gemini": "İkizler",

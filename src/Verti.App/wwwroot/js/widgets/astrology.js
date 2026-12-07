@@ -1,6 +1,7 @@
 // Astrology: the owner's sun sign and a short reading built from today's sky, the Moon (phase, sign), the Sun and
 // planets with their signs and retrogrades, the coming new and full moons and eclipses, and sunrise and sunset.
 // All worked out on this PC (js/sky.js). The reading is fixed texts chosen by the sky, not a written horoscope.
+import * as bridge from '../bridge.js';
 import { t, locale, pct, time } from '../i18n.js';
 import { SIGNS, sunSign, sky, upcoming } from '../sky.js';
 import { dayKey } from './calendar.js';
@@ -57,6 +58,7 @@ const RETROGRADE = {
 };
 
 let settings = { birthDate: '', sun: null };
+let locating = ''; // after "Use my location": 'finding', then 'failed' if Windows gave none
 
 /** Which of the eight phases: 0 new, 2 first quarter, 4 full, 6 last quarter, the odd ones between. */
 export const phaseIndex = (phase) => Math.round(phase / 45) % 8;
@@ -122,12 +124,19 @@ function render() {
 
   const sun = settings.sun;
   $('astroSun').textContent = sun ? t('Sunrise {0} · sunset {1}', time(sun.rise), time(sun.set)) : '';
-  $('astroSunNote').hidden = !sun || sun.located;
+  $('astroLocate').hidden = !bridge.isHosted || !sun || sun.located;
+  $('astroLocateText').textContent = locating === 'failed'
+    ? t("Windows didn't give a location. Turn it on in Windows Settings → Privacy & security → Location, then try again.")
+    : t('Rough times. Verti can use Windows location for sunrise and sunset where you are.');
+  $('astroLocateBtn').disabled = locating === 'finding';
+  $('astroLocateBtn').textContent = locating === 'finding' ? t('Finding your location…') : t('Use my location');
 }
 
 /** From the settings: the birth date (for the sign) and today's sunrise and sunset. */
 export function setAstrologySettings({ birthDate = '', sun = null }) {
-  if (birthDate === settings.birthDate && JSON.stringify(sun) === JSON.stringify(settings.sun)) return;
+  const same = birthDate === settings.birthDate && JSON.stringify(sun) === JSON.stringify(settings.sun);
+  if (same && locating !== 'finding') return;
+  if (locating === 'finding') locating = sun?.located ? '' : 'failed'; // the host answers "locate" with settings
   settings = { birthDate, sun };
   render();
 }
@@ -138,6 +147,11 @@ export function initAstrology({ onBirthDate }) {
   input.max = dayKey(new Date());
   input.addEventListener('change', () => {
     if (input.value && input.checkValidity()) onBirthDate(input.value);
+  });
+  $('astroLocateBtn').addEventListener('click', () => {
+    locating = 'finding';
+    bridge.send('locate');
+    render();
   });
   render();
   setInterval(render, 30 * 60e3); // the Moon moves about a degree in two hours

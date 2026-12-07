@@ -349,7 +349,8 @@ button, input { font: inherit; color: inherit; }
 .astro-events li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
 .astro-events .muted { white-space: nowrap; }
 .astro-sun { margin: 0; font-size: 14px; }
-.astro-sun-note { margin: -10px 0 0; font-size: 12px; }
+.astro-locate { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: -8px; }
+.astro-locate p { margin: 0; }
 
 /* ---------- Music ---------- */
 
@@ -470,7 +471,7 @@ body.no-anim .marquee > span { display: inline; }
   /* Nothing on a card below 14px: it is read from a step away. */
   .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab, .fin-row .fin-change, .fin-source, .pill-group .pill,
   .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail,
-  .astro-retro, .astro-reading .muted, .astro-sun-note { font-size: 14px; }
+  .astro-retro, .astro-reading .muted { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,

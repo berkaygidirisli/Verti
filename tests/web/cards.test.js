@@ -327,7 +327,7 @@ test('Finance: follow a currency, gold, a coin found by search, or a fund', asyn
 test('Astrology: a birth date to set, then the sign and reading; the sky, coming moons, sunrise and sunset', () => {
   host('settings', { birthDate: '', clock24: true, sun: { rise: '07:12', set: '17:45', located: true } });
   ok(!$('astroSetup').hidden && $('astroReading').hidden, 'birth date not asked for');
-  eq([$('astroSign').textContent, $('astroSun').textContent, $('astroSunNote').hidden], ['', 'Sunrise 07:12 · sunset 17:45', true], 'no sign, located times');
+  eq([$('astroSign').textContent, $('astroSun').textContent, $('astroLocate').hidden], ['', 'Sunrise 07:12 · sunset 17:45', true], 'no sign, located times');
   eq([$('astroBodies').children.length, $('astroEvents').children.length], [6, 4], 'Sun and five planets; two moons and two eclipses');
   $('astroBirth').value = '1999-08-10';
   $('astroBirth').dispatchEvent(new Event('change'));
@@ -336,8 +336,22 @@ test('Astrology: a birth date to set, then the sign and reading; the sky, coming
   ok($('astroSetup').hidden && !$('astroReading').hidden, 'reading not shown');
   eq($('astroSign').textContent, 'Leo', 'sign');
   ok($('astroReadingText').textContent.startsWith('The Moon '), `reading: ${$('astroReadingText').textContent}`);
-  ok(!$('astroSunNote').hidden, 'rough times not marked');
+  ok(!$('astroLocate').hidden && $('astroLocateText').textContent.startsWith('Rough times.'), 'rough times not marked');
   host('settings', { birthDate: '' });
+}, once);
+
+test('Astrology: "Use my location" asks the host, says so while it looks, and says when Windows gave none', () => {
+  const rough = { rise: '07:00', set: '19:00', located: false };
+  host('settings', { sun: rough });
+  const button = $('astroLocateBtn');
+  button.click();
+  ok(sent.some((m) => m.type === 'locate'), 'locate not sent');
+  eq([button.disabled, button.textContent], [true, 'Finding your location…'], 'while it looks');
+  host('settings', { sun: rough });
+  eq([button.disabled, button.textContent], [false, 'Use my location'], 'after');
+  ok($('astroLocateText').textContent.startsWith("Windows didn't give a location."), 'no location not said');
+  host('settings', { sun: { rise: '07:48', set: '16:39', located: true } });
+  eq([$('astroLocate').hidden, $('astroSun').textContent], [true, 'Sunrise 07:48 · sunset 16:39'], 'located');
 }, once);
 
 test('Astrology: the reading follows the Moon from your sign, its phase, then a planet in your sign before a retrograde', async () => {

@@ -45,6 +45,8 @@ public sealed class AppSettings
     public Dictionary<string, string>? CustomTheme { get; set; }
     /// <summary>Shows Ember between sunset and sunrise, whatever Theme is.</summary>
     public bool EmberAtNight { get; set; }
+    /// <summary>Sunrise and sunset from Windows location even without EmberAtNight (asked for on the astrology card).</summary>
+    public bool UseLocation { get; set; }
     /// <summary>Animations stop when Windows' "Animation effects" is off (prefers-reduced-motion).</summary>
     public bool FollowReducedMotion { get; set; } = true;
     /// <summary>Animations and polling pause while a fullscreen app, game or presentation is in front.</summary>
