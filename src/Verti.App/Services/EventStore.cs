@@ -4,8 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Verti.Services;
 
-/// <summary>A local calendar event. Date is yyyy-MM-dd, times are HH:mm local time; no Start = all day.</summary>
-/// <summary>An event. `Early`: days before it to remind of it too, at EarlyFrom (1, 2, 7, 14, 30; local only, not synced).</summary>
+/// <summary>A local calendar event. Date is yyyy-MM-dd, times are HH:mm local time; no Start = all day. `Early`: days before it to remind of it too, at EarlyFrom (1, 2, 7, 14, 30; local only, not synced).</summary>
 public sealed record CalendarEvent(string Id, string Title, string Date, string? Start, string? End, string Note, int[]? Early = null);
 
 /// <summary>A local change waiting to go to Google.</summary>
@@ -95,12 +94,14 @@ public sealed class EventStore : IDisposable
 
             var at = $"{e.Date}T{e.Start ?? "all-day"}";
             var shown = Notified(e.Id).Split('|').Where(k => k.StartsWith(at, StringComparison.Ordinal)).ToList();
+            var before = due.Count;
             foreach (var d in times.Where(d => !shown.Contains($"{at}-{d}")))
             {
                 shown.Add($"{at}-{d}");
                 due.Add((e, d));
             }
-            Exec("UPDATE events SET notified = $n WHERE id = $id", ("$n", string.Join("|", shown)), ("$id", e.Id));
+            if (due.Count > before)
+                Exec("UPDATE events SET notified = $n WHERE id = $id", ("$n", string.Join("|", shown)), ("$id", e.Id));
         }
         return due;
     }
