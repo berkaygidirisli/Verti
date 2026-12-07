@@ -352,3 +352,25 @@ test('The keyboard: arrows move a focused card, Shift + arrows resize it, a step
   editing(false);
   eq(c.tabIndex, -1, 'card out of the tab order on the wallpaper');
 }, () => once() && tall());
+
+test('The catalog says what each card is for and how wide it comes in', () => {
+  twoPages(1);
+  editing(true);
+  const hydration = $('catalog').querySelector('button[data-widget="hydration"]');
+  eq(hydration.querySelector('small').textContent, 'Water today against a goal, half width', 'description');
+  eq(hydration.getAttribute('aria-label'), 'Add Hydration', 'name');
+  editing(false);
+}, () => once() && tall());
+
+test('The first time there are pages, a hint says how to turn them; only once', () => {
+  localStorage.removeItem('verti.pageHint');
+  $('pageHint').hidden = true; // shown by an earlier test's pages
+  load(null);
+  ok($('pageHint').hidden, 'hint with one page');
+  twoPages();
+  ok(!$('pageHint').hidden, 'no hint with two pages');
+  $('pageHint').hidden = true;
+  load(null);
+  twoPages();
+  ok($('pageHint').hidden, 'hint again');
+}, () => once() && tall());

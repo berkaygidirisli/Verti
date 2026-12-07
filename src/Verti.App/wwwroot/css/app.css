@@ -508,7 +508,8 @@ textarea.text-input { resize: vertical; }
 /* ---------- Edit mode ---------- */
 
 .edit-banner {
-  position: fixed; top: var(--inset-top, 0px); left: 50%; transform: translateX(-50%);
+  /* Centred with auto margins, not left: 50% (which would cap its width at half the screen). */
+  position: fixed; top: var(--inset-top, 0px); left: 0; right: 0; margin-inline: auto; width: fit-content;
   z-index: 20;
   display: flex; align-items: center; gap: 12px;
   padding: 10px 16px;
@@ -550,6 +551,7 @@ body.editing .dashboard { padding-top: calc(112px + var(--inset-top, 0px)); }
 .catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; flex-basis: 100%; justify-content: center; }
 .catalog[hidden] { display: none; }
 .catalog-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.catalog button small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
 .card.dragging { z-index: 3; transition: none; cursor: grabbing; opacity: .92; }
 /* Bare text has no frame of its own; while it moves, one shows what is moving, apart from the drop hint. */
 body.editing .card.bare.dragging { background: var(--card); border-radius: var(--radius); outline: 2px solid var(--accent); }
@@ -615,6 +617,12 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
   display: flex; gap: 0;
 }
 .page-dots[hidden] { display: none; }
+.page-hint {
+  position: fixed; bottom: calc(48px + var(--inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 5;
+  margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  color: var(--muted); font-size: 14px; text-align: center; max-width: 80vw; animation: fade .4s ease;
+}
+.page-hint[hidden] { display: none; }
 .page-dots button {
   width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;

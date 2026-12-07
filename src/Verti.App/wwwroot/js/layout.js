@@ -34,6 +34,13 @@ const CATALOG = {
   Money: ['subscriptions'], Media: ['music', 'photos'],
   Devices: ['pc', 'server'],
 };
+// What each card is for, shown in the catalog under its name.
+const ABOUT = Object.fromEntries(Object.entries({
+  clock: 'The time', date: "Today's date", greeting: 'Hello, and what comes next', calendar: 'The month at a glance',
+  today: "A day's events", week: "This week's events", todo: 'Tasks and reminders', plans: 'Goals with milestones',
+  music: 'What is playing, and YouTube playlists', photos: 'A slideshow from your folders', pc: 'CPU, GPU, memory and drives',
+  server: 'Your home server, through Glances', hydration: 'Water today against a goal', subscriptions: 'What renews when, the monthly total',
+}).map(([k, v]) => [k, t(v)]));
 const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions' }).map(([k, v]) => [k, t(v)]));
 
 // Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
@@ -238,9 +245,14 @@ function draw() {
     if (!free.length) return null;
     const group = Object.assign(document.createElement('span'), { className: 'catalog-group' });
     group.append(Object.assign(document.createElement('b'), { textContent: t(name) }), ...free.map((id) => {
+      // Its name, then what it is for and how wide it comes in (it comes back at its smallest, see back()).
+      const w = Math.max(defaults().find((i) => i.id === id).w, minW(id));
+      const size = t(w >= COLS ? 'full width' : w * 2 >= COLS ? 'half width' : 'quarter width');
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[id]}` });
+      b.append(Object.assign(document.createElement('small'), { textContent: t('{0}, {1}', ABOUT[id], size) }));
       b.dataset.widget = id;
       b.setAttribute('aria-label', t('Add {0}', NAMES[id]));
+      b.setAttribute('aria-description', t('{0}, {1}', ABOUT[id], size));
       return b;
     }));
     return group;
@@ -254,6 +266,13 @@ function drawPages() {
   edges[0].hidden = page === 0;
   edges[1].hidden = page >= pages.length - 1;
   dots.hidden = pages.length < 2;
+  // The first time there is more than one page, say how to turn them (once; the dots alone are easy to miss).
+  if (pages.length > 1 && !localStorage.getItem('verti.pageHint')) {
+    localStorage.setItem('verti.pageHint', '1');
+    const hint = document.getElementById('pageHint');
+    hint.hidden = false;
+    setTimeout(() => { hint.hidden = true; }, 15_000);
+  }
   dots.replaceChildren(...pages.map((_, n) => {
     const b = Object.assign(document.createElement('button'), { type: 'button' });
     b.dataset.page = n;
