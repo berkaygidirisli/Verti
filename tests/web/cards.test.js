@@ -399,6 +399,124 @@ test('Astrology: the reading follows the Moon from your sign, its phase, then a 
   eq([0, 22, 23, 90, 180, 337, 338, 359].map(phaseIndex), [0, 0, 1, 2, 4, 7, 0, 0], 'phase names');
 }, once);
 
+const BREAD = { id: 'bread', name: 'Bread', unit: 'g', kcal: 250, protein: 9, carbs: 49, fat: 3.2, portion: 30 };
+const SOUP = { id: 'soup', name: 'Lentil soup', unit: 'portion', kcal: 180, protein: 10, carbs: null, fat: 4, portion: null };
+const dietDay = (over = {}) => {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const today = (new Date().getDay() + 6) % 7;
+  return {
+    goal: { kcal: 2000, protein: 100, carbs: 0, fat: 0 }, date: todayKey(), weekStart: todayKey(monday),
+    week: [0, 1, 2, 3, 4, 5, 6].map((i) => (i < today ? 1800 + i * 100 : i === today ? 420 : 0)), foods: [BREAD, SOUP],
+    entries: [
+      { id: 'e1', date: todayKey(), meal: 'breakfast', food: 'bread', name: 'Bread', amount: 60, unit: 'g', kcal: 150, protein: 5.4, carbs: 29.4, fat: 1.9 },
+      { id: 'e2', date: todayKey(), meal: 'lunch', food: 'soup', name: 'Lentil soup', amount: 1.5, unit: 'portion', kcal: 270, protein: 15, carbs: null, fat: 6 },
+    ],
+    ...over,
+  };
+};
+const mealOf = (i) => document.querySelectorAll('#dietMeals .diet-meal')[i];
+
+test('Diet: today against the goal, protein against its goal, the meals, and the week before today', () => {
+  host('diet', dietDay());
+  eq([$('dietKcal').textContent, $('dietLeft').textContent], ['420 of 2,000 kcal', '1,580 kcal left'], 'today');
+  eq(texts('#dietMacros .meter-value'), ['20 of 100 g', '29 g', '8 g'], 'macros');
+  eq([...document.querySelectorAll('#dietMacros .meter-track')].map((t) => t.hidden), [false, true, true], 'bars only with a goal');
+  eq(texts('#dietMeals h3'), ['Breakfast', 'Lunch', 'Dinner', 'Snacks'], 'meals');
+  eq([...mealOf(1).querySelectorAll('.diet-entry span')].map((s) => s.textContent), ['Lentil soup', '1.5 portions', '270'], 'an entry');
+  eq(mealOf(2).querySelector('.diet-meal-head .muted').textContent, '', 'an empty meal has no total');
+  const today = (new Date().getDay() + 6) % 7;
+  eq($('dietAverage').textContent, today ? `This week before today: ${(1800 + ((today - 1) * 100) / 2).toLocaleString('en')} kcal a day on average.` : '', 'average');
+  host('diet', dietDay({ entries: [{ ...dietDay().entries[0], kcal: 2150.4 }] }));
+  eq($('dietLeft').textContent, '150 kcal over', 'over the goal');
+}, once);
+
+test('Diet: add one of my foods by amount; add an Open Food Facts product, which becomes my food', async () => {
+  host('diet', dietDay());
+  mealOf(2).querySelector('.diet-meal-head button').click();
+  ok($('dietDialog').open, 'dialog closed');
+  eq($('dietTitle').textContent, 'Add to Dinner', 'title');
+  $('dietFind').value = 'len';
+  $('dietFind').dispatchEvent(new Event('input'));
+  eq(texts('#dietFoods .diet-food > :first-child'), ['Lentil soup'], 'my foods, filtered');
+  $('dietFoods').querySelector('button').click();
+  const amount = $('dietAmountForm').elements.amount;
+  eq([amount.value, $('dietAmountLabel').textContent, $('dietSave').textContent], ['1', 'Portions', 'Add'], 'amount step');
+  amount.value = '2';
+  amount.dispatchEvent(new Event('input'));
+  eq($('dietPreview').textContent, '360 kcal · Protein 20 g · Fat 8 g', 'preview');
+  amount.value = '101';
+  $('dietAmountForm').requestSubmit();
+  eq($('dietAmountError').textContent, 'Portions: more than 0, at most 100.', 'too many');
+  amount.value = '2';
+  $('dietAmountForm').requestSubmit();
+  const added = lastSent('saveEntry');
+  eq([added.meal, added.food, added.amount, $('dietDialog').open], ['dinner', 'soup', 2, false], 'added');
+
+  mealOf(3).querySelector('.diet-meal-head button').click();
+  $('dietFind').value = 'gofret';
+  $('dietFind').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  eq(lastSent('searchFoods'), { query: 'gofret' }, 'searched');
+  host('foodResults', { query: 'old', items: [{ code: '1111111111111', name: 'Old', brand: null }], error: null });
+  eq(texts('#dietOffList button'), [], 'an older answer shown');
+  host('foodResults', { query: 'gofret', items: [{ code: '8690504020509', name: 'Gofret', brand: 'Ülker' }], error: null });
+  $('dietOffList').querySelector('button').click();
+  eq(lastSent('getFoodProduct'), { code: '8690504020509' }, 'product asked');
+  host('foodProduct', { code: '8690504020509', item: { code: '8690504020509', name: 'Gofret', brand: 'Ülker', kcal: 543, protein: 6.5, carbs: 58, fat: 31, portion: 36 }, error: null });
+  eq(lastSent('saveFood'), { id: 'off:8690504020509', name: 'Gofret (Ülker)', unit: 'g', kcal: 543, protein: 6.5, carbs: 58, fat: 31, portion: 36 }, 'saved as my food');
+  eq([amount.value, $('dietAmountLabel').textContent], ['36', 'Grams'], 'its serving size');
+  $('dietAmountForm').requestSubmit();
+  eq([lastSent('saveEntry').food, lastSent('saveEntry').meal], ['off:8690504020509', 'snack'], 'added');
+
+  mealOf(3).querySelector('.diet-meal-head button').click();
+  $('dietFind').value = 'nothing';
+  $('dietFind').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  host('foodResults', { query: 'nothing', items: null, error: "Can't reach Open Food Facts." });
+  eq($('dietOffStatus').textContent, "Can't reach Open Food Facts.", 'offline');
+  $('dietDialog').close();
+}, once);
+
+test('Diet: a new food, then change or remove an entry, and set the goal', () => {
+  host('diet', dietDay());
+  mealOf(0).querySelector('.diet-meal-head button').click();
+  $('dietFind').value = 'Mantı';
+  $('dietNewFood').click();
+  const f = $('dietFoodForm').elements;
+  eq(f.name.value, 'Mantı', 'name from the search');
+  $('dietFoodForm').requestSubmit();
+  eq($('dietFoodError').textContent, 'kcal: from 0 to 5,000.', 'no kcal');
+  f.kcal.value = '220';
+  f.protein.value = '9';
+  f.portion.value = '250';
+  $('dietFoodForm').requestSubmit();
+  const food = lastSent('saveFood');
+  eq([food.name, food.unit, food.kcal, food.protein, food.carbs, food.portion], ['Mantı', 'g', 220, 9, null, 250], 'saved');
+  eq($('dietAmountForm').elements.amount.value, '250', 'its usual portion');
+  $('dietDialog').close();
+
+  mealOf(1).querySelector('.diet-entry').click();
+  eq([$('dietTitle').textContent, $('dietSave').textContent, $('dietDeleteEntry').hidden, $('dietAmountForm').elements.amount.value], ['Lentil soup', 'Save', false, '1.5'], 'editing');
+  $('dietAmountForm').elements.amount.value = '1';
+  $('dietAmountForm').requestSubmit();
+  eq(lastSent('saveEntry'), { id: 'e2', meal: 'lunch', food: 'soup', amount: 1 }, 'changed');
+  host('diet', dietDay({ foods: [BREAD] }));
+  mealOf(1).querySelector('.diet-entry').click();
+  ok($('dietSave').hidden && !$('dietDeleteEntry').hidden, 'a deleted food\'s entry can be changed');
+  $('dietDeleteEntry').click();
+  eq(lastSent('deleteEntry'), { id: 'e2' }, 'removed');
+
+  $('dietGoalBtn').click();
+  const g = $('dietGoalForm').elements;
+  eq([g.kcal.value, g.protein.value, g.carbs.value], ['2000', '100', ''], 'goal fields');
+  g.kcal.value = '300';
+  $('dietGoalForm').requestSubmit();
+  eq($('dietGoalError').textContent, 'Calories: a whole number from 500 to 10,000.', 'too low');
+  g.kcal.value = '2200';
+  g.carbs.value = '250';
+  $('dietGoalForm').requestSubmit();
+  eq(lastSent('saveDietGoal'), { kcal: 2200, protein: 100, carbs: 250, fat: 0 }, 'goal saved');
+}, once);
+
 test('Calendar: weeks start on Monday, events show in the day list', () => {
   const first = $('calGrid').querySelector('[data-date]').dataset.date;
   eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');

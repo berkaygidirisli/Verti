@@ -5,7 +5,7 @@ import { test, host, eq, tall, english, $ } from './harness.js';
 
 const COLS = 4;
 const ROWS = () => (tall() ? 64 : 37);
-const CARDS = ['calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology'];
+const CARDS = ['calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
 const BARE = ['clock', 'date', 'greeting'];
 
 function random(seed) {

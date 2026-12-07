@@ -174,6 +174,20 @@
       <p class="muted hydration-total" id="hydrationWeekTotal"></p>
     </article>
 
+    <article class="card" data-widget="diet">
+      <header class="card-head"><h2>Diet</h2><button type="button" class="btn small" id="dietGoalBtn">Set goal</button></header>
+      <div class="diet">
+        <div class="diet-today">
+          <div class="meter-row"><span class="meter-value" id="dietKcal"></span><span class="muted" id="dietLeft"></span></div>
+          <div class="meter-track"><div class="meter-fill" id="dietFill"></div></div>
+          <div class="diet-macros" id="dietMacros"></div>
+        </div>
+        <div class="diet-meals" id="dietMeals"></div>
+        <div class="hydration-week diet-week" id="dietWeek"></div>
+        <p class="muted diet-foot"><span id="dietAverage"></span> <span class="diet-credit">Food data: Open Food Facts</span></p>
+      </div>
+    </article>
+
     <article class="card" data-widget="music">
       <header class="card-head">
         <h2>Music</h2>
@@ -581,6 +595,72 @@
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>
+</dialog>
+
+<dialog class="dialog" id="dietGoalDialog" aria-labelledby="dietGoalTitle">
+  <form id="dietGoalForm" novalidate>
+    <h2 id="dietGoalTitle">Daily goal</h2>
+    <label class="field">Calories (kcal) <input name="kcal" type="number" class="text-input" min="500" max="10000" step="10"></label>
+    <div class="field-row">
+      <label class="field">Protein (g) <input name="protein" type="number" class="text-input" min="0" max="1000" placeholder="None"></label>
+      <label class="field">Carbs (g) <input name="carbs" type="number" class="text-input" min="0" max="1000" placeholder="None"></label>
+      <label class="field">Fat (g) <input name="fat" type="number" class="text-input" min="0" max="1000" placeholder="None"></label>
+    </div>
+    <p class="form-error" id="dietGoalError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="cancelDietGoal">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog diet-dialog" id="dietDialog" aria-labelledby="dietTitle">
+  <div class="dialog-body">
+    <h2 id="dietTitle"></h2>
+    <div class="diet-step" data-step="pick">
+      <label class="field">Food <input id="dietFind" type="search" class="text-input" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Your foods, or a barcode number"></label>
+      <p class="muted" id="dietFindHint">Press Enter to search Open Food Facts too.</p>
+      <ul class="diet-food-list" id="dietFoods"></ul>
+      <p class="muted" id="dietOffStatus" role="status"></p>
+      <ul class="diet-food-list" id="dietOffList"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="dietNewFood">+ New food</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+      </div>
+    </div>
+    <form class="diet-step" data-step="amount" id="dietAmountForm" novalidate hidden>
+      <p class="diet-chosen" id="dietChosen"></p>
+      <label class="field"><span id="dietAmountLabel"></span> <input name="amount" type="number" class="text-input" min="0" step="any"></label>
+      <p class="muted" id="dietPreview"></p>
+      <p class="form-error" id="dietAmountError" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn quiet" id="dietDeleteFood">Delete food</button>
+        <button type="button" class="btn" id="dietDeleteEntry">Remove</button>
+        <button type="button" class="btn" id="dietBack">Back</button>
+        <button type="submit" class="btn primary" id="dietSave">Add</button>
+      </div>
+    </form>
+    <form class="diet-step" data-step="food" id="dietFoodForm" novalidate hidden>
+      <label class="field">Name <input name="name" class="text-input" maxlength="100" autocomplete="off"></label>
+      <label class="field">Values are
+        <select name="unit" class="text-input"><option value="g">per 100 g</option><option value="portion">per portion</option></select>
+      </label>
+      <div class="field-row">
+        <label class="field">kcal <input name="kcal" type="number" class="text-input" min="0" max="5000" step="any"></label>
+        <label class="field" data-for="g">Usual portion (g) <input name="portion" type="number" class="text-input" min="1" max="5000" step="any" placeholder="Optional"></label>
+      </div>
+      <div class="field-row">
+        <label class="field">Protein (g) <input name="protein" type="number" class="text-input" min="0" max="1000" step="any" placeholder="?"></label>
+        <label class="field">Carbs (g) <input name="carbs" type="number" class="text-input" min="0" max="1000" step="any" placeholder="?"></label>
+        <label class="field">Fat (g) <input name="fat" type="number" class="text-input" min="0" max="1000" step="any" placeholder="?"></label>
+      </div>
+      <p class="form-error" id="dietFoodError" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="dietFoodBack">Back</button>
+        <button type="submit" class="btn primary">Save food</button>
+      </div>
+    </form>
+  </div>
 </dialog>
 
 <dialog class="dialog" id="finFollowDialog" aria-labelledby="finFollowTitle">
