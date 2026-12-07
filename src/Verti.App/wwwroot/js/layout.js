@@ -207,7 +207,7 @@ function spill(page) {
   const extra = [];
   for (const { id } of over.filter((i) => !BARE.includes(i.id))) {
     let p = extra.find((e) => fits(back(e.map((i) => ({ ...i })), id)));
-    if (!p) extra.push(p = empty());
+    if (!p) extra.push(p = newPage(page, id));
     back(p, id);
   }
   return extra;
@@ -312,6 +312,13 @@ const back = (list, id) => {
   return compact(list);
 };
 const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
+// A new page for `id` keeps `from`'s clock and date where they are, so the time stays in view; unless the card needs the room.
+function newPage(from, id) {
+  const fresh = empty();
+  for (const it of from.filter((i) => ['clock', 'date'].includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it);
+  if (!fits(back(fresh.map((i) => ({ ...i })), id))) for (const i of fresh) i.hidden = true;
+  return fresh;
+}
 
 // A short note in the banner, e.g. that a card went onto a new page.
 let noteTimer = 0;
@@ -325,11 +332,7 @@ function note(text) {
 /** From the catalog: into free space on this page, or onto a new page at the end. */
 function add(id) {
   if (!fits(back(items.map((i) => ({ ...i })), id))) {
-    // The new page keeps this page's clock and date where they are, so the time stays in view; unless the card needs the room.
-    const fresh = empty();
-    for (const it of items.filter((i) => ['clock', 'date'].includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it);
-    if (!fits(back(fresh.map((i) => ({ ...i })), id))) for (const i of fresh) i.hidden = true;
-    pages.push(fresh);
+    pages.push(newPage(items, id));
     page = pages.length - 1;
     items = pages[page];
     back(items, id);
@@ -401,17 +404,19 @@ export function setLayout(saved) {
   const legacy = Array.isArray(saved) && saved.length > 0;
   const lists = legacy ? [saved] : (Array.isArray(saved?.pages) ? saved.pages : []).map((p) => (Array.isArray(p?.items) ? p.items : []));
   const placed = new Set(); // cards already on an earlier page
-  pages = lists.flatMap((list) => {
+  let start = null; // the page that was on screen (or, if it is empty, the next): spilled and dropped pages move the others
+  pages = lists.flatMap((list, n) => {
     const p = sanitize(list.filter((i) => i && typeof i === 'object'), legacy);
     for (const it of p.filter((i) => !i.hidden && !BARE.includes(i.id))) {
       if (placed.has(it.id)) it.hidden = true;
       placed.add(it.id);
     }
+    if (!start && n >= saved?.page && p.some((i) => !i.hidden)) start = p;
     return [p, ...spill(p)];
   }).filter((p) => p.some((i) => !i.hidden));
   shownDefault = pages.length ? null : defaults();
   if (shownDefault) pages = [toScreen(shownDefault.map((d) => ({ ...d })))];
-  page = Number.isInteger(saved?.page) ? clamp(saved.page, 0, pages.length - 1) : 0;
+  page = Math.max(0, pages.indexOf(start));
   items = pages[page];
   render();
 }

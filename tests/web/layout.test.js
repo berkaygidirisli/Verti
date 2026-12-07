@@ -378,11 +378,19 @@ test('The first time there are pages, a hint says how to turn them; only once', 
 test("Cards that don't fit even at their smallest go onto a new page, not off the screen", () => {
   still();
   // Saved on a bigger screen: grown to their smallest, the cards run past the bottom.
-  load({ page: 0, pages: [{ items: [
+  const full = [
     { id: 'date', x: 0, y: 0, w: 2, h: 1 }, { id: 'greeting', x: 2, y: 0, w: 1, h: 1 }, { id: 'calendar', x: 3, y: 0, w: 1, h: 25 },
     { id: 'pc', x: 0, y: 1, w: 1, h: 15 }, { id: 'todo', x: 1, y: 1, w: 2, h: 30 }, { id: 'hydration', x: 0, y: 16, w: 1, h: 19 },
     { id: 'today', x: 1, y: 31, w: 3, h: 16 }, { id: 'photos', x: 0, y: 47, w: 3, h: 7 },
-  ] }] });
+  ];
+  load({ page: 0, pages: [{ items: full }] });
   for (const c of grid.querySelectorAll('.card:not([hidden])')) ok(c.getBoundingClientRect().bottom <= innerHeight, `${c.dataset.widget} off the screen`);
   eq(dots().length, 2, 'pages');
+  // Verti starts on the page it was on, though a spilled page now comes before it; a spilled page keeps the date.
+  load({ page: 1, pages: [{ items: full }, { items: [{ id: 'music', x: 0, y: 0, w: 2, h: 12 }] }] });
+  eq([dots().length, current()], [3, 2], 'page on screen');
+  ok(!card('music').hidden, 'not on the page it was on');
+  load({ page: 0, pages: [{ items: full }] });
+  dots()[1].click();
+  ok(!card('date').hidden && card('calendar').hidden, 'spilled page without the date');
 }, () => once() && tall());
