@@ -73,10 +73,15 @@ function saveSettings(patch) {
 function syncSettingsUi() {
   // Cream and Ember are in index.html; the owner's own themes, and "+ New theme", come after them.
   const pills = $('themePills');
-  for (const pill of pills.querySelectorAll('.own')) pill.remove();
-  pills.append(...state.customThemes.map((c) => Object.assign(document.createElement('button'), { type: 'button', className: 'pill own', textContent: c.name })),
-    Object.assign(document.createElement('button'), { type: 'button', className: 'pill own new', textContent: t('+ New theme'), hidden: state.customThemes.length >= 50 }));
-  state.customThemes.forEach((c, i) => { pills.querySelectorAll('.own')[i].dataset.theme = c.id; });
+  // Rebuilt only when the list changes, so a pill keeps keyboard focus when picked.
+  const ownKey = JSON.stringify(state.customThemes.map((c) => [c.id, c.name]));
+  if (pills.dataset.own !== ownKey) {
+    pills.dataset.own = ownKey;
+    for (const pill of pills.querySelectorAll('.own')) pill.remove();
+    pills.append(...state.customThemes.map((c) => Object.assign(document.createElement('button'), { type: 'button', className: 'pill own', textContent: c.name })),
+      Object.assign(document.createElement('button'), { type: 'button', className: 'pill own new', textContent: t('+ New theme'), hidden: state.customThemes.length >= 50 }));
+    state.customThemes.forEach((c, i) => { pills.querySelectorAll('.own')[i].dataset.theme = c.id; });
+  }
   for (const pill of pills.querySelectorAll('.pill:not(.new)')) pill.setAttribute('aria-pressed', String(pill.dataset.theme === state.theme));
   const own = currentCustom();
   $('themeEditor').hidden = !own;
