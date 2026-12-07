@@ -721,7 +721,7 @@ public partial class MainWindow : Window
         _settings.CustomThemes, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
         _settings.BackgroundImage, _settings.BackgroundOn, _settings.BackgroundWallpaper, _settings.BackgroundTransparency, _settings.CardTransparency,
         background = (_background = CurrentBackground()) is { } bg ? new { key = bg.Key, fit = bg.Fit } : null,
-        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards, _settings.EventRemind,
+        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards, _settings.EventRemind, _settings.BirthDate,
         night = _night,
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
@@ -1112,6 +1112,8 @@ public partial class MainWindow : Window
                 if (Flag("snapCards") is { } snapCards) _settings.SnapCards = snapCards;
                 if (data.TryGetProperty("eventRemind", out var er) && er.ValueKind == JsonValueKind.Number && er.TryGetInt32(out var eventRemind)
                     && EventStore.RemindChoices.Contains(eventRemind)) _settings.EventRemind = eventRemind;
+                if (data.TryGetProperty("birthDate", out var birth) && birth.ValueKind == JsonValueKind.String && SettingsStore.IsBirthDate(birth.GetString()!))
+                    _settings.BirthDate = birth.GetString()!;
                 if (data.TryGetProperty("dateFormat", out var dateFormat) && dateFormat.GetString() is "long" or "medium" or "short")
                     _settings.DateFormat = dateFormat.GetString()!;
                 if (Flag("animations") is { } anim) _settings.Animations = anim;

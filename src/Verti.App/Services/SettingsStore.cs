@@ -82,6 +82,8 @@ public sealed class AppSettings
     public int HydrationRemind { get; set; }
     /// <summary>Minutes before a timed event its reminder shows; 0 = no event reminders (EventStore.RemindChoices).</summary>
     public int EventRemind { get; set; } = 10;
+    /// <summary>The astrology card's birth date, `YYYY-MM-DD` ("" = not set); the page works out the sun sign from it.</summary>
+    public string BirthDate { get; set; } = "";
 }
 
 /// <summary>Settings live in %AppData%\Verti\settings.json.</summary>
@@ -108,6 +110,11 @@ public static class SettingsStore
         }
         return new AppSettings();
     }
+
+    /// <summary>A birth date the page may save: "" (none), or a real `YYYY-MM-DD` from 1900 to today.</summary>
+    public static bool IsBirthDate(string text) => text == ""
+        || DateTime.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            && d.Year >= 1900 && d <= DateTime.Today;
 
     public static void Save(AppSettings settings) => WriteSafely(FilePath, JsonSerializer.Serialize(settings, Options));
 

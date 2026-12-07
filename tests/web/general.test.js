@@ -141,3 +141,30 @@ test('Clear names: each "+ Add" says what it adds, Edit layout says what it does
   eq(getComputedStyle(error, '::before').content, '"!"', 'error mark');
   error.textContent = '';
 }, () => english() && tall());
+
+test('Sky: signs, retrogrades, and the coming moons and eclipses, against known dates', async () => {
+  const { sunSign, sky, upcoming } = await import('/js/sky.js');
+  // The March 1990 equinox was on the 20th at 21:19 UTC: noon that day is still Pisces.
+  eq(['1990-03-20', '1990-03-21', '2000-07-04'].map(sunSign), ['pisces', 'aries', 'cancer'], 'sun signs');
+  const body = (s, name) => s.bodies.find((b) => b.name === name);
+  const april = sky(new Date(Date.UTC(2024, 3, 10, 12)));
+  eq([body(april, 'Mercury').sign, body(april, 'Mercury').retrograde, body(april, 'Sun').sign], ['aries', true, 'aries'], 'Mercury retrograde, April 2024');
+  eq(body(sky(new Date(Date.UTC(2024, 4, 10, 12))), 'Mercury').retrograde, false, 'Mercury direct, May 2024');
+  const full = sky(new Date(Date.UTC(2024, 3, 23, 23, 49)));
+  ok(Math.abs(full.phase - 180) < 1 && full.lit > 0.99, `full moon of 23 April 2024: phase ${full.phase}, lit ${full.lit}`);
+  const coming = upcoming(new Date(Date.UTC(2024, 3, 1)), 2).map((e) => [e.event, e.kind ?? '', e.date.toISOString().slice(0, 10)]);
+  eq(coming, [['solarEclipse', 'total', '2024-04-08'], ['new', '', '2024-04-08'], ['full', '', '2024-04-23'], ['lunarEclipse', 'partial', '2024-09-18']], 'coming events'); // the eclipse peaked at 18:17 UTC, the new moon at 18:21
+}, once);
+
+test('Birth date: shown from the host, saved when changed, a future date is not saved', () => {
+  host('settings', { birthDate: '1990-03-20' });
+  eq($('birthDate').value, '1990-03-20', 'shown');
+  const change = (value) => { $('birthDate').value = value; $('birthDate').dispatchEvent(new Event('change')); };
+  change('1990-03-21');
+  eq(lastSent('saveSettings').birthDate, '1990-03-21', 'saved');
+  const count = sent.length;
+  change(`${new Date().getFullYear() + 1}-01-01`);
+  eq(sent.length, count, 'a future date sent');
+  change('');
+  eq(lastSent('saveSettings').birthDate, '', 'cleared');
+}, once);

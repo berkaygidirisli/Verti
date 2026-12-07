@@ -295,6 +295,22 @@ public sealed class EventTests : IDisposable
     }
 }
 
+public sealed class BirthDateTests
+{
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("1990-03-20", true)]
+    [InlineData("2000-02-29", true)]
+    [InlineData("2001-02-29", false)] // no such day
+    [InlineData("1899-12-31", false)]
+    [InlineData("1990-3-20", false)]
+    [InlineData("<script>", false)]
+    public void BirthDateMustBeARealPastDate(string text, bool valid) => Assert.Equal(valid, SettingsStore.IsBirthDate(text));
+
+    [Fact]
+    public void BirthDateCannotBeInTheFuture() => Assert.False(SettingsStore.IsBirthDate(DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")));
+}
+
 public sealed class SafeWriteTests
 {
     [Fact]

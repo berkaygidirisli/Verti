@@ -3,7 +3,7 @@ import { initThemeEditor, showThemeEditor } from './theme-editor.js';
 import * as bridge from './bridge.js';
 import { t, lang, translatePage, setClock24 } from './i18n.js';
 import { startClock, dateSamples } from './widgets/clock.js';
-import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
+import { initCalendar, setEvents, showToday, dayKey } from './widgets/calendar.js';
 import { initEvents, loadEvents, deleteEvent } from './events.js';
 import { openEventEditor } from './event-editor.js';
 import { initTodo } from './widgets/todo.js';
@@ -21,10 +21,10 @@ import { initAccounts } from './accounts.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
-  headingFont: 'Space Grotesk', textFont: 'Inter', clockFont: 'Space Grotesk', dateFont: 'Inter', clock24: true, dateFormat: 'long', snapCards: false, eventRemind: 10, customThemes: [], backgroundTransparency: 100, cardTransparency: 15,
+  headingFont: 'Space Grotesk', textFont: 'Inter', clockFont: 'Space Grotesk', dateFont: 'Inter', clock24: true, dateFormat: 'long', snapCards: false, eventRemind: 10, birthDate: '', customThemes: [], backgroundTransparency: 100, cardTransparency: 15,
 };
 // What the browser preview keeps in localStorage; hosted, the host keeps everything.
-const LOCAL = ['theme', 'animations', 'userName', 'customThemes', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards', 'eventRemind'];
+const LOCAL = ['theme', 'animations', 'userName', 'customThemes', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards', 'eventRemind', 'birthDate'];
 // Page, clock and date fonts: the two bundled ones, then fonts every Windows PC has (nothing to download).
 const FONTS = ['Space Grotesk', 'Inter', 'Segoe UI', 'Bahnschrift', 'Cascadia Mono', 'Consolas', 'Georgia', 'Arial'];
 // How a background picture is fitted, as Windows fits the wallpaper (the host sends the keyword).
@@ -117,6 +117,8 @@ function syncSettingsUi() {
   $('snapCards').checked = state.snapCards === true;
   $('dateFormat').value = state.dateFormat;
   $('eventRemind').value = String(state.eventRemind);
+  $('birthDate').value = state.birthDate;
+  $('birthDate').max = dayKey(new Date());
   $('backgroundName').textContent = state.backgroundImage || t('No image chosen');
   $('backgroundName').title = state.backgroundImage ?? '';
   $('removeBackground').hidden = !state.backgroundImage;
@@ -245,6 +247,9 @@ $('snapCards').addEventListener('change', (e) => saveSettings({ snapCards: e.tar
 for (const [k, sample] of Object.entries(dateSamples())) $('dateFormat').querySelector(`[value="${k}"]`).textContent = sample;
 $('dateFormat').addEventListener('change', (e) => saveSettings({ dateFormat: e.target.value }));
 $('eventRemind').addEventListener('change', (e) => saveSettings({ eventRemind: Number(e.target.value) }));
+$('birthDate').addEventListener('change', (e) => {
+  if (e.target.checkValidity()) saveSettings({ birthDate: e.target.value }); // empty or 1900 to today, as the host checks
+});
 $('monitorSelect').addEventListener('change', (e) => bridge.send('setMonitor', { device: e.target.value }));
 $('chooseBackground').addEventListener('click', () => bridge.send('pickBackground'));
 $('removeBackground').addEventListener('click', () => saveSettings({ backgroundImage: '', backgroundOn: false }));
