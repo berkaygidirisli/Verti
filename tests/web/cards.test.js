@@ -319,3 +319,13 @@ test('Wrong information: times follow the 24-hour setting, an overdue reminder s
   $('agendaToday').click();
   ok($('agendaToday').hidden && $('agendaTitle').textContent === 'Today', 'not back on today');
 }, once);
+
+test('Week: a chip shows the start time only, an empty day is only an outline', () => {
+  const asked = lastSent('getEvents');
+  host('events', { ...asked, items: [{ id: 'e1', title: 'Dentist', date: todayKey(), start: '14:00', end: '15:00', note: '' }] });
+  const chip = $('week').querySelector('.event-chip');
+  eq(chip.querySelector('.event-time').textContent, '14:00', 'chip time');
+  const empty = [...$('week').querySelectorAll('.week-slot')].find((s) => !s.querySelector('.event-chip'));
+  eq(getComputedStyle(empty).backgroundColor, 'rgba(0, 0, 0, 0)', 'empty day background');
+  host('events', { ...asked, items: [] });
+}, once);

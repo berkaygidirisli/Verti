@@ -26,11 +26,11 @@ function el(tag, className, text) {
   return node;
 }
 
-function eventButton(ev, className) {
+function eventButton(ev, className, range = true) {
   const b = el('button', className);
   b.type = 'button';
   b.dataset.eventId = ev.id;
-  if (ev.start) b.append(el('span', 'event-time', ev.end ? `${time(ev.start)}–${time(ev.end)}` : time(ev.start)), ' ');
+  if (ev.start) b.append(el('span', 'event-time', ev.end && range ? `${time(ev.start)}–${time(ev.end)}` : time(ev.start)), ' ');
   b.append(el('span', 'event-title', ev.title));
   b.title = ev.note ? `${ev.title}\n${ev.note}` : ev.title;
   return b;
@@ -93,7 +93,7 @@ function renderWeek() {
     const col = el('div', key === todayKey ? 'week-day today' : 'week-day');
     const slot = el('div', key === selected ? 'week-slot selected' : 'week-slot');
     slot.dataset.date = key;
-    slot.append(...eventsOn(key).map((ev) => eventButton(ev, 'event-chip')));
+    slot.append(...eventsOn(key).map((ev) => eventButton(ev, 'event-chip', false)));
     col.append(el('div', 'week-day-head', `${name} ${day.getDate()}`), slot);
     return col;
   }));

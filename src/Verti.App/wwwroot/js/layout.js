@@ -62,7 +62,7 @@ const TALL = [
 const WIDE = [
   { id: 'clock', x: 0, y: 0, w: 1, h: 5 },
   { id: 'date', x: 0, y: 5, w: 1, h: 2 },
-  { id: 'today', x: 1, y: 0, w: 2, h: HEAD }, // the top band, between the clock and the greeting
+  { id: 'plans', x: 1, y: 0, w: 2, h: HEAD }, // the top band, between the clock and the greeting
   { id: 'greeting', x: 3, y: 0, w: 1, h: HEAD },
   ...below([
     { id: 'calendar', x: 0, y: 0, w: 1, h: 13 },
@@ -70,7 +70,7 @@ const WIDE = [
     { id: 'music', x: 2, y: 0, w: 1, h: 13 },
     { id: 'photos', x: 3, y: 0, w: 1, h: 13 },
     { id: 'week', x: 0, y: 13, w: 2, h: 7 },
-    { id: 'plans', x: 0, y: 20, w: 2, h: 10 },
+    { id: 'today', x: 0, y: 20, w: 2, h: 10 }, // a day's events need the height
     { id: 'pc', x: 2, y: 13, w: 1, h: 17 },
     { id: 'server', x: 3, y: 13, w: 1, h: 17 },
   ]),

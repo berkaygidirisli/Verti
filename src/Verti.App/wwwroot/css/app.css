@@ -75,8 +75,8 @@ button, input { font: inherit; color: inherit; }
 .date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
 .greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
 /* With the Next line, the two share the item's height; Next is the bigger one, in the accent ("now"). */
-.has-next .greeting { font-size: min(34cqh, 4.5cqw); color: var(--muted); }
-.next { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 min(44cqh, 5.5cqw) / 1.2 var(--font-display); color: var(--accent); }
+.has-next .greeting { font-size: min(28cqh, 4.5cqw); color: var(--muted); }
+.next { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 min(52cqh, 7cqw) / 1.15 var(--font-display); color: var(--accent); }
 
 .grid {
   flex: 1;
@@ -188,6 +188,8 @@ button, input { font: inherit; color: inherit; }
 .week-slot { cursor: pointer; flex: 1 1 auto; overflow: hidden; }
 .week-slot > * { flex-shrink: 0; }
 .week-more { color: var(--muted); background: transparent; text-align: center; }
+/* An empty day is only an outline, so the days with events stand out. */
+.week-slot:not(:has(.event-chip)) { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .week-slot.selected { box-shadow: inset 0 0 0 2px var(--accent); }
 
 /* ---------- Events ---------- */
@@ -198,6 +200,7 @@ button, input { font: inherit; color: inherit; }
 }
 .event-chip { width: 100%; padding: 4px 6px; border-radius: 7px; background: var(--card); font-size: 12px; }
 .event-time { color: var(--muted); font-family: var(--font-display); }
+.event-chip .event-time { display: block; }
 .agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .agenda-item { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 15px; }
 .agenda-item .event-time { margin-right: 6px; }
@@ -371,14 +374,17 @@ body.no-anim .marquee > span { display: inline; }
 
 /* ---------- Meters ---------- */
 
-.meters { display: flex; flex-direction: column; gap: 12px; }
+.meters { display: flex; flex-direction: column; gap: 8px; }
+/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. */
+.card:has(> .meters) { container-type: size; }
+@container (max-height: 380px) { .meters .item-list { display: none; } }
 /* The drives share one row, so the card keeps its height as GPU joins. */
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
 .meter-grid .meter-row { font-size: 13px; gap: 6px; }
 .meter-grid .meter-value { white-space: nowrap; }
 /* Server drives have mount-point names ("/sandisk_4tb"), too long for three in a row. */
 #serverStats .meter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
-.meter-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+.meter-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
 .item-list { margin-top: 4px; }
 .item-list-title { font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 .item-list .meter-row { gap: 12px; margin-bottom: 6px; }
@@ -534,6 +540,8 @@ body.editing .card-hide {
 /* Header extras make room for the hide button while arranging. */
 body.editing .card-head > :not(h2) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
+/* The cards move down while arranging, so the banner covers no clock or card header. */
+body.editing .dashboard { padding-top: calc(112px + var(--inset-top, 0px)); }
 .banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
 .banner-note { font-weight: 600; opacity: 1; }
 .banner-note[hidden] { display: none; }
