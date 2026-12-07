@@ -17,7 +17,7 @@ export const themes = {
     bg: '#1C1C1C',
     card: '#262626',
     line: '#383838',
-    text: '#FFFFFF',
+    text: '#EDEDED', // not pure white: less glare on a screen that is on all day
     muted: '#B5B5B5',
     accent: '#FF7A1A',
     'on-accent': '#1C1C1C',

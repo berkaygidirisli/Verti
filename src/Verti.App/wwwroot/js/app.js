@@ -8,6 +8,7 @@ import { initEvents, loadEvents, deleteEvent } from './events.js';
 import { openEventEditor } from './event-editor.js';
 import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
+import { setNextEvents, setNextTodos } from './widgets/next.js';
 import { initPlans } from './widgets/plans.js';
 import { initHydration, refreshHydration } from './widgets/hydration.js';
 import { initSubscriptions, refreshSubscriptions } from './widgets/subscriptions.js';
@@ -430,6 +431,7 @@ document.querySelectorAll('.card').forEach((card, i) => card.style.setProperty('
 initEvents((items) => {
   setEvents(items);
   setDayEvents(items);
+  setNextEvents(items);
 });
 initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDay, onDelete: deleteEvent });
 
@@ -443,7 +445,7 @@ tickClock = startClock({
   },
 });
 
-initTodo();
+initTodo({ onChange: setNextTodos });
 initPlans();
 initHydration();
 initSubscriptions();

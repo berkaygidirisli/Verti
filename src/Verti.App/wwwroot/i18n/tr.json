@@ -349,5 +349,13 @@
   "+ New theme": "+ Yeni tema",
   "Theme {0}": "Tema {0}",
   "Delete theme": "Temayı sil",
-  "Clock on background": "Arka planda saat"
+  "Clock on background": "Arka planda saat",
+  "Due: {0}": "Zamanı geldi: {0}",
+  "Now: {0}, until {1}": "Şimdi: {0}, {1} saatine kadar",
+  "{0} {1} · in {2}": "{0} {1} · {2} sonra",
+  "Today: {0}": "Bugün: {0}",
+  "Tomorrow {0} {1}": "Yarın {0} {1}",
+  "{0} min": "{0} dk",
+  "{0} h": "{0} sa",
+  "{0} h {1} min": "{0} sa {1} dk"
 }

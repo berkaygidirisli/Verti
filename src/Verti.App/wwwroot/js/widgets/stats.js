@@ -29,7 +29,7 @@ export function createMeters(container) {
       } else {
         container.append(root);
       }
-      m = { value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
+      m = { root, value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
       meters.set(key, m);
     }
     return m;
@@ -48,6 +48,7 @@ export function createMeters(container) {
   function set(key, label, percent, text, order) {
     const m = meter(key, label, order);
     m.value.textContent = text;
+    m.root.classList.toggle('high', percent >= 90);
     setFill(m.fill, percent);
   }
 

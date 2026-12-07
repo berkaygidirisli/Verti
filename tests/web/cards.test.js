@@ -265,3 +265,25 @@ test('Agenda: Delete takes two clicks, even when the page loses focus between th
   remove.click();
   eq(lastSent('deleteEvent'), { id: 'e2' }, 'deleted');
 }, once);
+
+test('Next line: a due reminder first, then the event on now, the next one today, all day, tomorrow', async () => {
+  const { nextLine } = await import('/js/widgets/next.js');
+  const now = new Date(2026, 11, 7, 10, 0);
+  const ev = (title, date, start = null, end = null) => ({ id: title, title, date, start, end, note: '' });
+  const later = ev('Dentist', '2026-12-07', '12:15');
+  eq(nextLine(now, [], []), null, 'nothing');
+  eq(nextLine(now, [later], [{ id: 'r', text: 'Call', done: false, remind: '2026-12-07T09:30', repeat: 'none', snooze: null }]), 'Due: Call', 'due reminder');
+  eq(nextLine(now, [later, ev('Standup', '2026-12-07', '09:45', '10:15')], []), 'Now: Standup, until 10:15', 'on now');
+  eq(nextLine(now, [later, ev('Birthday', '2026-12-07')], []), '12:15 Dentist · in 2 h 15 min', 'next today beats all day');
+  eq(nextLine(now, [ev('Birthday', '2026-12-07'), ev('Gym', '2026-12-08', '07:00')], []), 'Today: Birthday', 'all day');
+  eq(nextLine(now, [ev('Gym', '2026-12-08', '07:00')], []), 'Tomorrow 07:00 Gym', 'tomorrow');
+  host('todos', { items: [{ id: 'r', text: 'Call', done: false, remind: '2000-01-01T09:00', repeat: 'none', snooze: null }] });
+  eq([$('next').hidden, $('next').textContent], [false, 'Due: Call'], 'shown under the greeting');
+  host('todos', { items: [] });
+}, once);
+
+test('This PC: a meter past 90% stands out', () => {
+  host('stats', { machine: 'DESK', cpu: 95, cpuTemp: null, gpu: null, ram: { usedGb: 4, totalGb: 32 }, disks: [], processes: [] });
+  const high = [...$('pcStats').querySelectorAll('.meter.high .meter-label')].map((n) => n.textContent);
+  eq(high, ['CPU'], 'high meters');
+}, once);

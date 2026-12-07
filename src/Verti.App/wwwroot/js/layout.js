@@ -21,7 +21,7 @@ const ALIGN = ['start', 'center', 'end'];
 const VALIGN = ['top', 'middle', 'bottom'];
 // Smallest width and height, and largest height, in CSS pixels (converted to grid units for the screen at hand).
 const SIZES = {
-  clock: { w: 160, h: 60, maxH: 260 }, date: { w: 160, h: 28, maxH: 120 }, greeting: { w: 160, h: 28, maxH: 160 },
+  clock: { w: 160, h: 60, maxH: 260 }, date: { w: 160, h: 28, maxH: 120 }, greeting: { w: 160, h: 28, maxH: 200 }, // room for the Next line under it
   calendar: { w: 300, h: 300 }, today: { w: 220, h: 160 }, week: { w: 380, h: 160 }, todo: { w: 220, h: 230 },
   plans: { w: 220, h: 160 }, music: { w: 400, h: 300 }, photos: { w: 200, h: 160 }, pc: { w: 260, h: 240 },
   server: { w: 260, h: 200 }, hydration: { w: 260, h: 300 },

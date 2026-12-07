@@ -10,7 +10,7 @@ const KEY = 'verti.todos';
 const REPEAT = { day: tx('every day'), week: tx('every week'), month: tx('every month') };
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const isDue = (t, now = new Date()) => !t.done && Boolean(t.remind) && (t.snooze ?? t.remind) <= stamp(now);
+export const isDue = (t, now = new Date()) => !t.done && Boolean(t.remind) && (t.snooze ?? t.remind) <= stamp(now);
 
 /** A repeating reminder's first time after `now`: `remind` plus whole periods (a month from the 31st: the month's last day). */
 export function nextReminder(remind, repeat, now) {
@@ -66,7 +66,8 @@ document.addEventListener('pointermove', (e) => {
   }
 });
 
-export function initTodo() {
+/** `onChange(items)` after every change, e.g. for the Next line. */
+export function initTodo({ onChange } = {}) {
   let todos = [];
   const list = document.getElementById('todoList');
   const count = document.getElementById('todoCount');
@@ -84,6 +85,7 @@ export function initTodo() {
   };
 
   const render = (justDoneId) => {
+    onChange?.(todos);
     // Due reminders first, done items sink to the bottom.
     const rank = (t) => (t.done ? 2 : isDue(t) ? 0 : 1);
     const ordered = [...todos].sort((a, b) => rank(a) - rank(b));

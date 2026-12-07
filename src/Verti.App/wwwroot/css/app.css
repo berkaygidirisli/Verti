@@ -68,11 +68,14 @@ button, input { font: inherit; color: inherit; }
 .card.bare[data-align="end"] { align-items: flex-end; }
 .card.bare[data-valign="top"] { justify-content: flex-start; }
 .card.bare[data-valign="middle"] { justify-content: center; }
-.card.bare[data-align="center"] > :first-child { text-align: center; }
-.card.bare[data-align="end"] > :first-child { text-align: right; }
+.card.bare[data-align="center"] > * { text-align: center; }
+.card.bare[data-align="end"] > * { text-align: right; }
 .clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
 .date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
 .greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
+/* With the Next line, the two share the item's height; Next is the bigger one, in the accent ("now"). */
+.has-next .greeting { font-size: min(34cqh, 4.5cqw); color: var(--muted); }
+.next { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 min(44cqh, 5.5cqw) / 1.2 var(--font-display); color: var(--accent); }
 
 .grid {
   flex: 1;
@@ -373,6 +376,15 @@ body.no-anim .marquee > span { display: inline; }
 .item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meter-label { font-weight: 500; }
 .meter-value { font-family: var(--font-display); color: var(--muted); }
+/* Past 90%: the one number worth catching at a glance. */
+.meter.high .meter-value { color: var(--accent); font-weight: 600; }
+/* The portrait screen is read from the desk: figures (not prose) one step bigger. */
+@media (orientation: portrait) {
+  .meter-row .meter-value, .agenda-item .event-time, .sub-price { font-size: 16px; }
+  .meter-grid .meter-row .meter-value { font-size: 15px; }
+  .todo-when { font-size: 13px; }
+  .subs-total { font-size: 20px; }
+}
 .meter-track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,
    which makes the page redo layout and paint on every frame of the glide. */
