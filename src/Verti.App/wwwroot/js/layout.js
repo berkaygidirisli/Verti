@@ -166,7 +166,7 @@ function read(saved, legacy) {
 
 // Make a layout obey the sizes and the screen: each card within its limits, and if the whole is taller than the
 // screen (a layout saved before rows were fixed, or another screen size), scaled down to fit, its gaps closed, then
-// the roomiest cards trimmed. Only when even the smallest sizes don't fit does the bottom stay cut off.
+// the roomiest cards trimmed. When even the smallest sizes don't fit, setLayout moves what is left over (spill).
 function toScreen(list) {
   for (const it of list) {
     it.w = clamp(it.w, minW(it.id), COLS);
@@ -195,6 +195,22 @@ function toScreen(list) {
 function place(el, it) {
   el.style.gridColumn = `${it.x + 1} / span ${it.w}`;
   el.style.gridRow = `${it.y + 1} / span ${it.h}`;
+}
+
+/**
+ * Cards that still run past the bottom (even at their smallest: a page from a bigger screen, or a bigger Size) leave
+ * the page; they go onto pages of their own after it, so no card is cut off. A clock, date or greeting there is hidden.
+ */
+function spill(page) {
+  const over = page.filter((i) => !i.hidden && i.y + i.h > ROWS());
+  for (const i of over) i.hidden = true;
+  const extra = [];
+  for (const { id } of over.filter((i) => !BARE.includes(i.id))) {
+    let p = extra.find((e) => fits(back(e.map((i) => ({ ...i })), id)));
+    if (!p) extra.push(p = empty());
+    back(p, id);
+  }
+  return extra;
 }
 
 /** Row height: ROWS rows fill the grid (row gaps are 2 rows, see app.css). */
@@ -385,13 +401,13 @@ export function setLayout(saved) {
   const legacy = Array.isArray(saved) && saved.length > 0;
   const lists = legacy ? [saved] : (Array.isArray(saved?.pages) ? saved.pages : []).map((p) => (Array.isArray(p?.items) ? p.items : []));
   const placed = new Set(); // cards already on an earlier page
-  pages = lists.map((list) => {
+  pages = lists.flatMap((list) => {
     const p = sanitize(list.filter((i) => i && typeof i === 'object'), legacy);
     for (const it of p.filter((i) => !i.hidden && !BARE.includes(i.id))) {
       if (placed.has(it.id)) it.hidden = true;
       placed.add(it.id);
     }
-    return p;
+    return [p, ...spill(p)];
   }).filter((p) => p.some((i) => !i.hidden));
   shownDefault = pages.length ? null : defaults();
   if (shownDefault) pages = [toScreen(shownDefault.map((d) => ({ ...d })))];
