@@ -330,3 +330,25 @@ test('Landscape: a new page keeps the clock and date too', () => {
   card('server').querySelector('.card-hide').click();
   editing(false);
 }, () => once() && !tall());
+
+test('The keyboard: arrows move a focused card, Shift + arrows resize it, a step that does not fit is refused', () => {
+  still();
+  load(null);
+  editing(true);
+  card('pc').querySelector('.card-hide').click(); // room below the to-do's column
+  const c = card('todo');
+  eq(c.tabIndex, 0, 'card focusable in layout mode');
+  const key = (k, shiftKey = false) => c.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
+  const start = placed().todo;
+  key('ArrowDown', true);
+  eq(placed().todo.h, start.h + 1, 'taller');
+  eq(lastSent('saveLayout').pages[0].items.find((i) => i.id === 'todo').h, start.h + 1, 'saved');
+  key('ArrowUp', true);
+  eq(placed().todo.h, start.h, 'back');
+  for (let i = 0; i < 80; i++) key('ArrowDown', true); // past the screen
+  checkFits();
+  ok(placed().todo.h < start.h + 80, 'grew past the screen');
+  load(null);
+  editing(false);
+  eq(c.tabIndex, -1, 'card out of the tab order on the wallpaper');
+}, () => once() && tall());

@@ -485,17 +485,6 @@ body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(1
 }
 .dialog::backdrop { background: rgba(20, 16, 10, .35); }
 .dialog form, .dialog-body { display: flex; flex-direction: column; gap: 14px; }
-.day-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.day-event { display: flex; align-items: center; gap: 8px; }
-.day-event-open {
-  flex: 1; min-width: 0; padding: 10px 12px; border: 0; border-radius: 12px;
-  background: var(--soft); text-align: left; font-size: 15px; cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.day-event-open .event-time { margin-right: 6px; }
-.dialog form.day-add { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.day-add .field { flex: 1; }
-.day-add .day-add-title { flex-basis: 100%; }
 .dialog h2 { font: 600 24px var(--font-display); }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
 .field-row { display: flex; gap: 12px; }
@@ -549,6 +538,8 @@ body.editing .card-hide {
 }
 /* Header extras make room for the hide button while arranging. */
 body.editing .card-head > :not(h2) { visibility: hidden; }
+/* Arranging: the card's own × is the only one, so a × inside it (a to-do, an event) can't be mistaken for it. */
+body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
 /* The cards move down while arranging, so the banner covers no clock or card header. */
 body.editing .dashboard { padding-top: calc(112px + var(--inset-top, 0px)); }
@@ -568,6 +559,7 @@ body.editing .card.no-glide { transition: none; }
 /* Clock, date and greeting: click one to select it; the banner's second row aligns or hides it. */
 body.editing .card.bare { cursor: grab; }
 body.editing .card.bare.selected { outline: 2px solid var(--accent); }
+body.editing .card:focus-visible { outline: 2px solid var(--accent); } /* the card the arrow keys move */
 .align-tools { display: flex; align-items: center; gap: 2px; flex-basis: 100%; justify-content: center; }
 .align-tools[hidden] { display: none; }
 .align-name { margin-right: 8px; }

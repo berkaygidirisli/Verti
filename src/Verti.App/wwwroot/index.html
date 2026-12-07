@@ -16,7 +16,7 @@
   <span class="align-tools" id="alignTools" hidden></span>
   <span class="catalog" id="catalog" hidden></span>
   <small class="banner-hint banner-note" id="bannerNote" role="status" hidden></small>
-  <small class="banner-hint">Drag to move, corner to resize, × to remove · <span id="bannerHotkey">Win + Shift + D</span></small>
+  <small class="banner-hint">Drag to move, corner to resize, × to remove; or Tab to a card, arrows move it, Shift + arrows resize it · <span id="bannerHotkey">Win + Shift + D</span></small>
   <small id="attachInfo" hidden></small>
 </div>
 
@@ -367,22 +367,6 @@
   </section>
   </div>
 </aside>
-
-<dialog class="dialog" id="dayDialog" aria-labelledby="dayTitle">
-  <div class="dialog-body">
-    <h2 id="dayTitle">Day</h2>
-    <p class="empty" id="dayEmpty">Nothing planned.</p>
-    <ul class="day-events" id="dayEvents"></ul>
-    <form class="day-add" id="dayAddForm" novalidate>
-      <label class="field day-add-title">New event <input name="title" class="text-input" maxlength="200" autocomplete="off" placeholder="What are you planning?"></label>
-      <label class="field">Start <input name="start" type="time" class="text-input"></label>
-      <label class="field">End <input name="end" type="time" class="text-input"></label>
-      <button type="submit" class="btn primary">Add</button>
-    </form>
-    <p class="form-error" id="dayError" role="alert"></p>
-    <div class="dialog-actions"><button type="button" class="btn" id="closeDay">Close</button></div>
-  </div>
-</dialog>
 
 <dialog class="dialog" id="planDialog" aria-labelledby="planDialogTitle">
   <div class="dialog-body">

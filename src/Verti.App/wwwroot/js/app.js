@@ -6,7 +6,6 @@ import { startClock, dateSamples } from './widgets/clock.js';
 import { initCalendar, setEvents, showToday } from './widgets/calendar.js';
 import { initEvents, loadEvents, deleteEvent } from './events.js';
 import { openEventEditor } from './event-editor.js';
-import { openDay, setDayEvents } from './day-dialog.js';
 import { initTodo } from './widgets/todo.js';
 import { setNextEvents, setNextTodos } from './widgets/next.js';
 import { initPlans } from './widgets/plans.js';
@@ -330,6 +329,7 @@ function setMode({ edit, attach }) {
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
+  for (const card of document.querySelectorAll('main .card')) card.tabIndex = edit ? 0 : -1; // arrow keys move a focused card (layout.js)
 }
 bridge.on('mode', setMode);
 
@@ -437,10 +437,9 @@ document.querySelectorAll('.card').forEach((card, i) => card.style.setProperty('
 
 initEvents((items) => {
   setEvents(items);
-  setDayEvents(items);
   setNextEvents(items);
 });
-initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: openDay, onDelete: deleteEvent });
+initCalendar({ onRangeChange: loadEvents, onEdit: openEventEditor, onDay: (key) => openEventEditor(null, key), onDelete: deleteEvent });
 
 tickClock = startClock({
   getName: () => state.userName,

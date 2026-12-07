@@ -339,7 +339,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/themes.js` | Cream, Ember and Vice colors, plus the owner's own themes by id (`setCustomThemes`); `applyTheme` sets them as CSS variables. `theme-editor.js` edits the colors of the own theme on screen. |
 | `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
-| `js/events.js`, `event-editor.js`, `day-dialog.js` | Calendar events: loading ranges, the editor dialog, the day dialog. |
+| `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `subscriptions`, `music`, `youtube`, `photos`, `stats` (This PC), `server`. |

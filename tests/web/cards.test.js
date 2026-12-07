@@ -337,3 +337,18 @@ test('Portrait: no card text below 14px', () => {
     .map((n) => `${n.className || n.tagName}: ${getComputedStyle(n).fontSize}`);
   eq([...new Set(small)], [], 'small text');
 }, () => once());
+
+test('One event form: + Add and a double-clicked day open the event editor on that day; in layout mode the in-card × hides', () => {
+  $('addEvent').click();
+  ok($('eventDialog').open && $('eventForm').elements.date.value === todayKey(), '+ Add');
+  $('cancelEvent').click();
+  const other = [...$('calGrid').querySelectorAll('[data-date]')].find((c) => c.dataset.date !== todayKey());
+  other.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  ok($('eventDialog').open && $('eventForm').elements.date.value === other.dataset.date, 'double-click');
+  $('cancelEvent').click();
+  host('todos', { items: [{ id: 'a', text: 'Milk', done: false }] });
+  host('mode', { edit: true, attach: '' });
+  eq(getComputedStyle($('todoList').querySelector('.todo-remove')).visibility, 'hidden', 'to-do × in layout mode');
+  host('mode', { edit: false, attach: '' });
+  host('todos', { items: [] });
+}, once);

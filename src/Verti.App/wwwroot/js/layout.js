@@ -444,6 +444,27 @@ export function initLayout(onSave) {
   setLayout(null);
 }
 
+// The keyboard: a focused card moves a step with the arrow keys and resizes with Shift + arrows; a step that
+// doesn't fit is refused.
+grid.addEventListener('keydown', (e) => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  const card = e.target;
+  if (!step || !document.body.classList.contains('editing') || !card.matches('.card') || cancelDrag) return;
+  e.preventDefault();
+  const it = items.find((i) => i.id === card.dataset.widget);
+  const before = items.map((i) => [i, i.x, i.y, i.w, i.h]);
+  const [dx, dy] = step;
+  if (e.shiftKey) Object.assign(it, { w: clamp(it.w + dx, minW(it.id), COLS - it.x), h: clamp(it.h + dy, minH(it.id), maxH(it.id)) });
+  else Object.assign(it, { x: clamp(it.x + dx, 0, COLS - it.w), y: Math.max(0, it.y + dy) });
+  compact(items, it);
+  if (!fits(items)) {
+    for (const [i, x, y, w, h] of before) Object.assign(i, { x, y, w, h });
+    return;
+  }
+  render();
+  save();
+});
+
 grid.addEventListener('pointerdown', (e) => {
   if (!document.body.classList.contains('editing') || e.button !== 0) return;
   const card = e.target.closest('.card');
