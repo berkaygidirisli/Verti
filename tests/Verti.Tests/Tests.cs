@@ -50,6 +50,80 @@ public sealed class PhotoLibraryTests : IDisposable
     public void ListsOnlyImages() => Assert.Equal([PhotoLibrary.Origin + "0/a%20b.jpg"], PhotoLibrary.List([_photos]));
 }
 
+/// <summary>Songs are served like photos (only inside a chosen folder), in byte ranges so the player can seek.</summary>
+public sealed class MusicLibraryTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("verti-test").FullName;
+    private readonly string _music, _song;
+
+    public MusicLibraryTests()
+    {
+        _music = Directory.CreateDirectory(Path.Combine(_root, "Music", "Some Album")).FullName;
+        _song = Path.Combine(_music, "a b.mp3");
+        File.WriteAllBytes(_song, Enumerable.Range(0, 100).Select(i => (byte)i).ToArray()); // not real audio: no tags
+        File.WriteAllText(Path.Combine(_music, "cover.jpg"), "x");
+        File.WriteAllText(Path.Combine(_root, "secret.mp3"), "x");
+    }
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void ResolvesSongsAndCoversInsideTheFolder()
+    {
+        string[] folders = [_music];
+        Assert.Equal((_song, "audio/mpeg"), MusicLibrary.Resolve(MusicLibrary.Origin + "0/a%20b.mp3", folders));
+        Assert.Equal(_song, MusicLibrary.ResolveArt(MusicLibrary.ArtOrigin + "0/a%20b.mp3", folders));
+        Assert.Null(MusicLibrary.Resolve(MusicLibrary.Origin + "0/cover.jpg", folders)); // not a song
+        Assert.Null(MusicLibrary.Resolve(MusicLibrary.Origin + "0/../../secret.mp3", folders));
+        Assert.Null(MusicLibrary.ResolveArt(MusicLibrary.ArtOrigin + "0/..%2F..%2Fsecret.mp3", folders));
+        Assert.Null(MusicLibrary.Resolve(MusicLibrary.ArtOrigin + "0/a%20b.mp3", folders)); // a cover URL isn't a song
+    }
+
+    [Theory]
+    [InlineData(null, 200, 0, 99)]
+    [InlineData("bytes=0-", 206, 0, 99)]
+    [InlineData("bytes=10-19", 206, 10, 19)]
+    [InlineData("bytes=90-500", 206, 90, 99)] // an end past the file stops at its end
+    [InlineData("bytes=-5", 206, 95, 99)]
+    [InlineData("bytes=0-1,5-6", 200, 0, 99)] // several ranges: the whole file
+    [InlineData("bytes=100-", 416, 0, -1)]
+    [InlineData("bytes=20-10", 416, 0, -1)]
+    public void ServesTheRangeAskedFor(string? range, int status, int first, int last)
+    {
+        var (body, code, _, headers) = MusicLibrary.Serve(_song, "audio/mpeg", range);
+        Assert.Equal(status, code);
+        if (status == 416)
+        {
+            Assert.Null(body);
+            Assert.Contains("Content-Range: bytes */100", headers);
+            return;
+        }
+        using var copy = new MemoryStream();
+        using (body) body!.CopyTo(copy);
+        Assert.Equal(Enumerable.Range(first, last - first + 1).Select(i => (byte)i).ToArray(), copy.ToArray());
+        Assert.Contains($"Content-Length: {last - first + 1}", headers);
+        if (status == 206) Assert.Contains($"Content-Range: bytes {first}-{last}/100", headers);
+    }
+
+    [Fact]
+    public async Task ListsSongsOnceAndNamesUntaggedOnesAfterTheirFile()
+    {
+        using var library = new MusicLibrary(Path.Combine(_root, "verti.db"));
+        // The album folder is also inside the other chosen folder: its song must still be listed once.
+        var tracks = await library.Scan([Path.Combine(_root, "Music"), _music]);
+        var track = Assert.Single(tracks);
+        Assert.Equal(MusicLibrary.Origin + "0/Some%20Album/a%20b.mp3", track.Url);
+        Assert.Equal(("a b", "Some Album", ""), (track.Title, track.Album, track.Artist));
+
+        File.Delete(_song); // a second scan reads the table and drops what is gone
+        Assert.Empty(await library.Scan([_music]));
+    }
+}
+
 public sealed class TypingTests
 {
     [Theory]

@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private List<Track> _tracks = [];
+    private bool _musicScanning, _musicAgain;
     private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private DateTime? _lastReminder;
     private readonly GoogleSync _google;
@@ -375,6 +378,7 @@ public partial class MainWindow : Window
         Web.ZoomFactor = _settings.Scale is >= 0.5 and <= 2 ? _settings.Scale : 1;
         core.WebMessageReceived += OnWebMessage;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter(MusicLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
         await SetBootScriptAsync();
         core.Navigate("https://verti.local/index.html");
@@ -571,9 +575,68 @@ public partial class MainWindow : Window
         if (folders.SequenceEqual(_settings.PhotoFolders)) Post("photos", new { folders, items });
     }
 
+    /// <summary>
+    /// Sends the music folders' songs: first the last list with `scanning`, then the list once the folders are read
+    /// again. A request while a scan runs makes one more scan after it, for folders that changed meanwhile.
+    /// </summary>
+    private async void SendMusic()
+    {
+        if (_musicScanning) { _musicAgain = true; return; }
+        _musicScanning = true;
+        do
+        {
+            _musicAgain = false;
+            var folders = _settings.MusicFolders.ToList();
+            Post("music", new { folders, scanning = true, tracks = _tracks });
+            try { _tracks = await Task.Run(() => _music.Scan(folders)); }
+            catch (Exception ex) { ErrorLog.Write(ex); }
+        } while (_musicAgain);
+        _musicScanning = false;
+        Post("music", new { folders = _settings.MusicFolders, scanning = false, tracks = _tracks });
+    }
+
+    /// <summary>Answers https://music.verti.local/… with a song (in byte ranges, for seeking) or its cover, if inside a music folder.</summary>
+    private async void OnMusicRequested(CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var env = Web.CoreWebView2.Environment;
+        var url = e.Request.Uri;
+        try
+        {
+            if (MusicLibrary.ResolveArt(url, _settings.MusicFolders) is { } song)
+            {
+                var deferral = e.GetDeferral();
+                try
+                {
+                    var cover = await MusicLibrary.Cover(song);
+                    e.Response = cover is { } c
+                        ? env.CreateWebResourceResponse(c.Body, 200, "OK", $"Content-Type: {c.Type}")
+                        : env.CreateWebResourceResponse(null, 404, "Not Found", "");
+                }
+                catch (Exception ex)
+                {
+                    DebugLog.Write($"music cover unreadable: {ex.Message}");
+                    e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
+                }
+                finally { deferral.Complete(); }
+                return;
+            }
+            if (MusicLibrary.Resolve(url, _settings.MusicFolders) is not { } file)
+            {
+                e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
+                return;
+            }
+            var range = e.Request.Headers.Contains("Range") ? e.Request.Headers.GetHeader("Range") : null;
+            var (body, status, reason, headers) = MusicLibrary.Serve(file.Path, file.Type, range);
+            e.Response = env.CreateWebResourceResponse(body, status, reason, headers);
+        }
+        catch (IOException) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); }
+        catch (UnauthorizedAccessException) { e.Response = env.CreateWebResourceResponse(null, 403, "Forbidden", ""); }
+    }
+
     /// <summary>Answers https://photos.verti.local/… with the image file, if it is one inside a photo folder.</summary>
     private void OnPhotoRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
+        if (e.Request.Uri.StartsWith(MusicLibrary.Origin, StringComparison.OrdinalIgnoreCase)) { OnMusicRequested(e); return; }
         var env = Web.CoreWebView2.Environment;
         var photo = new Uri(e.Request.Uri).AbsolutePath == "/background"
             ? _background is { } bg && File.Exists(bg.Path) ? (bg.Path, PhotoLibrary.TypeOf(bg.Path) ?? "image/jpeg") : null // Windows may keep the wallpaper without an extension
@@ -604,7 +667,7 @@ public partial class MainWindow : Window
 
     private object SettingsMessage() => new
     {
-        _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
+        _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders, _settings.MusicFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
         _settings.CustomThemes, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
@@ -774,6 +837,36 @@ public partial class MainWindow : Window
                     SettingsStore.Save(_settings);
                     Post("settings", SettingsMessage());
                     SendPhotos();
+                }
+                break;
+
+            case "getMusic":
+                SendMusic();
+                break;
+
+            case "addMusicFolder":
+            {
+                var dialog = new Microsoft.Win32.OpenFolderDialog
+                {
+                    Title = Strings.T("Add a music folder"),
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
+                };
+                if (dialog.ShowDialog(this) != true) break;
+                if (_settings.MusicFolders.Contains(dialog.FolderName, StringComparer.OrdinalIgnoreCase)) break;
+                _settings.MusicFolders.Add(dialog.FolderName);
+                SettingsStore.Save(_settings);
+                Post("settings", SettingsMessage());
+                SendMusic();
+                break;
+            }
+
+            case "removeMusicFolder" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("folder", out var goneMusic) && goneMusic.ValueKind == JsonValueKind.String
+                    && _settings.MusicFolders.Remove(goneMusic.GetString()!))
+                {
+                    SettingsStore.Save(_settings);
+                    Post("settings", SettingsMessage());
+                    SendMusic();
                 }
                 break;
 
@@ -1032,6 +1125,7 @@ public partial class MainWindow : Window
         _plans.Dispose();
         _hydration.Dispose();
         _subscriptions.Dispose();
+        _music.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
     }
 }

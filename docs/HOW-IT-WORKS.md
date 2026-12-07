@@ -315,7 +315,9 @@ All under `src/Verti.App/`.
 | `AppVolume.cs` | The playing app's volume in the Windows mixer (Core Audio COM interfaces). |
 | `SystemStatsService.cs` | CPU, RAM, disks, top processes; GPU and temperatures via LibreHardwareMonitorLib. |
 | `HomeServerService.cs` | Reads the home server from Glances' REST API (v4, or v3). |
-| `PhotoLibrary.cs` | Lists photos and resolves `https://photos.verti.local/<folder>/<path>` to a file, **only inside a chosen folder**. |
+| `FolderFiles.cs` | Lists the files of chosen folders and resolves `<origin><folder>/<path>` to a file, **only inside a chosen folder**. Used by the photos and the music. |
+| `PhotoLibrary.cs` | Lists photos and resolves `https://photos.verti.local/<folder>/<path>` to an image. |
+| `MusicLibrary.cs` | Lists the music folders' songs with their tags (kept in the `tracks` table), and serves `https://music.verti.local/<folder>/<path>` in byte ranges, and each song's cover under `…/art/`. |
 | `LayoutStore.cs` | Saves/loads each layout file. |
 | `Strings.cs` | Host-side translation (`Strings.T("…")`), from the same `tr.json` as the page. |
 | `SunTimes.cs` | Sunrise/sunset for "Ember after sunset". |

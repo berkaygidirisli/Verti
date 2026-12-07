@@ -37,6 +37,8 @@ public sealed class AppSettings
     public string ServerAddress { get; set; } = "";
     /// <summary>Folders the photo album shows, subfolders included.</summary>
     public List<string> PhotoFolders { get; set; } = [];
+    /// <summary>Folders the music card's My music tab plays, subfolders included.</summary>
+    public List<string> MusicFolders { get; set; } = [];
     /// <summary>The owner's own themes, in the order made. `Theme` is "cream", "ember", "vice" or one of their ids.</summary>
     public List<CustomTheme> CustomThemes { get; set; } = [];
     /// <summary>The one custom theme of before (id "custom"): moved into CustomThemes on load.</summary>
