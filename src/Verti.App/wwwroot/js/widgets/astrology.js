@@ -2,7 +2,8 @@
 // planets with their signs and retrogrades, the coming new and full moons and eclipses, and sunrise and sunset.
 // All worked out on this PC (js/sky.js). The reading is fixed texts chosen by the sky, not a written horoscope.
 import * as bridge from '../bridge.js';
-import { t, lang, locale, pct, time } from '../i18n.js';
+import { t, locale, pct, time } from '../i18n.js';
+import { placeSearch } from '../places.js';
 import { SIGNS, sunSign, sky, upcoming } from '../sky.js';
 import { dayKey } from './calendar.js';
 
@@ -59,8 +60,7 @@ const RETROGRADE = {
 
 let settings = { birthDate: '', sun: null, place: null };
 let locating = ''; // after "Use my location": 'finding', then 'failed' if Windows gave none
-let search = 0; // the latest place search; answers to older ones are dropped
-let searchTimer = 0;
+let resetSearch = () => {};
 
 /** Which of the eight phases: 0 new, 2 first quarter, 4 full, 6 last quarter, the odd ones between. */
 export const phaseIndex = (phase) => Math.round(phase / 45) % 8;
@@ -136,25 +136,10 @@ function render() {
   $('astroPlaceBtn').textContent = settings.place ? t('Change place') : t('Choose a place');
 }
 
-/** Up to 8 places matching `query`, from Open-Meteo's free place search (only the typed text is sent). */
-async function findPlaces(query) {
-  const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=8&language=${lang}&format=json`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const places = ((await res.json()).results ?? []).map((p) => ({
-    name: p.name, lat: p.latitude, lon: p.longitude,
-    where: [...new Set([p.name, p.admin1, p.country].filter(Boolean))].join(', '),
-  }));
-  return places.filter((p, i) => places.findIndex((q) => q.where === p.where) === i); // villages of one name in one region read the same
-}
-
 function showPicker(open) {
   $('astroPlace').hidden = !open;
   $('astroPlaceBtn').setAttribute('aria-expanded', String(open));
-  clearTimeout(searchTimer);
-  search++;
-  $('astroPlaceQuery').value = '';
-  $('astroPlaces').replaceChildren();
-  $('astroPlaceStatus').textContent = '';
+  resetSearch();
   $('astroPlaceClear').hidden = !settings.place;
   render();
   (open ? $('astroPlaceQuery') : $('astroPlaceBtn')).focus();
@@ -187,29 +172,12 @@ export function initAstrology({ onBirthDate, onPlace }) {
     onPlace(null);
     showPicker(false);
   });
-  $('astroPlaceQuery').addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    const query = $('astroPlaceQuery').value.trim();
-    const mine = ++search;
-    $('astroPlaces').replaceChildren();
-    $('astroPlaceStatus').textContent = '';
-    if (query.length < 2) return;
-    searchTimer = setTimeout(async () => {
-      $('astroPlaceStatus').textContent = t('Searching…');
-      const found = await findPlaces(query).catch(() => null);
-      if (mine !== search) return;
-      $('astroPlaceStatus').textContent = !found ? t("Can't reach {0}.", 'Open-Meteo') : found.length ? '' : t('No places found.');
-      $('astroPlaces').replaceChildren(...(found ?? []).map((p) => {
-        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: p.where });
-        b.addEventListener('click', () => {
-          onPlace({ name: p.name, lat: p.lat, lon: p.lon });
-          showPicker(false);
-        });
-        const li = document.createElement('li');
-        li.append(b);
-        return li;
-      }));
-    }, 400);
+  resetSearch = placeSearch({
+    input: $('astroPlaceQuery'), list: $('astroPlaces'), status: $('astroPlaceStatus'),
+    onPick: (place) => {
+      onPlace(place);
+      showPicker(false);
+    },
   });
   render();
   setInterval(render, 30 * 60e3); // the Moon moves about a degree in two hours

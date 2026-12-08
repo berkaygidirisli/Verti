@@ -500,6 +500,10 @@
     <label class="setting-row" for="languageSelect">Language
       <select id="languageSelect" class="text-input"><option value="en">English</option><option value="tr" lang="tr">Türkçe</option></select>
     </label>
+    <div class="setting-row"><span>First-run questions</span>
+      <button type="button" class="btn small" id="runSetup">Run setup again</button>
+    </div>
+    <p class="muted">Finishing it replaces your pages. Your to-dos, events and other data stay.</p>
     <button type="button" class="btn" id="quitApp">Quit Verti</button>
   </section>
   </div>
@@ -719,6 +723,60 @@
     <div class="dialog-actions">
       <button type="button" class="btn" id="cancelFinPrice">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog setup-dialog" id="setupDialog" aria-labelledby="setupTitle">
+  <form id="setupForm" novalidate>
+    <p class="muted setup-count" id="setupCount"></p>
+    <h2 id="setupTitle"></h2>
+    <section class="setup-step" data-step="language">
+      <p>Verti turns this screen into your dashboard. Answer a few questions and it sets up your first pages. You can change everything later in Settings.</p>
+      <div class="pills" id="setupLanguages" role="group" aria-label="Language">
+        <button type="button" class="pill" data-lang="en">English</button>
+        <button type="button" class="pill" data-lang="tr" lang="tr">Türkçe</button>
+      </div>
+    </section>
+    <section class="setup-step" data-step="name" hidden>
+      <label class="field">Your name <input id="setupName" class="text-input" maxlength="100" autocomplete="off" placeholder="Shown in the greeting"></label>
+    </section>
+    <section class="setup-step" data-step="theme" hidden>
+      <div class="pills" id="setupThemes" role="group" aria-label="Theme"></div>
+      <p class="muted">You can make your own theme later in Settings → Appearance.</p>
+    </section>
+    <section class="setup-step" data-step="interests" hidden>
+      <p>Pick what you care about. Next, you choose the cards for each.</p>
+      <div class="setup-checks" id="setupInterests" role="group" aria-label="Interests"></div>
+    </section>
+    <section class="setup-step" data-step="cards" hidden>
+      <p>The clock, date and greeting come first. Untick any card you don't want; you can add it later in layout mode.</p>
+      <p class="muted" id="setupNoCards">No interests picked, so only the clock, date and greeting.</p>
+      <div class="setup-checks" id="setupCards"></div>
+    </section>
+    <section class="setup-step" data-step="place" hidden>
+      <p>For sunrise and sunset times, Ember after sunset and the astrology card.</p>
+      <p class="setup-place-now" id="setupPlaceNow"></p>
+      <label class="field">City or town <input class="text-input" type="search" id="setupPlaceQuery" maxlength="100" autocomplete="off" spellcheck="false"></label>
+      <p class="muted" id="setupPlaceStatus" role="status"></p>
+      <ul class="astro-places" id="setupPlaces"></ul>
+      <p class="muted">Places: Open-Meteo</p>
+      <label class="field" id="setupBirthRow">Birth date, for your sign <input id="setupBirth" type="date" class="text-input" min="1900-01-01"></label>
+    </section>
+    <section class="setup-step" data-step="extras" hidden>
+      <div class="setting-row" id="setupPhotoRow"><span>Photo album <small class="muted" id="setupPhotoNote"></small></span>
+        <button type="button" class="btn small" id="setupPhotoAdd">+ Add photo folder</button></div>
+      <div class="setting-row" id="setupMusicRow"><span>My music <small class="muted" id="setupMusicNote"></small></span>
+        <button type="button" class="btn small" id="setupMusicAdd">+ Add music folder</button></div>
+      <div class="setting-row" id="setupGoogleRow"><span>Google calendar, tasks and YouTube <small class="muted" id="setupGoogleNote"></small></span>
+        <button type="button" class="btn small" id="setupGoogleAdd">Add account</button></div>
+      <label class="field" id="setupServerRow">Home server address <input id="setupServer" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
+      <p class="muted" id="setupNothing">Nothing else is needed for your cards.</p>
+    </section>
+    <div class="dialog-actions">
+      <button type="button" class="btn quiet" id="setupSkip">Skip setup</button>
+      <button type="button" class="btn" id="setupBack">Back</button>
+      <button type="submit" class="btn primary" id="setupNext">Next</button>
     </div>
   </form>
 </dialog>

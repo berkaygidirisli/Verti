@@ -20,13 +20,14 @@ import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
 import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from './layout.js';
 import { initAccounts } from './accounts.js';
+import { initSetup, setSetupSettings, openSetup } from './setup.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
   headingFont: 'Space Grotesk', textFont: 'Inter', clockFont: 'Space Grotesk', dateFont: 'Inter', clock24: true, dateFormat: 'long', snapCards: false, eventRemind: 10, birthDate: '', customThemes: [], backgroundTransparency: 100, cardTransparency: 15,
 };
 // What the browser preview keeps in localStorage; hosted, the host keeps everything.
-const LOCAL = ['theme', 'animations', 'userName', 'customThemes', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards', 'eventRemind', 'birthDate'];
+const LOCAL = ['theme', 'animations', 'userName', 'customThemes', 'emberAtNight', 'followReducedMotion', 'headingFont', 'textFont', 'clockFont', 'dateFont', 'clock24', 'dateFormat', 'snapCards', 'eventRemind', 'birthDate', 'setupDone'];
 // Page, clock and date fonts: the two bundled ones, then fonts every Windows PC has (nothing to download).
 const FONTS = ['Space Grotesk', 'Inter', 'Segoe UI', 'Bahnschrift', 'Cascadia Mono', 'Consolas', 'Georgia', 'Arial'];
 // How a background picture is fitted, as Windows fits the wallpaper (the host sends the keyword).
@@ -65,6 +66,7 @@ function applySettings(settings) {
   if (setClock24(state.clock24)) document.dispatchEvent(new Event('clock24')); // event and reminder times redraw
   syncSettingsUi();
   setAstrologySettings(state);
+  setSetupSettings(state);
   tickClock?.();
 }
 
@@ -326,6 +328,25 @@ $('languageSelect').addEventListener('change', (e) => {
 bridge.on('openSettings', () => openSettings(true));
 
 initAccounts();
+
+initSetup(saveSettings);
+// Two clicks: finishing the setup replaces every page.
+$('runSetup').addEventListener('click', (e) => {
+  const btn = e.currentTarget;
+  if (!btn.dataset.armed) {
+    Object.assign(btn, { textContent: t('Replace your pages?') }).dataset.armed = '1';
+    return;
+  }
+  delete btn.dataset.armed;
+  btn.textContent = t('Run setup again');
+  openSettings(false);
+  openSetup();
+});
+$('runSetup').addEventListener('blur', (e) => {
+  if (!e.relatedTarget) return; // on the wallpaper the page loses focus between the two clicks
+  delete e.currentTarget.dataset.armed;
+  e.currentTarget.textContent = t('Run setup again');
+});
 
 $('quitApp').hidden = !bridge.isHosted;
 $('quitApp').addEventListener('click', () => bridge.send('quit'));

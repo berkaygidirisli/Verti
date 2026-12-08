@@ -168,3 +168,45 @@ test('Birth date: shown from the host, saved when changed, a future date is not 
   change('');
   eq(lastSent('saveSettings').birthDate, '', 'cleared');
 }, once);
+
+test('First-run setup: opens on a new install, cannot be Esc-ed away, builds the pages from the cards picked', () => {
+  host('settings', { setupDone: false });
+  const dialog = $('setupDialog');
+  ok(dialog.open, 'not opened on a new install');
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Esc
+  ok(dialog.open, 'Esc closed it');
+  const next = () => $('setupNext').click();
+  next(); // language
+  $('setupName').value = ' Ada ';
+  next();
+  eq(lastSent('saveSettings').userName, 'Ada', 'name saved');
+  next(); // theme
+  $('setupInterests').querySelector('input[value="Health"]').click();
+  next();
+  eq([...$('setupCards').querySelectorAll('input:checked')].map((b) => b.value), ['hydration', 'diet'], 'cards of the interest, all ticked');
+  $('setupCards').querySelector('input[value="diet"]').click();
+  next(); // place
+  next(); // extras
+  eq($('setupNext').textContent, 'Finish', 'last step');
+  const layouts = sent.filter((m) => m.type === 'saveLayout').length;
+  next();
+  ok(!dialog.open, 'still open after Finish');
+  eq(lastSent('saveSettings').setupDone, true, 'setupDone');
+  eq(sent.filter((m) => m.type === 'saveLayout').length, layouts + 1, 'layout saved once');
+  const { pages } = lastSent('saveLayout');
+  eq(pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id)), ['hydration'], 'cards on the pages');
+  eq(['clock', 'date', 'greeting'].every((id) => pages[0].items.some((i) => i.id === id)), true, 'clock, date and greeting on page 1');
+  eq(localStorage.getItem('verti.setup'), null, 'progress kept');
+}, once);
+
+test('Run setup again: two clicks, and Close leaves the pages as they were', () => {
+  const layouts = () => sent.filter((m) => m.type === 'saveLayout').length;
+  const before = layouts();
+  $('runSetup').click();
+  eq([$('runSetup').textContent, $('setupDialog').open], ['Replace your pages?', false], 'first click only asks');
+  $('runSetup').click();
+  ok($('setupDialog').open, 'not opened');
+  eq([$('setupSkip').textContent, $('setupBack').hidden], ['Close', true], 'Close on the first step');
+  $('setupSkip').click();
+  eq([$('setupDialog').open, layouts()], [false, before], 'closed, layout untouched');
+}, once);

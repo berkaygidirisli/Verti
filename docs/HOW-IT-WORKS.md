@@ -349,6 +349,8 @@ All under `src/Verti.App/wwwroot/`.
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
+| `js/setup.js` | The first-run setup: one question a screen (language, name, theme, interests, cards, place and birth date, folders and accounts). It opens by itself while the host's `setupDone` is false (a new install) and from Settings → General ("Run setup again", two clicks). Its progress is kept in localStorage (`verti.setup`), so the reload a new language causes carries on. Finish builds the pages with `layout.js`'s `buildLayout`: the clock, date and greeting where the default has them, then each card picked, in catalog order, at its default size in the first free spot (at its smallest if only that fits), a new page when one is full. |
+| `js/places.js` | The city search (Open-Meteo, only the typed text is sent) of the astrology card and the setup. |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
 

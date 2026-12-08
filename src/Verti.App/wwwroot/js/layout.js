@@ -29,20 +29,20 @@ const SIZES = {
 };
 const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
 // The catalog's groups. Categories only sort the catalog: cards are added one at a time.
-const CATALOG = {
+export const CATALOG = {
   Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration', 'diet'],
   Money: ['subscriptions', 'finance'], Media: ['music', 'photos'],
   Devices: ['pc', 'server'], Personal: ['astrology'],
 };
 // What each card is for, shown in the catalog under its name.
-const ABOUT = Object.fromEntries(Object.entries({
+export const ABOUT = Object.fromEntries(Object.entries({
   clock: 'The time', date: "Today's date", greeting: 'Hello, and what comes next', calendar: 'The month at a glance',
   today: "A day's events", week: "This week's events", todo: 'Tasks and reminders', plans: 'Goals with milestones',
   music: 'What is playing, YouTube playlists and your own songs', photos: 'A slideshow from your folders', pc: 'CPU, GPU, memory and drives',
   server: 'Your home server, through Glances', hydration: 'Water today against a goal', subscriptions: 'What renews when, the monthly total',
   finance: 'Currencies, gold, crypto and funds, and what you own', astrology: "Your sign, today's sky and the moon calendar", diet: 'Calories and protein, carbs and fat by meal',
 }).map(([k, v]) => [k, t(v)]));
-const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
+export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
 
 // Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
 // stays there because snapping is off by default).
@@ -305,10 +305,12 @@ function drawPages() {
   }));
 }
 
-// A hidden card comes back at its smallest, in the first free spot from the top; only if there is one.
-const back = (list, id) => {
+// A hidden card comes back at its smallest (`full`: at its size in the default layout), in the first free spot from
+// the top; only if there is one.
+const back = (list, id, full = false) => {
   const it = list.find((i) => i.id === id);
-  Object.assign(it, { hidden: false, y: 1000, h: minH(id), w: Math.max(it.w, minW(id)) });
+  const d = defaults().find((i) => i.id === id);
+  Object.assign(it, { hidden: false, y: 1000, h: full ? clamp(d.h, minH(id), maxH(id)) : minH(id), w: Math.max(full ? d.w : it.w, minW(id)) });
   it.x = Math.min(it.x, COLS - it.w);
   const others = list.filter((i) => i !== it && !i.hidden);
   free: for (let y = 0; y + it.h <= ROWS(); y++) {
@@ -439,6 +441,30 @@ export function setSnap(on) {
   // Loading packs again (toScreen), and the next move saves.
   compact(items);
   render();
+}
+
+/**
+ * The first-run setup's layout: the clock, date and greeting where the default has them, then `ids` in this order,
+ * each at its default size in the first free spot (at its smallest when only that fits), a new page when one is full.
+ */
+export function buildLayout(ids) {
+  const tryOn = (list, id, full) => {
+    const copy = list.map((i) => ({ ...i }));
+    return fits(back(copy, id, full)) ? copy : null;
+  };
+  pages = [toScreen(defaults().map((d) => ({ ...d, hidden: !BARE.includes(d.id) })))];
+  for (const id of ids) {
+    const last = pages.at(-1);
+    const here = tryOn(last, id, true) ?? tryOn(last, id, false);
+    if (here) pages[pages.length - 1] = here;
+    else pages.push(tryOn(newPage(last, id), id, true) ?? tryOn(newPage(last, id), id, false));
+  }
+  shownDefault = null;
+  page = 0;
+  items = pages[0];
+  selected = null;
+  render();
+  save();
 }
 
 export function resetLayout() {
