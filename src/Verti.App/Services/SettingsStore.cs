@@ -93,6 +93,8 @@ public sealed class AppSettings
     public int EventRemind { get; set; } = 10;
     /// <summary>The astrology card's birth date, `YYYY-MM-DD` ("" = not set); the page works out the sun sign from it.</summary>
     public string BirthDate { get; set; } = "";
+    /// <summary>False until the first-run setup is finished; a settings.json from before it counts as set up.</summary>
+    public bool SetupDone { get; set; } = true;
 }
 
 /// <summary>Settings live in %AppData%\Verti\settings.json.</summary>
@@ -117,7 +119,7 @@ public static class SettingsStore
         {
             System.Diagnostics.Debug.WriteLine($"Verti: settings unreadable, using defaults. {ex.Message}");
         }
-        return new AppSettings();
+        return new AppSettings { SetupDone = File.Exists(FilePath) }; // no file yet: a new install, so the setup shows
     }
 
     /// <summary>A place the page may save: null (none), or a name of 1–100 characters with a real latitude and longitude.</summary>

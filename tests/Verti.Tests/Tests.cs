@@ -326,6 +326,14 @@ public sealed class PlaceTests
         Assert.Equal(valid, SettingsStore.TryParsePlace(JsonDocument.Parse(json).RootElement, out var place));
         Assert.Equal(name, place?.Name);
     }
+
+    [Fact]
+    public void SettingsFromBeforeTheSetupCountAsSetUp()
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        Assert.True(JsonSerializer.Deserialize<AppSettings>("{\"theme\":\"ember\"}", web)!.SetupDone);
+        Assert.False(JsonSerializer.Deserialize<AppSettings>("{\"setupDone\":false}", web)!.SetupDone);
+    }
 }
 
 public sealed class SafeWriteTests
