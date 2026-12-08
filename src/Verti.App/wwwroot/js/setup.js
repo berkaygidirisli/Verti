@@ -96,11 +96,6 @@ function open() {
   if (!$('setupDialog').open) $('setupDialog').showModal();
 }
 
-function close() {
-  progress = null;
-  localStorage.removeItem(KEY);
-  $('setupDialog').close();
-}
 
 /** From the settings: draws them, and opens the setup when it was open before a reload, or is due (a new install). */
 export function setSetupSettings(settings) {
@@ -183,6 +178,7 @@ export function initSetup(saveSettings) {
   $('setupPhotoAdd').addEventListener('click', () => bridge.send('addPhotoFolder'));
   $('setupMusicAdd').addEventListener('click', () => bridge.send('addMusicFolder'));
   $('setupGoogleAdd').addEventListener('click', () => bridge.send('googleAddAccount'));
+  $('setupName').addEventListener('change', (e) => save({ userName: e.target.value.trim() }));
   $('setupServer').addEventListener('change', (e) => save({ serverAddress: e.target.value.trim() }));
   bridge.on('google', (g) => {
     google = g;
@@ -196,7 +192,6 @@ export function initSetup(saveSettings) {
   });
   $('setupForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (STEPS[progress.step] === 'name') save({ userName: $('setupName').value.trim() });
     if (progress.step < STEPS.length - 1) {
       progress.step++;
       keep();
@@ -204,16 +199,18 @@ export function initSetup(saveSettings) {
       return;
     }
     buildLayout(chosen());
-    save({ setupDone: true });
-    close();
+    $('setupDialog').close();
   });
-  $('setupSkip').addEventListener('click', () => {
-    if (progress.first) save({ setupDone: true }); // the default layout stays
-    close();
-  });
-  // Esc closes a setup run again; a new install's has to be finished or skipped.
+  $('setupSkip').addEventListener('click', () => $('setupDialog').close());
+  // Esc closes a setup run again; a new install's has to be finished or skipped. Chromium lets a page refuse only
+  // one Esc in a row, so a second one closes it anyway: that counts as Skip.
   $('setupDialog').addEventListener('cancel', (e) => {
     if (progress?.first) e.preventDefault();
-    else close();
+  });
+  // However it closes (Finish, Skip, Close, Esc), the setup is over: a new install's counts as done.
+  $('setupDialog').addEventListener('close', () => {
+    if (progress?.first) save({ setupDone: true });
+    progress = null;
+    localStorage.removeItem(KEY);
   });
 }

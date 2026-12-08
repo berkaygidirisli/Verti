@@ -1,5 +1,5 @@
 // The page as a whole: themes, clock formats, Settings tabs, what counts as clickable on the wallpaper, language.
-import { test, host, sent, eq, ok, tall, english, $, lastSent } from './harness.js';
+import { test, host, sent, eq, ok, tall, english, $, lastSent, wait } from './harness.js';
 import { t, pct, num } from '/js/i18n.js';
 
 const once = () => tall() && english();
@@ -169,7 +169,7 @@ test('Birth date: shown from the host, saved when changed, a future date is not 
   eq(lastSent('saveSettings').birthDate, '', 'cleared');
 }, once);
 
-test('First-run setup: opens on a new install, cannot be Esc-ed away, builds the pages from the cards picked', () => {
+test('First-run setup: opens on a new install, one Esc is refused, builds the pages from the cards picked', async () => {
   host('settings', { setupDone: false });
   const dialog = $('setupDialog');
   ok(dialog.open, 'not opened on a new install');
@@ -178,6 +178,7 @@ test('First-run setup: opens on a new install, cannot be Esc-ed away, builds the
   const next = () => $('setupNext').click();
   next(); // language
   $('setupName').value = ' Ada ';
+  $('setupName').dispatchEvent(new Event('change'));
   next();
   eq(lastSent('saveSettings').userName, 'Ada', 'name saved');
   next(); // theme
@@ -190,6 +191,7 @@ test('First-run setup: opens on a new install, cannot be Esc-ed away, builds the
   eq($('setupNext').textContent, 'Finish', 'last step');
   const layouts = sent.filter((m) => m.type === 'saveLayout').length;
   next();
+  await wait(); // the dialog's close event comes after
   ok(!dialog.open, 'still open after Finish');
   eq(lastSent('saveSettings').setupDone, true, 'setupDone');
   eq(sent.filter((m) => m.type === 'saveLayout').length, layouts + 1, 'layout saved once');
@@ -210,3 +212,18 @@ test('Run setup again: two clicks, and Close leaves the pages as they were', () 
   $('setupSkip').click();
   eq([$('setupDialog').open, layouts()], [false, before], 'closed, layout untouched');
 }, once);
+
+test('First-run setup: every card picked lands on exactly one page, none overlapping', async () => {
+  $('runSetup').click();
+  $('runSetup').click();
+  for (let i = 0; i < 3; i++) $('setupNext').click();
+  for (const box of $('setupInterests').querySelectorAll('input')) box.click();
+  for (let i = 0; i < 4; i++) $('setupNext').click(); // cards, place, extras, Finish
+  await wait();
+  const { pages } = lastSent('saveLayout');
+  ok(pages.length > 1, 'all cards on one page');
+  const cards = pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id));
+  eq(cards.toSorted(), ['astrology', 'calendar', 'diet', 'finance', 'hydration', 'music', 'pc', 'photos', 'plans', 'server', 'subscriptions', 'today', 'todo', 'week'], 'each card once');
+  const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  for (const p of pages) ok(p.items.every((a, i) => p.items.slice(i + 1).every((b) => apart(a, b))), 'cards overlap');
+}, () => english());
