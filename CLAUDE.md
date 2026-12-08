@@ -272,7 +272,21 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    interests (the catalog's groups), their cards (all ticked, untick any), place (the astrology card's city search) and birth
    date if Astrology is picked, then photo and music folders, a Google account and the home server, each only for a card
    picked. Finish puts the clock, date and greeting on page 1 and packs the cards in catalog order, a new page when full.
-9. **Open: voice assistant**, then voice for reminders. Open: cloud or local speech recognition, hotkey or wake word.
+9. **Open: voice assistant** (planned with the owner 2026-12-09). Spoken (or typed) requests in English or Turkish become
+   actions on any card: add, change or remove to-dos, reminders, events, plans, water, diet entries, subscriptions,
+   holdings; music; pages. Decided:
+   - **Speech in:** Whisper on this PC (Whisper.net), offline. **Start:** a changeable global hotkey and a mic button, plus
+     an optional wake word, "Hey Verti" (openWakeWord through ONNX Runtime, off by default; no account, offline).
+   - **Understanding:** a small AI model. Default: an open model of about 3–4B run inside Verti (LLamaSharp), one a
+     GTX 1080 can run. Settings → Assistant can swap it for another model file, any OpenAI-compatible server (Ollama or
+     LM Studio on the home server, OpenRouter, OpenAI) or the Claude API, with a key (DPAPI, like the Glances
+     password). Chat subscriptions (Claude Pro, ChatGPT Plus) can't be used: only their APIs.
+   - **Models download on first use** (or in the first-run setup) into `%LocalAppData%\Verti\models`, with progress.
+   - **A guide file** (`assistant/GUIDE.md`) tells the model what Verti is and its rules. **Each card declares its
+     actions** (as tools) in its own widget file, so a new card brings its own; the model can only call those, and
+     they go through the same checks as the card's buttons. Removing has Undo.
+   - **Reply:** a line on screen (what was heard, what was done, Undo) and spoken by a Windows voice (a setting turns
+     the voice off).
 10. **Open: AI-created cards** with voice: the AI fills a fixed card template (a data source and how to show it),
     never writes code that runs in the page.
 
