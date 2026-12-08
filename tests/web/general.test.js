@@ -205,29 +205,57 @@ test('First-run setup: opens on a new install, one Esc is refused, builds the pa
   eq(localStorage.getItem('verti.setup'), null, 'progress kept');
 }, once);
 
-test('Run setup again: starts at the name with the cards on the pages, Close leaves them, the last step warns', async () => {
+test('Run setup again: starts over with the cards on the pages, adds and takes off only what changed', async () => {
   const layouts = () => sent.filter((m) => m.type === 'saveLayout').length;
   const before = layouts();
+  const next = () => $('setupNext').click();
+  const toLast = () => { while ($('setupNext').textContent === 'Next') next(); };
   $('runSetup').click();
   ok($('setupDialog').open, 'not opened');
-  eq([$('setupTitle').textContent, $('setupSkip').textContent], ['What should Verti call you?', 'Close'], 'starts at the name');
-  $('setupNext').click();
-  $('setupNext').click();
+  eq([$('setupTitle').textContent, $('setupSkip').textContent], ['Welcome to Verti', 'Close'], 'starts at the language');
+  next(); next(); next();
   eq([...$('setupInterests').querySelectorAll('input:checked')].map((b) => b.value), ['Planning', 'Media', 'Devices'], 'interests of the cards now');
-  $('setupNext').click();
+  next();
   eq([...$('setupCards').querySelectorAll('input:checked')].length, 9, 'the cards now');
-  $('setupNext').click();
-  $('setupNext').click();
-  eq([$('setupNext').textContent, $('setupReplaceNote').hidden], ['Replace my pages', false], 'the last step warns');
+  toLast();
+  eq([$('setupNext').textContent, $('setupChanges').hidden, $('setupChanges').textContent], ['Update my pages', false, 'No changes to your cards.'], 'the last step says what changes');
   $('setupSkip').click();
   await wait();
-  eq([$('setupDialog').open, layouts()], [false, before], 'closed, layout untouched');
+  eq([$('setupDialog').open, layouts()], [false, before], 'Close left the layout');
+
+  // Finish with nothing changed, for the places the cards are in now.
+  $('runSetup').click();
+  toLast();
+  next();
+  eq($('setupDone').textContent, 'Your cards stay as they were.', 'nothing changed');
+  const spots = (pages) => Object.fromEntries(pages.flatMap((p, n) => p.items.map((i) => [i.id, [n, i.x, i.y]])));
+  const was = spots(lastSent('saveLayout').pages);
+  next();
+  await wait();
+
+  // Plans off, Health on with only hydration.
+  $('runSetup').click();
+  next(); next(); next();
+  $('setupInterests').querySelector('input[value="Health"]').click();
+  next();
+  $('setupCards').querySelector('input[value="plans"]').click();
+  $('setupCards').querySelector('input[value="diet"]').click();
+  toLast();
+  eq($('setupChanges').textContent, 'Adds: Hydration. Takes off: Plans. They wait in Add card, and their data stays.', 'the changes listed');
+  next();
+  eq($('setupDone').textContent, 'Added: Hydration. Taken off: Plans. They wait in Add card, and their data stays.', 'the changes made');
+  const { pages } = lastSent('saveLayout');
+  const now = spots(pages.slice(0, 1));
+  eq(pages[1].items.map((i) => i.id), ['clock', 'date', 'hydration'], 'hydration on a new page, with the clock and date');
+  ok(!now.plans && !now.diet, 'plans off');
+  for (const id of ['clock', 'date', 'greeting', 'calendar', 'today', 'week', 'todo', 'music', 'photos', 'pc', 'server']) eq([id, ...now[id]], [id, ...was[id]], 'a card kept its place');
+  next();
+  await wait();
 }, once);
 
 test('First-run setup: every card picked lands on exactly one page, none overlapping', async () => {
   $('runSetup').click();
-  $('setupNext').click(); // name
-  $('setupNext').click(); // theme
+  for (let n = 0; n < 3; n++) $('setupNext').click(); // language, name, theme
   for (const box of $('setupInterests').querySelectorAll('input:not(:checked)')) box.click();
   while ($('setupDone').closest('.setup-step').hidden) $('setupNext').click(); // cards, place, folders and accounts
   $('setupNext').click(); // Done

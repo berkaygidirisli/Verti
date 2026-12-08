@@ -1,11 +1,11 @@
 // The first-run setup: a few questions, one screen each, that set the language, name, theme and place, and build
 // the first pages from the cards picked (layout.js buildLayout). It opens by itself on a new install (the host's
 // `setupDone` is false), in layout mode's window so it shows above other windows, and from Settings → General
-// ("Run setup again"). Its progress is kept in localStorage, so a new language (which reloads the page) carries on.
+// ("Run setup again"), where it only adds the cards ticked and takes off the ones unticked (layout.js updateCards). Its progress is kept in localStorage, so a new language (which reloads the page) carries on.
 import * as bridge from './bridge.js';
 import { t, lang } from './i18n.js';
 import { themes } from './themes.js';
-import { CATALOG, NAMES, ABOUT, buildLayout, currentCards } from './layout.js';
+import { CATALOG, NAMES, ABOUT, buildLayout, updateCards, currentCards } from './layout.js';
 import { placeSearch } from './places.js';
 import { dayKey } from './widgets/calendar.js';
 
@@ -20,7 +20,7 @@ const DEFAULT_INTERESTS = ['Planning', 'Media', 'Devices']; // the cards of the 
 const GOOGLE = ['calendar', 'today', 'week', 'todo', 'music']; // cards that use a Google account (calendar, tasks, YouTube)
 const KEY = 'verti.setup';
 
-let progress = null; // { step, first, interests: [], unticked: [], pages? } while the setup is open; pages = done
+let progress = null; // { step, first, interests: [], unticked: [], pages?, added?, removed? } while open; pages = done
 let state = {};
 let save = () => {};
 let checked = false; // looked once for a setup to open or carry on
@@ -30,6 +30,15 @@ let picked = ''; // the place picked here, in full ("İzmir, İzmir, Türkiye")
 const chosen = () => INTERESTS.filter((g) => progress.interests.includes(g)).flatMap((g) => CATALOG[g]).filter((id) => !progress.unticked.includes(id));
 const keep = () => localStorage.setItem(KEY, JSON.stringify(progress));
 const hotkey = () => state.hotkey ?? 'Win + Shift + D';
+const names = (ids) => ids.map((id) => NAMES[id]).join(', ');
+/** What a setup run again changes (`added` and `removed` card ids): before Finish, or `done` after. */
+function changes(added, removed, done = false) {
+  if (!added.length && !removed.length) return t(done ? 'Your cards stay as they were.' : 'No changes to your cards.');
+  return [
+    added.length && t(done ? 'Added: {0}.' : 'Adds: {0}.', names(added)),
+    removed.length && t(done ? 'Taken off: {0}. They wait in Add card, and their data stays.' : 'Takes off: {0}. They wait in Add card, and their data stays.', names(removed)),
+  ].filter(Boolean).join(' ');
+}
 
 /** The folder and account rows the cards picked need, and the host can do. */
 const extras = (cards) => ({
@@ -55,8 +64,8 @@ function show(focus = false) {
   $('setupBack').hidden = progress.step === 0 || step === 'done';
   $('setupSkip').hidden = step === 'done';
   $('setupSkip').textContent = t(!progress.first ? 'Close' : progress.step ? 'Keep the default pages' : 'Skip setup');
-  $('setupNext').textContent = t(step === 'done' ? 'Done' : !last ? 'Next' : progress.first ? 'Finish' : 'Replace my pages');
-  $('setupReplaceNote').hidden = !last || progress.first || step === 'done';
+  $('setupNext').textContent = t(step === 'done' ? 'Done' : !last ? 'Next' : progress.first ? 'Finish' : 'Update my pages');
+  $('setupChanges').hidden = !last || progress.first || step === 'done';
   draw();
   if (focus) {
     const first = [...$('setupDialog').querySelector(`.setup-step[data-step="${step}"]`).querySelectorAll('input, button')].find((el) => el.offsetParent);
@@ -101,22 +110,27 @@ function draw() {
   const account = google.accounts.find((a) => a.key === google.active);
   $('setupGoogleNote').textContent = google.signingIn ? t('Finish signing in in your browser.') : account ? account.email : t('Not signed in');
   if (document.activeElement !== $('setupServer')) $('setupServer').value = state.serverAddress ?? '';
+  if (!progress.first && !progress.pages) {
+    const now = currentCards();
+    $('setupChanges').textContent = changes(cards.filter((id) => !now.includes(id)), now.filter((id) => !cards.includes(id)));
+  }
   if (progress.pages) {
-    $('setupDone').textContent = progress.pages > 1 ? t('{0} pages are ready.', progress.pages) : t('Your page is ready.');
+    $('setupDone').textContent = !progress.first ? changes(progress.added, progress.removed, true)
+      : progress.pages > 1 ? t('{0} pages are ready.', progress.pages) : t('Your page is ready.');
     $('setupDoneMove').textContent = t('To move, add or remove cards, press {0}.', hotkey());
   }
 }
 
 /**
- * Opens the setup. A new install (`first`) starts at the language with the default layout's interests ticked; a
- * setup run again starts at the name, with the cards on the pages now.
+ * Opens the setup at the language. A new install (`first`) starts with the default layout's interests ticked; a setup
+ * run again with the cards on the pages now.
  */
 export function openSetup(first = false) {
   if (first) progress = { step: 0, first, interests: [...DEFAULT_INTERESTS], unticked: [] };
   else {
     const now = currentCards();
     const interests = INTERESTS.filter((g) => CATALOG[g].some((id) => now.includes(id)));
-    progress = { step: 1, first, interests, unticked: interests.flatMap((g) => CATALOG[g]).filter((id) => !now.includes(id)) };
+    progress = { step: 0, first, interests, unticked: interests.flatMap((g) => CATALOG[g]).filter((id) => !now.includes(id)) };
   }
   keep();
   open();
@@ -240,7 +254,8 @@ export function initSetup(saveSettings) {
       keep();
       return show(true);
     }
-    progress.pages = buildLayout(chosen());
+    if (progress.first) progress.pages = buildLayout(chosen());
+    else Object.assign(progress, updateCards(chosen()));
     show(true);
   });
   $('setupSkip').addEventListener('click', () => $('setupDialog').close());

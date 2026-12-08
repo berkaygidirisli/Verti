@@ -324,7 +324,7 @@ const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
 // A new page for `id` keeps `from`'s clock and date where they are, so the time stays in view; unless the card needs the room.
 function newPage(from, id) {
   const fresh = empty();
-  for (const it of from.filter((i) => ['clock', 'date'].includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it);
+  for (const it of from.filter((i) => ['clock', 'date'].includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it, { hidden: false });
   if (!fits(back(fresh.map((i) => ({ ...i })), id))) for (const i of fresh) i.hidden = true;
   return fresh;
 }
@@ -444,29 +444,59 @@ export function setSnap(on) {
 }
 
 /**
- * The first-run setup's layout: the clock, date and greeting where the default has them, then `ids` in this order,
- * each at its default size in the first free spot (at its smallest when only that fits), a new page when one is full.
- * Returns how many pages it made.
+ * Puts card `id` on the first page from `from` on with room for it, at its default size in the first free spot (at
+ * its smallest when only that fits), or on a new page after the last.
  */
-export function buildLayout(ids) {
-  const tryOn = (list, id, full) => {
+function putCard(id, from) {
+  const tryOn = (list, full) => {
     const copy = list.map((i) => ({ ...i }));
     return fits(back(copy, id, full)) ? copy : null;
   };
-  pages = [toScreen(defaults().map((d) => ({ ...d, hidden: !BARE.includes(d.id) })))];
-  for (const id of ids) {
-    const last = pages.at(-1);
-    const here = tryOn(last, id, true) ?? tryOn(last, id, false);
-    if (here) pages[pages.length - 1] = here;
-    else pages.push(tryOn(newPage(last, id), id, true) ?? tryOn(newPage(last, id), id, false));
+  for (let n = from; n < pages.length; n++) {
+    const here = tryOn(pages[n], true) ?? tryOn(pages[n], false);
+    if (here) return void (pages[n] = here);
   }
+  const last = pages.at(-1);
+  pages.push(tryOn(newPage(last, id), true) ?? tryOn(newPage(last, id), false));
+}
+
+function shown(n) {
   shownDefault = null;
-  page = 0;
-  items = pages[0];
+  page = clamp(n, 0, pages.length - 1);
+  items = pages[page];
   selected = null;
   render();
   save();
+}
+
+/**
+ * The first-run setup's layout: the clock, date and greeting where the default has them, then `ids` in this order,
+ * each packed after the one before (putCard on the last page). Returns how many pages it made.
+ */
+export function buildLayout(ids) {
+  pages = [toScreen(defaults().map((d) => ({ ...d, hidden: !BARE.includes(d.id) })))];
+  for (const id of ids) putCard(id, pages.length - 1);
+  shown(0);
   return pages.length;
+}
+
+/**
+ * The setup run again: only what changed. Cards not in `ids` leave their page (a page left without cards goes, but
+ * one always stays), the others stay where they are, and new ones go into the first page with room (putCard).
+ * Returns { added, removed, pages }.
+ */
+export function updateCards(ids) {
+  const now = currentCards();
+  const removed = now.filter((id) => !ids.includes(id));
+  const added = ids.filter((id) => !now.includes(id));
+  for (const it of pages.flat()) if (removed.includes(it.id)) it.hidden = true;
+  const kept = pages.filter((p) => p.some((i) => !i.hidden && !BARE.includes(i.id)));
+  const at = Math.max(0, kept.indexOf(pages[page])); // the page on screen stays on screen, if it stays
+  pages = kept.length ? kept : [pages[0]];
+  for (const p of pages) compact(p);
+  for (const id of added) putCard(id, 0);
+  shown(at);
+  return { added, removed, pages: pages.length };
 }
 
 /** The cards on the pages now (not the clock, date and greeting). */
