@@ -266,7 +266,11 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    own (per 100 g or per portion, for home cooking) and Open Food Facts products, found by name or barcode number and
    saved as his own on pick, so they work offline after. No camera barcode scanning, no body-based goal, no weight log;
    only today is listed in full.
-8. **Open: first-run setup.** Questions (name, theme, interests, which cards) that build the first layout and pages.
+8. ✅ **First-run setup** (planned with the owner 2026-12-08, `js/setup.js`). On a new install (no settings.json) it opens by itself;
+   Settings → General has "Run setup again" (it replaces the pages, not the data). One screen each: language, name, theme,
+   interests (the catalog's groups), their cards (all ticked, untick any), place (the astrology card's city search) and birth
+   date if Astrology is picked, then photo and music folders, a Google account and the home server, each only for a card
+   picked. Finish puts the clock, date and greeting on page 1 and packs the cards in catalog order, a new page when full.
 9. **Open: voice assistant**, then voice for reminders. Open: cloud or local speech recognition, hotkey or wake word.
 10. **Open: AI-created cards** with voice: the AI fills a fixed card template (a data source and how to show it),
     never writes code that runs in the page.
