@@ -380,7 +380,7 @@ test('Astrology: choose a place by searching, change it, remove it; a failed sea
     button.click();
     window.fetch = async () => { throw new TypeError('Failed to fetch'); };
     await type('Ankara');
-    eq($('astroPlaceStatus').textContent, "Can't reach Open-Meteo.", 'offline');
+    eq($('astroPlaceStatus').textContent, "Can't reach Open-Meteo. Check the connection and type again.", 'offline');
     $('astroPlaceClear').click();
     eq(lastSent('saveSettings').place, null, 'removed');
   } finally {

@@ -330,22 +330,10 @@ bridge.on('openSettings', () => openSettings(true));
 initAccounts();
 
 initSetup(saveSettings);
-// Two clicks: finishing the setup replaces every page.
-$('runSetup').addEventListener('click', (e) => {
-  const btn = e.currentTarget;
-  if (!btn.dataset.armed) {
-    Object.assign(btn, { textContent: t('Replace your pages?') }).dataset.armed = '1';
-    return;
-  }
-  delete btn.dataset.armed;
-  btn.textContent = t('Run setup again');
+// Its last step says the pages will be replaced, and can be closed before.
+$('runSetup').addEventListener('click', () => {
   openSettings(false);
   openSetup();
-});
-$('runSetup').addEventListener('blur', (e) => {
-  if (!e.relatedTarget) return; // on the wallpaper the page loses focus between the two clicks
-  delete e.currentTarget.dataset.armed;
-  e.currentTarget.textContent = t('Run setup again');
 });
 
 $('quitApp').hidden = !bridge.isHosted;

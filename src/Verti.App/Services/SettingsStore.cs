@@ -119,7 +119,9 @@ public static class SettingsStore
         {
             System.Diagnostics.Debug.WriteLine($"Verti: settings unreadable, using defaults. {ex.Message}");
         }
-        return new AppSettings { SetupDone = File.Exists(FilePath) }; // no file yet: a new install, so the setup shows
+        if (File.Exists(FilePath)) return new AppSettings();
+        // A new install: the setup shows, in Turkish on a Turkish Windows.
+        return new AppSettings { SetupDone = false, Language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr" ? "tr" : "en" };
     }
 
     /// <summary>A place the page may save: null (none), or a name of 1–100 characters with a real latitude and longitude.</summary>

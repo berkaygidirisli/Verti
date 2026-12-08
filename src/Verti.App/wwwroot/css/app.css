@@ -621,10 +621,10 @@ textarea.text-input { resize: vertical; }
 .early input { margin: 0; accent-color: var(--accent); }
 
 /* First-run setup (js/setup.js): one question a screen. */
-.setup-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.setup-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: 12vh auto auto; } /* top pinned: Next stays put */
+.setup-dialog[data-step="theme"]::backdrop { background: rgba(20, 16, 10, .08); } /* the dashboard behind is the preview */
 .setup-dialog p { margin: 0; }
-.setup-count { font-size: 14px; }
-.setup-dialog h2 { margin-top: -8px; }
+.setup-count { align-self: center; margin-right: 4px; font: 14px var(--font-display); }
 .setup-step { display: flex; flex-direction: column; gap: 14px; }
 .setup-step[hidden] { display: none; }
 .setup-checks { display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow-y: auto; }
@@ -634,7 +634,11 @@ textarea.text-input { resize: vertical; }
 .setup-check:hover, .setup-check.hovered { background: var(--soft); }
 .setup-check input { margin: 3px 0 0; accent-color: var(--accent); }
 .setup-check small { display: block; color: var(--muted); font-size: 14px; }
-.setup-place-now { font-weight: 600; }
+.setup-place-now { color: var(--muted); }
+.setup-place-now.chosen { color: var(--text); font-weight: 600; }
+.setup-credit { font-size: 14px; }
+#setupBirthRow { margin-top: 8px; gap: 4px; }
+.setup-done { font: 600 20px var(--font-display); }
 .setup-step .setting-row small { display: block; font-size: 14px; }
 #setupSkip { margin-right: auto; }
 

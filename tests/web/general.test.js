@@ -177,48 +177,60 @@ test('First-run setup: opens on a new install, one Esc is refused, builds the pa
   ok(dialog.open, 'Esc closed it');
   const next = () => $('setupNext').click();
   next(); // language
+  ok(document.activeElement === $('setupName'), 'focus not on the next question');
   $('setupName').value = ' Ada ';
   $('setupName').dispatchEvent(new Event('change'));
-  next();
   eq(lastSent('saveSettings').userName, 'Ada', 'name saved');
+  next();
   next(); // theme
-  $('setupInterests').querySelector('input[value="Health"]').click();
+  const interests = (v) => $('setupInterests').querySelector(`input[value="${v}"]`);
+  eq(['Planning', 'Media', 'Devices'].map((v) => interests(v).checked), [true, true, true], 'the default layout ticked');
+  for (const v of ['Planning', 'Media', 'Devices', 'Health']) interests(v).click();
   next();
   eq([...$('setupCards').querySelectorAll('input:checked')].map((b) => b.value), ['hydration', 'diet'], 'cards of the interest, all ticked');
   $('setupCards').querySelector('input[value="diet"]').click();
-  next(); // place
-  next(); // extras
-  eq($('setupNext').textContent, 'Finish', 'last step');
+  next();
+  eq([$('setupTitle').textContent, $('setupNext').textContent, $('setupCount').textContent], ['Where are you?', 'Finish', 'Step 6 of 6'], 'no folders and accounts step without a card that needs one');
   const layouts = sent.filter((m) => m.type === 'saveLayout').length;
   next();
-  await wait(); // the dialog's close event comes after
-  ok(!dialog.open, 'still open after Finish');
-  eq(lastSent('saveSettings').setupDone, true, 'setupDone');
+  eq([dialog.open, $('setupDone').textContent, $('setupNext').textContent], [true, 'Your page is ready.', 'Done'], 'the end says what was made');
   eq(sent.filter((m) => m.type === 'saveLayout').length, layouts + 1, 'layout saved once');
   const { pages } = lastSent('saveLayout');
   eq(pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id)), ['hydration'], 'cards on the pages');
   eq(['clock', 'date', 'greeting'].every((id) => pages[0].items.some((i) => i.id === id)), true, 'clock, date and greeting on page 1');
+  next();
+  await wait(); // the dialog's close event comes after
+  ok(!dialog.open, 'still open after Done');
+  eq(lastSent('saveSettings').setupDone, true, 'setupDone');
   eq(localStorage.getItem('verti.setup'), null, 'progress kept');
 }, once);
 
-test('Run setup again: two clicks, and Close leaves the pages as they were', () => {
+test('Run setup again: starts at the name with the cards on the pages, Close leaves them, the last step warns', async () => {
   const layouts = () => sent.filter((m) => m.type === 'saveLayout').length;
   const before = layouts();
   $('runSetup').click();
-  eq([$('runSetup').textContent, $('setupDialog').open], ['Replace your pages?', false], 'first click only asks');
-  $('runSetup').click();
   ok($('setupDialog').open, 'not opened');
-  eq([$('setupSkip').textContent, $('setupBack').hidden], ['Close', true], 'Close on the first step');
+  eq([$('setupTitle').textContent, $('setupSkip').textContent], ['What should Verti call you?', 'Close'], 'starts at the name');
+  $('setupNext').click();
+  $('setupNext').click();
+  eq([...$('setupInterests').querySelectorAll('input:checked')].map((b) => b.value), ['Planning', 'Media', 'Devices'], 'interests of the cards now');
+  $('setupNext').click();
+  eq([...$('setupCards').querySelectorAll('input:checked')].length, 9, 'the cards now');
+  $('setupNext').click();
+  $('setupNext').click();
+  eq([$('setupNext').textContent, $('setupReplaceNote').hidden], ['Replace my pages', false], 'the last step warns');
   $('setupSkip').click();
+  await wait();
   eq([$('setupDialog').open, layouts()], [false, before], 'closed, layout untouched');
 }, once);
 
 test('First-run setup: every card picked lands on exactly one page, none overlapping', async () => {
   $('runSetup').click();
-  $('runSetup').click();
-  for (let i = 0; i < 3; i++) $('setupNext').click();
-  for (const box of $('setupInterests').querySelectorAll('input')) box.click();
-  for (let i = 0; i < 4; i++) $('setupNext').click(); // cards, place, extras, Finish
+  $('setupNext').click(); // name
+  $('setupNext').click(); // theme
+  for (const box of $('setupInterests').querySelectorAll('input:not(:checked)')) box.click();
+  while ($('setupDone').closest('.setup-step').hidden) $('setupNext').click(); // cards, place, folders and accounts
+  $('setupNext').click(); // Done
   await wait();
   const { pages } = lastSent('saveLayout');
   ok(pages.length > 1, 'all cards on one page');

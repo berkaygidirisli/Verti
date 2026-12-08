@@ -1,11 +1,11 @@
 // The first-run setup: a few questions, one screen each, that set the language, name, theme and place, and build
 // the first pages from the cards picked (layout.js buildLayout). It opens by itself on a new install (the host's
-// `setupDone` is false) and from Settings → General ("Run setup again"). Its progress is kept in localStorage, so a
-// new language (which reloads the page) carries on where it was.
+// `setupDone` is false), in layout mode's window so it shows above other windows, and from Settings → General
+// ("Run setup again"). Its progress is kept in localStorage, so a new language (which reloads the page) carries on.
 import * as bridge from './bridge.js';
 import { t, lang } from './i18n.js';
 import { themes } from './themes.js';
-import { CATALOG, NAMES, ABOUT, buildLayout } from './layout.js';
+import { CATALOG, NAMES, ABOUT, buildLayout, currentCards } from './layout.js';
 import { placeSearch } from './places.js';
 import { dayKey } from './widgets/calendar.js';
 
@@ -13,30 +13,55 @@ const $ = (id) => document.getElementById(id);
 const STEPS = ['language', 'name', 'theme', 'interests', 'cards', 'place', 'extras'];
 const TITLES = {
   language: 'Welcome to Verti', name: 'What should Verti call you?', theme: 'Pick a look', interests: 'What do you want on this screen?',
-  cards: 'Your cards', place: 'Where are you?', extras: 'Last few things',
+  cards: 'Your cards', place: 'Where are you?', extras: 'Folders and accounts', done: "You're set",
 };
 const INTERESTS = Object.keys(CATALOG).filter((k) => k !== 'Basics');
+const DEFAULT_INTERESTS = ['Planning', 'Media', 'Devices']; // the cards of the default layout
 const GOOGLE = ['calendar', 'today', 'week', 'todo', 'music']; // cards that use a Google account (calendar, tasks, YouTube)
 const KEY = 'verti.setup';
 
-let progress = null; // { step, first, interests: [], unticked: [] } while the setup is open
+let progress = null; // { step, first, interests: [], unticked: [], pages? } while the setup is open; pages = done
 let state = {};
 let save = () => {};
 let checked = false; // looked once for a setup to open or carry on
-let google = { configured: false, accounts: [], active: null };
+let google = { configured: false, accounts: [], active: null, signingIn: false };
+let picked = ''; // the place picked here, in full ("İzmir, İzmir, Türkiye")
 
 const chosen = () => INTERESTS.filter((g) => progress.interests.includes(g)).flatMap((g) => CATALOG[g]).filter((id) => !progress.unticked.includes(id));
 const keep = () => localStorage.setItem(KEY, JSON.stringify(progress));
+const hotkey = () => state.hotkey ?? 'Win + Shift + D';
 
-function show() {
-  const step = STEPS[progress.step];
+/** The folder and account rows the cards picked need, and the host can do. */
+const extras = (cards) => ({
+  setupPhotoRow: bridge.isHosted && cards.includes('photos'),
+  setupMusicRow: bridge.isHosted && cards.includes('music'),
+  setupGoogleRow: bridge.isHosted && google.configured && cards.some((id) => GOOGLE.includes(id)),
+  setupServerRow: cards.includes('server'),
+});
+/** The questions this time: the folders and accounts only when one is needed. */
+const steps = () => STEPS.filter((s) => s !== 'extras' || Object.values(extras(chosen())).some(Boolean));
+const stepName = () => (progress.pages ? 'done' : steps()[progress.step]);
+
+/** Draws the screen for the step; `focus` moves the focus to its first control (after Next or Back). */
+function show(focus = false) {
+  progress.step = Math.min(progress.step, steps().length - 1);
+  const step = stepName();
+  const last = progress.step === steps().length - 1;
+  $('setupDialog').dataset.step = step;
   for (const s of document.querySelectorAll('.setup-step')) s.hidden = s.dataset.step !== step;
-  $('setupTitle').textContent = t(TITLES[step]);
-  $('setupCount').textContent = t('Step {0} of {1}', progress.step + 1, STEPS.length);
-  $('setupBack').hidden = progress.step === 0;
-  $('setupNext').textContent = t(progress.step === STEPS.length - 1 ? 'Finish' : 'Next');
-  $('setupSkip').textContent = t(progress.first ? 'Skip setup' : 'Close');
+  $('setupTitle').textContent = t(step === 'place' && chosen().includes('astrology') ? 'A little about you' : TITLES[step]);
+  $('setupCount').textContent = t('Step {0} of {1}', progress.step + 1, steps().length);
+  $('setupCount').hidden = step === 'done';
+  $('setupBack').hidden = progress.step === 0 || step === 'done';
+  $('setupSkip').hidden = step === 'done';
+  $('setupSkip').textContent = t(!progress.first ? 'Close' : progress.step ? 'Keep the default pages' : 'Skip setup');
+  $('setupNext').textContent = t(step === 'done' ? 'Done' : !last ? 'Next' : progress.first ? 'Finish' : 'Replace my pages');
+  $('setupReplaceNote').hidden = !last || progress.first || step === 'done';
   draw();
+  if (focus) {
+    const first = [...$('setupDialog').querySelector(`.setup-step[data-step="${step}"]`).querySelectorAll('input, button')].find((el) => el.offsetParent);
+    (first ?? $('setupNext')).focus();
+  }
 }
 
 /** The parts of the screen that follow the settings, the cards picked and the Google accounts. */
@@ -64,38 +89,46 @@ function draw() {
   for (const group of $('setupCards').children) group.hidden = !progress.interests.includes(group.dataset.group);
   for (const box of $('setupCards').querySelectorAll('input')) box.checked = cards.includes(box.value);
   $('setupNoCards').hidden = progress.interests.length > 0;
-  $('setupPlaceNow').textContent = state.place ? t('Chosen: {0}', state.place.name) : t('No place chosen yet.');
+  $('setupCardsNote').textContent = t("The clock, date and greeting come first. Untick any card you don't want; to add it later, press {0} and choose Add card.", hotkey());
+  $('setupPlaceNow').textContent = state.place ? t('Chosen: {0}', picked || state.place.name) : t('No place chosen yet.');
+  $('setupPlaceNow').classList.toggle('chosen', Boolean(state.place));
   $('setupBirthRow').hidden = !cards.includes('astrology');
   if (document.activeElement !== $('setupBirth')) $('setupBirth').value = state.birthDate ?? '';
-  // Folders and accounts: only for the cards picked, and only what the host can do.
-  const rows = {
-    setupPhotoRow: bridge.isHosted && cards.includes('photos'),
-    setupMusicRow: bridge.isHosted && cards.includes('music'),
-    setupGoogleRow: bridge.isHosted && google.configured && cards.some((id) => GOOGLE.includes(id)),
-    setupServerRow: cards.includes('server'),
-  };
-  for (const [id, on] of Object.entries(rows)) $(id).hidden = !on;
-  $('setupNothing').hidden = Object.values(rows).some(Boolean);
+  for (const [id, on] of Object.entries(extras(cards))) $(id).hidden = !on;
   const folders = (list) => (list?.length ? t('{0} chosen', list.length) : t('None yet'));
   $('setupPhotoNote').textContent = folders(state.photoFolders);
   $('setupMusicNote').textContent = folders(state.musicFolders);
   const account = google.accounts.find((a) => a.key === google.active);
-  $('setupGoogleNote').textContent = account ? account.email : t('Not signed in');
+  $('setupGoogleNote').textContent = google.signingIn ? t('Finish signing in in your browser.') : account ? account.email : t('Not signed in');
   if (document.activeElement !== $('setupServer')) $('setupServer').value = state.serverAddress ?? '';
+  if (progress.pages) {
+    $('setupDone').textContent = progress.pages > 1 ? t('{0} pages are ready.', progress.pages) : t('Your page is ready.');
+    $('setupDoneMove').textContent = t('To move, add or remove cards, press {0}.', hotkey());
+  }
 }
 
-/** Opens the setup at its first screen; `first` = a new install (it can be skipped, not closed). */
+/**
+ * Opens the setup. A new install (`first`) starts at the language with the default layout's interests ticked; a
+ * setup run again starts at the name, with the cards on the pages now.
+ */
 export function openSetup(first = false) {
-  progress = { step: 0, first, interests: [], unticked: [] };
+  if (first) progress = { step: 0, first, interests: [...DEFAULT_INTERESTS], unticked: [] };
+  else {
+    const now = currentCards();
+    const interests = INTERESTS.filter((g) => CATALOG[g].some((id) => now.includes(id)));
+    progress = { step: 1, first, interests, unticked: interests.flatMap((g) => CATALOG[g]).filter((id) => !now.includes(id)) };
+  }
   keep();
   open();
 }
 
 function open() {
+  picked = '';
+  // A new install's questions show above other windows (layout mode's window), not behind them on the wallpaper.
+  if (progress.first && bridge.isHosted) bridge.send('setEditMode', { edit: true });
   show();
   if (!$('setupDialog').open) $('setupDialog').showModal();
 }
-
 
 /** From the settings: draws them, and opens the setup when it was open before a reload, or is due (a new install). */
 export function setSetupSettings(settings) {
@@ -104,7 +137,7 @@ export function setSetupSettings(settings) {
     checked = true;
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (saved && Number.isInteger(saved.step) && Array.isArray(saved.interests) && Array.isArray(saved.unticked)) {
-      progress = { ...saved, step: Math.min(Math.max(saved.step, 0), STEPS.length - 1) };
+      progress = { ...saved, step: Math.max(saved.step, 0), pages: 0 };
       return open();
     }
   }
@@ -145,6 +178,7 @@ export function initSetup(saveSettings) {
     $('languageSelect').value = b.dataset.lang;
     $('languageSelect').dispatchEvent(new Event('change')); // as Settings → General does it
   });
+  $('setupName').addEventListener('change', (e) => save({ userName: e.target.value.trim() }));
   $('setupThemes').addEventListener('click', (e) => {
     const b = e.target.closest('[data-theme]');
     if (b) save({ theme: b.dataset.theme });
@@ -163,43 +197,51 @@ export function initSetup(saveSettings) {
   });
   const resetSearch = placeSearch({
     input: $('setupPlaceQuery'), list: $('setupPlaces'), status: $('setupPlaceStatus'),
-    onPick: (place) => {
+    onPick: (place, where) => {
+      picked = where;
       save({ place });
       resetSearch();
+      $('setupPlaceQuery').focus();
     },
-  });
-  $('setupPlaceQuery').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') e.preventDefault(); // it searches as it is typed; Enter would go to the next question
   });
   $('setupBirth').max = dayKey(new Date());
   $('setupBirth').addEventListener('change', (e) => {
-    if (e.target.checkValidity()) save({ birthDate: e.target.value }); // empty or 1900 to today, as the host checks
+    const valid = e.target.checkValidity(); // empty or 1900 to today, as the host checks
+    $('setupBirthError').textContent = valid ? '' : t('Pick a date between 1900 and today.');
+    if (valid) save({ birthDate: e.target.value });
   });
   $('setupPhotoAdd').addEventListener('click', () => bridge.send('addPhotoFolder'));
   $('setupMusicAdd').addEventListener('click', () => bridge.send('addMusicFolder'));
   $('setupGoogleAdd').addEventListener('click', () => bridge.send('googleAddAccount'));
-  $('setupName').addEventListener('change', (e) => save({ userName: e.target.value.trim() }));
   $('setupServer').addEventListener('change', (e) => save({ serverAddress: e.target.value.trim() }));
   bridge.on('google', (g) => {
     google = g;
-    draw();
+    if (progress) show(); // the Google row can bring the folders and accounts step in or out
   });
+  // A new install's setup borrows layout mode's window only to stand above other windows: no banner or card handles
+  // behind it. The window comes up with nothing focused, so the focus goes back to the question.
+  bridge.on('mode', () => setTimeout(() => {
+    if (!progress?.first) return;
+    document.body.classList.remove('editing');
+    $('editBanner').hidden = true;
+    show(true);
+  }));
 
   $('setupBack').addEventListener('click', () => {
     progress.step--;
     keep();
-    show();
+    show(true);
   });
   $('setupForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (progress.step < STEPS.length - 1) {
+    if (progress.pages) return $('setupDialog').close();
+    if (progress.step < steps().length - 1) {
       progress.step++;
       keep();
-      show();
-      return;
+      return show(true);
     }
-    buildLayout(chosen());
-    $('setupDialog').close();
+    progress.pages = buildLayout(chosen());
+    show(true);
   });
   $('setupSkip').addEventListener('click', () => $('setupDialog').close());
   // Esc closes a setup run again; a new install's has to be finished or skipped. Chromium lets a page refuse only
@@ -207,9 +249,12 @@ export function initSetup(saveSettings) {
   $('setupDialog').addEventListener('cancel', (e) => {
     if (progress?.first) e.preventDefault();
   });
-  // However it closes (Finish, Skip, Close, Esc), the setup is over: a new install's counts as done.
+  // However it closes (Done, Skip, Close, Esc), the setup is over: a new install's counts as done.
   $('setupDialog').addEventListener('close', () => {
-    if (progress?.first) save({ setupDone: true });
+    if (progress?.first) {
+      save({ setupDone: true });
+      if (bridge.isHosted) bridge.send('setEditMode', { edit: false });
+    }
     progress = null;
     localStorage.removeItem(KEY);
   });

@@ -135,7 +135,7 @@
         <div class="astro-place" id="astroPlace" hidden>
           <label class="field">City or town<input class="text-input" type="search" id="astroPlaceQuery" maxlength="100" autocomplete="off" spellcheck="false"></label>
           <p class="muted" id="astroPlaceStatus" role="status"></p>
-          <ul class="astro-places" id="astroPlaces"></ul>
+          <ul class="astro-places" id="astroPlaces" aria-label="Places found"></ul>
           <div class="astro-place-actions">
             <button type="button" class="btn small quiet" id="astroPlaceClear">Remove place</button>
             <button type="button" class="btn small" id="astroPlaceCancel">Cancel</button>
@@ -503,7 +503,6 @@
     <div class="setting-row"><span>First-run questions</span>
       <button type="button" class="btn small" id="runSetup">Run setup again</button>
     </div>
-    <p class="muted">Finishing it replaces your pages. Your to-dos, events and other data stay.</p>
     <button type="button" class="btn" id="quitApp">Quit Verti</button>
   </section>
   </div>
@@ -729,7 +728,6 @@
 
 <dialog class="dialog setup-dialog" id="setupDialog" aria-labelledby="setupTitle">
   <form id="setupForm" novalidate>
-    <p class="muted setup-count" id="setupCount"></p>
     <h2 id="setupTitle"></h2>
     <section class="setup-step" data-step="language">
       <p>Verti turns this screen into your dashboard. Answer a few questions and it sets up your first pages. You can change everything later in Settings.</p>
@@ -750,31 +748,43 @@
       <div class="setup-checks" id="setupInterests" role="group" aria-label="Interests"></div>
     </section>
     <section class="setup-step" data-step="cards" hidden>
-      <p>The clock, date and greeting come first. Untick any card you don't want; you can add it later in layout mode.</p>
+      <p id="setupCardsNote"></p>
       <p class="muted" id="setupNoCards">No interests picked, so only the clock, date and greeting.</p>
       <div class="setup-checks" id="setupCards"></div>
     </section>
     <section class="setup-step" data-step="place" hidden>
-      <p>For sunrise and sunset times, Ember after sunset and the astrology card.</p>
-      <p class="setup-place-now" id="setupPlaceNow"></p>
+      <p>So Verti knows when the sun rises and sets where you are.</p>
+      <p class="setup-place-now" id="setupPlaceNow" role="status"></p>
       <label class="field">City or town <input class="text-input" type="search" id="setupPlaceQuery" maxlength="100" autocomplete="off" spellcheck="false"></label>
       <p class="muted" id="setupPlaceStatus" role="status"></p>
-      <ul class="astro-places" id="setupPlaces"></ul>
-      <p class="muted">Places: Open-Meteo</p>
-      <label class="field" id="setupBirthRow">Birth date, for your sign <input id="setupBirth" type="date" class="text-input" min="1900-01-01"></label>
+      <ul class="astro-places" id="setupPlaces" aria-label="Places found"></ul>
+      <p class="muted setup-credit">Places: Open-Meteo</p>
+      <div class="field" id="setupBirthRow">
+        <label class="field">Birth date, for your sign <input id="setupBirth" type="date" class="text-input" min="1900-01-01" aria-describedby="setupBirthError"></label>
+        <p class="form-error" id="setupBirthError" role="alert"></p>
+      </div>
     </section>
     <section class="setup-step" data-step="extras" hidden>
       <div class="setting-row" id="setupPhotoRow"><span>Photo album <small class="muted" id="setupPhotoNote"></small></span>
         <button type="button" class="btn small" id="setupPhotoAdd">+ Add photo folder</button></div>
       <div class="setting-row" id="setupMusicRow"><span>My music <small class="muted" id="setupMusicNote"></small></span>
         <button type="button" class="btn small" id="setupMusicAdd">+ Add music folder</button></div>
-      <div class="setting-row" id="setupGoogleRow"><span>Google calendar, tasks and YouTube <small class="muted" id="setupGoogleNote"></small></span>
+      <div class="setting-row" id="setupGoogleRow"><span>Google Calendar, Tasks and YouTube <small class="muted" id="setupGoogleNote" role="status"></small></span>
         <button type="button" class="btn small" id="setupGoogleAdd">Add account</button></div>
-      <label class="field" id="setupServerRow">Home server address <input id="setupServer" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"></label>
-      <p class="muted" id="setupNothing">Nothing else is needed for your cards.</p>
+      <div id="setupServerRow">
+        <label class="setting-row">Home server <input id="setupServer" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="e.g. 192.168.1.20" aria-describedby="setupServerHint"></label>
+        <p class="muted" id="setupServerHint">It needs Glances running on the server (port 61208).</p>
+      </div>
     </section>
+    <section class="setup-step" data-step="done" hidden>
+      <p class="setup-done" id="setupDone"></p>
+      <p>Turn pages with the mouse wheel over empty space, a sideways swipe, or the dots at the bottom.</p>
+      <p id="setupDoneMove"></p>
+    </section>
+    <p class="muted" id="setupReplaceNote" hidden>Your current pages will be replaced. Your to-dos, events and other data stay.</p>
     <div class="dialog-actions">
       <button type="button" class="btn quiet" id="setupSkip">Skip setup</button>
+      <span class="muted setup-count" id="setupCount" aria-live="polite"></span>
       <button type="button" class="btn" id="setupBack">Back</button>
       <button type="submit" class="btn primary" id="setupNext">Next</button>
     </div>

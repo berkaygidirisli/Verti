@@ -446,6 +446,7 @@ export function setSnap(on) {
 /**
  * The first-run setup's layout: the clock, date and greeting where the default has them, then `ids` in this order,
  * each at its default size in the first free spot (at its smallest when only that fits), a new page when one is full.
+ * Returns how many pages it made.
  */
 export function buildLayout(ids) {
   const tryOn = (list, id, full) => {
@@ -465,7 +466,11 @@ export function buildLayout(ids) {
   selected = null;
   render();
   save();
+  return pages.length;
 }
+
+/** The cards on the pages now (not the clock, date and greeting). */
+export const currentCards = () => pages.flat().filter((i) => !i.hidden && !BARE.includes(i.id)).map((i) => i.id);
 
 export function resetLayout() {
   setLayout(null);
