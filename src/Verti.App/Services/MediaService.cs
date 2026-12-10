@@ -87,7 +87,12 @@ public sealed class MediaService
         var sessions = _manager.GetSessions();
         foreach (var s in sessions)
             if (_watched.Add(s)) s.PlaybackInfoChanged += OnAnyPlayback; // a player starting elsewhere takes over
-        _watched.RemoveWhere(s => !sessions.Contains(s));
+        // A closed player's session must drop our handler before it is let go, not be released still subscribed.
+        foreach (var s in _watched.Where(s => !sessions.Contains(s)).ToList())
+        {
+            Unsubscribe(() => s.PlaybackInfoChanged -= OnAnyPlayback);
+            _watched.Remove(s);
+        }
 
         var playing = sessions.FirstOrDefault(IsPlaying);
         var keep = _session is { } cur && sessions.Contains(cur) && (playing is null || IsPlaying(cur));
@@ -106,11 +111,12 @@ public sealed class MediaService
     private void Follow(GlobalSystemMediaTransportControlsSession? next)
     {
         if (_session is { } old)
-        {
-            old.MediaPropertiesChanged -= OnChanged;
-            old.PlaybackInfoChanged -= OnChanged;
-            old.TimelinePropertiesChanged -= OnChanged;
-        }
+            Unsubscribe(() =>
+            {
+                old.MediaPropertiesChanged -= OnChanged;
+                old.PlaybackInfoChanged -= OnChanged;
+                old.TimelinePropertiesChanged -= OnChanged;
+            });
         _session = next;
         if (_session is { } s)
         {
@@ -123,6 +129,13 @@ public sealed class MediaService
     }
 
     private void OnChanged(GlobalSystemMediaTransportControlsSession sender, object args) => _ui.BeginInvoke(Push);
+
+    /// <summary>Removes event handlers from a session; a player that has closed can refuse (its process is gone).</summary>
+    private static void Unsubscribe(Action remove)
+    {
+        try { remove(); }
+        catch (Exception ex) { DebugLog.Write($"media unsubscribe failed: {ex.Message}"); }
+    }
 
     private async void Push()
     {
