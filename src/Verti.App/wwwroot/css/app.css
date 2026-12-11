@@ -791,3 +791,40 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
   body.follow-rm .marquee { text-overflow: ellipsis; }
   body.follow-rm .marquee > span { display: inline; }
 }
+
+/* ---------- Voice assistant (js/assistant.js) ---------- */
+
+/* The mic sits in the bottom-right corner, as the Settings button does at the top; clear of the page edge buttons. */
+.assistant-mic { position: fixed; bottom: calc(28px + var(--inset-bottom, 0px)); right: calc(28px + var(--inset-right, 0px)); z-index: 6; }
+.assistant-mic.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.assistant-mic.active::after { /* a soft ring while it listens */
+  content: ''; position: absolute; inset: -6px; border-radius: 18px; border: 2px solid var(--accent); opacity: .5;
+  animation: listen 1.4s ease-in-out infinite;
+}
+@keyframes listen { 50% { transform: scale(1.08); opacity: .15; } }
+body.no-anim .assistant-mic.active::after, body.paused .assistant-mic.active::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { body.follow-rm .assistant-mic.active::after { animation: none; } }
+
+.assistant {
+  position: fixed; bottom: calc(92px + var(--inset-bottom, 0px)); right: calc(28px + var(--inset-right, 0px)); z-index: 6;
+  width: min(420px, calc(100vw - 56px)); max-height: 60vh; overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  animation: rise .2s ease-out;
+}
+body.no-anim .assistant { animation: none; }
+.assistant-head { display: flex; align-items: center; gap: 10px; }
+.assistant-head .icon-btn { width: 32px; height: 32px; border-radius: 10px; margin-left: auto; flex: none; }
+.assistant-status { color: var(--muted); font-size: 14px; }
+.assistant-status.form-error { color: var(--accent); }
+.assistant-heard { margin: 0; color: var(--muted); font-style: italic; }
+.assistant-reply { margin: 0; font-size: 17px; line-height: 1.4; }
+.assistant-done { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.assistant-done li::before { content: '✓'; color: var(--accent); font-weight: 700; margin-right: 8px; }
+.assistant-done li.undone { text-decoration: line-through; color: var(--muted); }
+.assistant-done:empty { display: none; }
+#assistantUndo { align-self: flex-start; }
+.assistant-form { display: flex; gap: 8px; }
+.assistant-form .text-input { flex: 1; min-width: 0; }
+.assistant-models { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.assistant-model { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }

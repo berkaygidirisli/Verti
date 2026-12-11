@@ -5,6 +5,7 @@
 import * as bridge from '../bridge.js';
 import { t as tx, locale, time as clock } from '../i18n.js';
 import { dayKey } from './calendar.js';
+import { defineTools, findOne } from '../tools.js';
 
 const KEY = 'verti.todos';
 const REPEAT = { day: tx('every day'), week: tx('every week'), month: tx('every month') };
@@ -203,12 +204,105 @@ export function initTodo({ onChange } = {}) {
   setInterval(() => { if (key() !== dueKey) render(); }, 20_000);
   document.addEventListener('clock24', render);
 
-  add = (text) => {
-    const t = { id: crypto.randomUUID(), text, done: false };
+  add = (text, more = {}) => {
+    const t = { id: crypto.randomUUID(), text, done: false, ...more };
     todos.push(t);
     save(t);
     render();
+    return t;
   };
+
+  // The assistant's actions (js/tools.js): the same steps as the card's checkbox, bell and ×.
+  const find = (item) => findOne(todos, item, 'to-do');
+  const restore = (copy) => () => {
+    const t = todos.find((x) => x.id === copy.id);
+    if (!t) return;
+    Object.assign(t, copy);
+    save(t);
+    render();
+  };
+  const shown = (t) => ({ id: t.id, text: t.text, done: t.done, remind: t.remind ?? null, repeat: t.repeat ?? 'none' });
+  defineTools('todo', [
+    {
+      name: 'todo_list',
+      description: 'List the to-dos and reminders, with their ids.',
+      run: () => ({ result: { items: todos.map(shown) } }),
+    },
+    {
+      name: 'todo_add',
+      description: 'Add a to-do. With "remind" it becomes a reminder: a Windows notification at that time, and it can repeat.',
+      params: {
+        text: { type: 'string', required: true, maxLength: 500, description: 'What to do, in the words the owner used.' },
+        remind: { type: 'string', format: 'datetime', description: 'When to remind, local time.' },
+        repeat: { type: 'string', enum: ['none', 'day', 'week', 'month'], description: 'Repeat the reminder every day, week or month.' },
+      },
+      run: ({ text, remind, repeat }) => {
+        const t = add(text.slice(0, 500), remind ? { remind, repeat: repeat ?? 'none' } : {});
+        return {
+          result: shown(t),
+          done: remind ? tx('Reminder "{0}" at {1}', t.text, whenText(t)) : tx('Added to-do "{0}"', t.text),
+          undo: () => { remove(t.id); render(); },
+        };
+      },
+    },
+    {
+      name: 'todo_check',
+      description: 'Check off a to-do (or uncheck it with done false). A repeating reminder moves on to its next time instead.',
+      params: {
+        item: { type: 'string', required: true, description: 'The to-do\'s id, or words from its text.' },
+        done: { type: 'boolean', description: 'false to open it again. Default true.' },
+      },
+      run: ({ item, done = true }) => {
+        const { item: t, ...miss } = find(item);
+        if (!t) return miss;
+        const before = { ...t };
+        t.snooze = null;
+        if (done && t.remind && t.repeat && t.repeat !== 'none') t.remind = nextReminder(t.remind, t.repeat, new Date());
+        else t.done = done;
+        save(t);
+        render(done ? t.id : null);
+        return { result: shown(t), done: tx(done ? 'Checked off "{0}"' : 'Opened "{0}" again', t.text), undo: restore(before) };
+      },
+    },
+    {
+      name: 'todo_change',
+      description: 'Change a to-do\'s text or its reminder.',
+      params: {
+        item: { type: 'string', required: true, description: 'The to-do\'s id, or words from its text.' },
+        text: { type: 'string', maxLength: 500, description: 'The new text.' },
+        remind: { type: 'string', format: 'datetime', description: 'A new reminder time, local time.' },
+        repeat: { type: 'string', enum: ['none', 'day', 'week', 'month'], description: 'How the reminder repeats.' },
+        noReminder: { type: 'boolean', description: 'true to take the reminder off.' },
+      },
+      run: ({ item, text, remind, repeat, noReminder }) => {
+        const { item: t, ...miss } = find(item);
+        if (!t) return miss;
+        if (text != null && !text) return { error: 'The text can\'t be empty.' };
+        const before = { ...t };
+        if (text) t.text = text.slice(0, 500);
+        if (noReminder) Object.assign(t, { remind: null, repeat: 'none', snooze: null });
+        if (remind) Object.assign(t, { remind, snooze: null, done: false });
+        if (repeat && t.remind) t.repeat = repeat;
+        save(t);
+        render();
+        return { result: shown(t), done: tx('Changed to-do "{0}"', t.text), undo: restore(before) };
+      },
+    },
+    {
+      name: 'todo_remove',
+      description: 'Delete a to-do or reminder.',
+      params: { item: { type: 'string', required: true, description: 'The to-do\'s id, or words from its text.' } },
+      run: ({ item }) => {
+        const { item: t, ...miss } = find(item);
+        if (!t) return miss;
+        remove(t.id);
+        render();
+        // Undo adds it back as a new item: a synced one's delete may already be on its way to Google.
+        const { id, ...rest } = t;
+        return { result: { removed: t.text }, done: tx('Deleted to-do "{0}"', t.text), undo: () => add(rest.text, { done: rest.done, remind: rest.remind ?? null, repeat: rest.repeat ?? 'none' }) };
+      },
+    },
+  ]);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

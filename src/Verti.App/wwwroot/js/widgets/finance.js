@@ -4,6 +4,7 @@
 import * as bridge from '../bridge.js';
 import { t, lang, locale, time } from '../i18n.js';
 import { dayKey } from './calendar.js';
+import { defineTools, findOne } from '../tools.js';
 
 const $ = (id) => document.getElementById(id);
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'SAR', 'AED', 'RUB', 'CNY', 'SEK', 'NOK', 'DKK', 'KWD', 'QAR', 'AZN'];
@@ -264,17 +265,27 @@ function openHolding(h) {
   $('finHoldingDialog').showModal();
 }
 
-$('finHoldingForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const amt = Number(hf.amount.value);
-  const cost = Math.round(Number(hf.cost.value || 0) * 100) / 100;
-  const error = !(amt > 0) ? t('Enter how much you own.') : !(cost >= 0) ? t('Enter what you paid, or 0.')
-    : !hf.date.value || hf.date.value > dayKey(new Date()) ? t('Pick the day you bought it.') : '';
-  $('finHoldingError').textContent = error;
-  if (error) return;
-  const h = { id: editing?.id ?? crypto.randomUUID(), item: open, amount: Math.round(amt * 1e8) / 1e8, cost, date: hf.date.value };
+/** Why a holding can't be saved, or null: the dialog's checks, which the assistant's go through too. */
+function holdingError({ amount: amt, cost, date }) {
+  return !(amt > 0 && amt < 1e12) ? t('Enter how much you own.') : !(cost >= 0 && cost < 1e12) ? t('Enter what you paid, or 0.')
+    : !date || date > dayKey(new Date()) ? t('Pick the day you bought it.') : null;
+}
+function saveHolding(h) {
   if (bridge.isHosted) bridge.send('saveHolding', h);
   else setState({ ...state, holdings: [...state.holdings.filter((x) => x.id !== h.id), h] });
+}
+function deleteHolding(id) {
+  if (bridge.isHosted) bridge.send('deleteHolding', { id });
+  else setState({ ...state, holdings: state.holdings.filter((x) => x.id !== id) });
+}
+
+$('finHoldingForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const h = { id: editing?.id ?? crypto.randomUUID(), item: open, amount: Math.round(Number(hf.amount.value) * 1e8) / 1e8, cost: Math.round(Number(hf.cost.value || 0) * 100) / 100, date: hf.date.value };
+  const error = holdingError(h);
+  $('finHoldingError').textContent = error ?? '';
+  if (error) return;
+  saveHolding(h);
   $('finHoldingDialog').close();
 });
 
@@ -285,8 +296,7 @@ $('deleteHolding').addEventListener('click', (e) => {
     Object.assign(del, { textContent: t('Delete?') }).dataset.armed = '1';
     return;
   }
-  if (bridge.isHosted) bridge.send('deleteHolding', { id: editing.id });
-  else setState({ ...state, holdings: state.holdings.filter((x) => x.id !== editing.id) });
+  deleteHolding(editing.id);
   $('finHoldingDialog').close();
 });
 
@@ -385,3 +395,44 @@ export function initFinance() {
     error: null,
   });
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// Holdings only: following a new item needs the follow dialog's search (a coin's id, a fund's code).
+
+defineTools('finance', [
+  {
+    name: 'finance_list',
+    description: 'The followed items (currencies, gold, crypto, funds) with their latest price in TRY and today\'s change, and what the owner holds of each (with ids), and the total worth.',
+    run: () => ({ result: { items: state.items.map(({ id, kind, name, price, change, date }) => ({ id, kind, name, priceTRY: price, changePct: change, date })), holdings: state.holdings, ...totals(state) } }),
+  },
+  {
+    name: 'finance_add_holding',
+    description: 'Record that the owner bought some of a followed item.',
+    params: {
+      item: { type: 'string', required: true, description: 'The item\'s id (from finance_list), or words from its name.' },
+      amount: { type: 'number', required: true, min: 0.00000001, description: 'How much: units, grams, pieces of gold, coins.' },
+      cost: { type: 'number', min: 0, description: 'What was paid in all, in TRY. Default 0.' },
+      date: { type: 'string', format: 'date', description: 'The day bought, not in the future. Default today.' },
+    },
+    run: ({ item: which, amount: amt, cost = 0, date = dayKey(new Date()) }) => {
+      const { item: it, ...miss } = findOne(state.items, which, 'item', (i) => `${i.name} ${i.code}`);
+      if (!it) return miss;
+      const h = { id: crypto.randomUUID(), item: it.id, amount: Math.round(amt * 1e8) / 1e8, cost: Math.round(cost * 100) / 100, date };
+      const bad = holdingError(h);
+      if (bad) return { error: bad };
+      saveHolding(h);
+      return { result: h, done: t('Added {0} {1} to what you own', amount(h.amount), it.name), undo: () => deleteHolding(h.id) };
+    },
+  },
+  {
+    name: 'finance_remove_holding',
+    description: 'Delete one of the owner\'s holdings, by its id (from finance_list).',
+    params: { id: { type: 'string', required: true, maxLength: 100, description: 'The holding\'s id.' } },
+    run: ({ id }) => {
+      const h = state.holdings.find((x) => x.id === id);
+      if (!h) return { error: `No holding has the id ${id}.` };
+      deleteHolding(h.id);
+      return { result: { removed: h }, done: t('Deleted a holding of {0}', item(h.item)?.name ?? h.item), undo: () => saveHolding(h) };
+    },
+  },
+]);

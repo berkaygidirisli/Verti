@@ -6,6 +6,7 @@ import { setFill } from '../fill.js';
 import { initYoutube, setYoutubeVisible } from './youtube.js';
 import { initLocalMusic, refreshLocalMusic } from './local-music.js';
 import { t } from '../i18n.js';
+import { defineTools } from '../tools.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
@@ -134,3 +135,24 @@ export function initMusic() {
     canPlayPause: true, canNext: true, canPrevious: true, canRepeat: true, repeat: 'track', canShuffle: false, shuffle: false,
     volume: 0.6, positionMs: 60000, durationMs: 200000, updatedAt: null, art: null });
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// The card's buttons: they control the player Windows shows (whichever is playing, Verti's own included).
+
+let nowPlaying = null;
+bridge.on('media', (m) => { nowPlaying = m; });
+const ACTIONS = { play_pause: 'playPause', next: 'next', previous: 'previous' };
+defineTools('music', [
+  {
+    name: 'music_control',
+    description: 'Play or pause the music that plays now (any player Windows shows), or skip to the next or previous song. Also returns what plays.',
+    params: { action: { type: 'string', enum: [...Object.keys(ACTIONS), 'status'], required: true, description: '"status" only tells what plays.' } },
+    run: ({ action }) => {
+      const playing = nowPlaying && { app: nowPlaying.app, title: nowPlaying.title, artist: nowPlaying.artist, playing: nowPlaying.playing };
+      if (action === 'status') return { result: { nowPlaying: playing ?? null } };
+      if (!nowPlaying) return { error: 'Nothing is playing.' };
+      bridge.send('mediaControl', { action: ACTIONS[action] });
+      return { result: { before: playing }, done: t({ play_pause: nowPlaying.playing ? 'Paused the music' : 'Playing the music', next: 'Next song', previous: 'Previous song' }[action]) };
+    },
+  },
+]);

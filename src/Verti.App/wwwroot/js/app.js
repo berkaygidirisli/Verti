@@ -21,6 +21,7 @@ import { initPhotos, pausePhotos } from './widgets/photos.js';
 import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from './layout.js';
 import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
+import { initAssistant, setAssistantSettings } from './assistant.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
@@ -67,6 +68,7 @@ function applySettings(settings) {
   syncSettingsUi();
   setAstrologySettings(state);
   setSetupSettings(state);
+  setAssistantSettings(state.assistant);
   tickClock?.();
 }
 
@@ -153,7 +155,7 @@ function syncSettingsUi() {
 }
 
 // Open, the drawer is the only thing reachable: the rest is inert, Esc closes it, and focus goes back to the gear.
-const behindDrawer = '#editBanner, #openSettings, main, .page-edge, #pageDots';
+const behindDrawer = '#editBanner, #openSettings, main, .page-edge, #pageDots, #assistantMic, #assistant';
 function openSettings(open) {
   if (open === !$('settings').hidden) return;
   $('settings').hidden = !open;
@@ -328,6 +330,7 @@ $('languageSelect').addEventListener('change', (e) => {
 bridge.on('openSettings', () => openSettings(true));
 
 initAccounts();
+initAssistant();
 
 initSetup(saveSettings);
 // Its last step says the pages will be replaced, and can be closed before.

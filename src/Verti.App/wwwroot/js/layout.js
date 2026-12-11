@@ -13,6 +13,7 @@
 // drop hint says so, and the card goes back.
 
 import { t } from './i18n.js';
+import { defineTools } from './tools.js';
 
 const COLS = 4;
 const BARE = ['clock', 'date', 'greeting'];
@@ -663,3 +664,30 @@ grid.addEventListener('pointerdown', (e) => {
   card.addEventListener('pointerup', end);
   card.addEventListener('pointercancel', end);
 });
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// Turning pages, as the dots and edge buttons do. Arranging cards stays the owner's, in layout mode.
+
+/** What is on each page, for the assistant's context: [['clock', 'todo', …], …] and the page on screen. */
+export const pagesNow = () => ({ page, pages: pages.map((items) => items.filter((i) => !i.hidden).map((i) => i.id)) });
+
+defineTools('pages', [
+  {
+    name: 'pages_show',
+    description: 'Turn to a page: the one a card is on, or a page by number (1 = first), or the next or previous one.',
+    params: {
+      card: { type: 'string', enum: Object.keys(NAMES).filter((k) => !BARE.includes(k)), description: 'Show the page with this card.' },
+      page: { type: 'integer', min: 1, max: 50, description: 'Page number.' },
+      turn: { type: 'string', enum: ['next', 'previous'], description: 'One page on or back.' },
+    },
+    run: ({ card, page: number, turn }) => {
+      const before = page;
+      const to = card ? pages.findIndex((items) => items.some((i) => i.id === card && !i.hidden))
+        : number != null ? number - 1 : turn ? page + (turn === 'next' ? 1 : -1) : -1;
+      if (card && to < 0) return { error: `The ${NAMES[card]} card isn't on any page (add it in layout mode).` };
+      if (!pages[to]) return { error: `There is no such page (there are ${pages.length}).` };
+      showPage(to);
+      return { result: { page: to + 1, of: pages.length }, done: t('Page {0} of {1}', to + 1, pages.length), undo: () => showPage(before) };
+    },
+  },
+]);

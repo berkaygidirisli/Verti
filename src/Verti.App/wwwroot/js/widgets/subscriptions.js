@@ -4,6 +4,7 @@
 import * as bridge from '../bridge.js';
 import { t, locale } from '../i18n.js';
 import { dayKey } from './calendar.js';
+import { defineTools, findOne } from '../tools.js';
 
 const KEY = 'verti.subscriptions';
 const $ = (id) => document.getElementById(id);
@@ -98,19 +99,30 @@ function openEditor(s) {
   dialog.showModal();
 }
 
+function saveSub(sub) {
+  if (bridge.isHosted) bridge.send('saveSubscription', sub);
+  else store(items.some((x) => x.id === sub.id) ? items.map((x) => (x.id === sub.id ? sub : x)) : [...items, sub]);
+}
+function deleteSub(id) {
+  if (bridge.isHosted) bridge.send('deleteSubscription', { id });
+  else store(items.filter((x) => x.id !== id));
+}
+
+/** Why a subscription can't be saved, or null: the dialog's checks, which the assistant's go through too. */
+function subError({ name, price, start }) {
+  return !name ? t('Give it a name.')
+    : name.length > 100 ? t('The name is too long.')
+    : !(price > 0 && price <= 1e7) ? t('Enter a price above zero.')
+    : !start ? t('Pick the first payment date.') : null;
+}
+
 $('subForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const name = f.name.value.trim();
-  const price = Math.round(Number(f.price.value) * 100) / 100;
-  const error =
-    !name ? t('Give it a name.') :
-    !(price > 0 && price <= 1e7) ? t('Enter a price above zero.') :
-    !f.start.value ? t('Pick the first payment date.') : '';
-  $('subError').textContent = error;
+  const sub = { id: editing?.id ?? crypto.randomUUID(), name: f.name.value.trim(), price: Math.round(Number(f.price.value) * 100) / 100, currency: f.currency.value, period: f.period.value, start: f.start.value };
+  const error = subError(sub);
+  $('subError').textContent = error ?? '';
   if (error) return;
-  const sub = { id: editing?.id ?? crypto.randomUUID(), name, price, currency: f.currency.value, period: f.period.value, start: f.start.value };
-  if (bridge.isHosted) bridge.send('saveSubscription', sub);
-  else store(editing ? items.map((x) => (x.id === sub.id ? sub : x)) : [...items, sub]);
+  saveSub(sub);
   dialog.close();
 });
 
@@ -121,8 +133,7 @@ $('deleteSub').addEventListener('click', (e) => {
     Object.assign(del, { textContent: t('Delete?') }).dataset.armed = '1';
     return;
   }
-  if (bridge.isHosted) bridge.send('deleteSubscription', { id: editing.id });
-  else store(items.filter((x) => x.id !== editing.id));
+  deleteSub(editing.id);
   dialog.close();
 });
 $('cancelSub').addEventListener('click', () => dialog.close());
@@ -141,3 +152,47 @@ export function initSubscriptions() {
   bridge.on('subscriptions', ({ items: list }) => store(list));
   bridge.send('getSubscriptions');
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+
+const CURRENCY_CHOICES = [...f.currency.options].map((o) => o.value);
+const shownSub = (x) => ({ ...x, next: dayKey(nextRenewal(x.start, x.period, dayKey(new Date()))) });
+defineTools('subscriptions', [
+  {
+    name: 'subscriptions_list',
+    description: 'List the subscriptions with price, period, next renewal and ids.',
+    run: () => ({ result: { items: items.map(shownSub) } }),
+  },
+  {
+    name: 'subscriptions_add',
+    description: 'Add a subscription (or change one: give its id).',
+    params: {
+      id: { type: 'string', maxLength: 100, description: 'Only to change an existing one.' },
+      name: { type: 'string', required: true, maxLength: 100, description: 'What it is, e.g. Netflix.' },
+      price: { type: 'number', required: true, min: 0.01, max: 1e7, description: 'Price per period.' },
+      currency: { type: 'string', enum: CURRENCY_CHOICES, description: 'Default TRY.' },
+      period: { type: 'string', enum: ['week', 'month', 'year'], description: 'How often it renews. Default month.' },
+      start: { type: 'string', format: 'date', description: 'The first payment. Default today.' },
+    },
+    run: ({ id, name, price, currency = 'TRY', period = 'month', start = dayKey(new Date()) }) => {
+      const old = id && items.find((x) => x.id === id);
+      if (id && !old) return { error: `No subscription has the id ${id}.` };
+      const sub = { id: id ?? crypto.randomUUID(), name, price: Math.round(price * 100) / 100, currency, period, start };
+      const bad = subError(sub);
+      if (bad) return { error: bad };
+      saveSub(sub);
+      return { result: shownSub(sub), done: t(old ? 'Changed subscription "{0}"' : 'Added subscription "{0}"', name), undo: () => (old ? saveSub(old) : deleteSub(sub.id)) };
+    },
+  },
+  {
+    name: 'subscriptions_remove',
+    description: 'Delete a subscription.',
+    params: { item: { type: 'string', required: true, description: 'Its id, or words from its name.' } },
+    run: ({ item }) => {
+      const { item: sub, ...miss } = findOne(items, item, 'subscription', (x) => x.name);
+      if (!sub) return miss;
+      deleteSub(sub.id);
+      return { result: { removed: sub.name }, done: t('Deleted subscription "{0}"', sub.name), undo: () => saveSub(sub) };
+    },
+  },
+]);

@@ -1,0 +1,180 @@
+// The voice assistant's page side (js/assistant.js, js/tools.js): the cards' actions, the panel, Undo and Settings →
+// Assistant. The host's part (listening, the AI model) is played by these tests: they send what AssistantService sends.
+import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
+import { toolSpecs, checkArgs, runTool, findItems } from '/js/tools.js';
+
+const once = () => tall() && english();
+const ASSISTANT = {
+  on: true, hotkey: 'Win + Shift + A', hotkeyModifiers: 12, hotkeyKey: 0x41, speech: 'auto', wake: 'off', wakeModel: '', voice: true,
+  backend: 'builtin', modelFile: '', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
+};
+const count = (type) => sent.filter((m) => m.type === type).length;
+/** Runs an action as the host asks for it, and returns what the page answered. */
+async function call(name, args) {
+  const id = `t${Math.random()}`;
+  host('assistantCall', { id, name, args });
+  for (let i = 0; i < 50 && !sent.some((m) => m.type === 'assistantResult' && m.data.id === id); i++) await wait(10);
+  return sent.findLast((m) => m.type === 'assistantResult' && m.data.id === id)?.data.result;
+}
+
+test('Assistant: every card declares its actions, each with a schema', () => {
+  const specs = toolSpecs();
+  const names = specs.map((s) => s.name);
+  eq(new Set(names).size, names.length, 'unique names');
+  for (const name of ['todo_add', 'todo_remove', 'calendar_add', 'calendar_list', 'plans_add', 'water_drink', 'diet_log', 'subscriptions_add', 'finance_add_holding', 'music_control', 'music_play_mine', 'pages_show']) {
+    ok(names.includes(name), `${name} missing`);
+  }
+  for (const s of specs) {
+    ok(/^[a-z][a-z0-9_]{1,63}$/.test(s.name) && s.description.length <= 1000, `${s.name}: name or description`);
+    eq([s.parameters.type, s.parameters.additionalProperties], ['object', false], `${s.name}: schema`);
+    ok(s.parameters.required.every((r) => r in s.parameters.properties), `${s.name}: required`);
+  }
+}, once);
+
+test('Assistant: arguments are checked before an action runs', async () => {
+  const params = { text: { type: 'string', required: true, maxLength: 5 }, when: { type: 'string', format: 'datetime' }, n: { type: 'integer', min: 1, max: 3 }, kind: { type: 'string', enum: ['a', 'b'] } };
+  eq(checkArgs(params, { text: 'hi' }), null, 'fine');
+  ok(checkArgs(params, {}), 'missing required');
+  ok(checkArgs(params, { text: 'hi', other: 1 }), 'unknown argument');
+  ok(checkArgs(params, { text: 'too long' }), 'too long');
+  ok(checkArgs(params, { text: 'hi', when: '2026-02-30T10:00' }), 'not a real day');
+  ok(checkArgs(params, { text: 'hi', when: '2026-12-11 10:00' }), 'wrong format');
+  ok(checkArgs(params, { text: 'hi', n: 1.5 }), 'not whole');
+  ok(checkArgs(params, { text: 'hi', n: 4 }), 'over max');
+  ok(checkArgs(params, { text: 'hi', kind: 'c' }), 'not in enum');
+  eq((await runTool('no_such_action', {})).result.error.includes('no action'), true, 'unknown action');
+  eq(findItems([{ id: '1', text: 'Süt al' }, { id: '2', text: 'Ekmek al' }], 'SUT').map((i) => i.id), ['1'], 'Turkish letters and case');
+}, once);
+
+test('Assistant: the mic button, listening, what was heard goes back with the actions and the screen', () => {
+  host('settings', { assistant: ASSISTANT });
+  ok(!$('assistantMic').hidden, 'mic shown');
+  $('assistantMic').click();
+  eq(lastSent('assistantListen'), {}, 'listen');
+  host('assistant', { state: 'listening', error: null });
+  eq([$('assistant').hidden, $('assistantStatus').textContent, $('assistantMic').getAttribute('aria-pressed')], [false, 'Listening…', 'true'], 'listening');
+  host('assistant', { state: 'idle', error: null });
+  host('assistantHeard', { text: 'add milk to my list' });
+  const ask = lastSent('assistantAsk');
+  eq(ask.text, 'add milk to my list', 'text');
+  eq(ask.tools.length, toolSpecs().length, 'actions sent');
+  ok(/Page 1 \(on screen\): .*To-do/.test(ask.context), `context: ${ask.context}`);
+  eq($('assistantHeard').textContent, '“add milk to my list”', 'heard shown');
+  host('assistantHeard', { text: '' });
+  eq($('assistantStatus').textContent, "I didn't catch that.", 'nothing heard');
+  host('settings', { assistant: { ...ASSISTANT, on: false } });
+  ok($('assistantMic').hidden && $('assistant').hidden, 'off: no mic, no panel');
+  host('settings', { assistant: ASSISTANT });
+}, once);
+
+test('Assistant: typing a request, the reply, an error', () => {
+  $('assistantMic').click();
+  $('assistantInput').value = '  what is on today?  ';
+  $('assistantForm').requestSubmit();
+  eq(lastSent('assistantAsk').text, 'what is on today?', 'typed');
+  eq($('assistantInput').value, '', 'field emptied');
+  host('assistant', { state: 'thinking', error: null });
+  eq($('assistantStatus').textContent, 'Thinking…', 'thinking');
+  host('assistant', { state: 'idle', error: null });
+  host('assistantReply', { text: 'Nothing today.' });
+  eq([$('assistantReply').hidden, $('assistantReply').textContent], [false, 'Nothing today.'], 'reply');
+  host('assistant', { state: 'idle', error: 'Add a Claude API key in Settings → Assistant.' });
+  ok($('assistantStatus').classList.contains('form-error'), 'error shown as one');
+  const cancels = count('assistantCancel');
+  $('assistantClose').click();
+  eq([$('assistant').hidden, count('assistantCancel')], [true, cancels], 'closed while idle: nothing to cancel');
+}, once);
+
+test('Assistant: to-do actions run through the card, with Undo', async () => {
+  host('todos', { items: [{ id: 'a', text: 'Call mum', done: false }, { id: 'b', text: 'Buy bread', done: false }, { id: 'c', text: 'Buy milk', done: false }] });
+  host('assistantHeard', { text: 'add eggs, then check off bread' });
+  const added = await call('todo_add', { text: 'Eggs', remind: '2030-01-02T09:00', repeat: 'week' });
+  const saved = lastSent('saveTodo');
+  eq([saved.text, saved.remind, saved.repeat, added.text], ['Eggs', '2030-01-02T09:00', 'week', 'Eggs'], 'added as the card does');
+  const checked = await call('todo_check', { item: 'bread' });
+  eq([checked.id, lastSent('saveTodo').done], ['b', true], 'checked off by words');
+  const both = await call('todo_remove', { item: 'buy' });
+  eq([both.error.startsWith('Several'), both.matches.length], [true, 2], 'two match: nothing removed');
+  const bad = await call('todo_add', { text: '' });
+  ok(bad.error, 'empty text refused');
+  eq([...$('assistantDone').children].map((li) => li.textContent).length, 2, 'two lines of what was done');
+  ok(!$('assistantUndo').hidden, 'Undo shown');
+
+  $('assistantUndo').click();
+  await wait(0);
+  eq(lastSent('deleteTodo').id, saved.id, 'the new to-do went');
+  eq(sent.findLast((m) => m.type === 'saveTodo' && m.data.id === 'b').data.done, false, 'bread open again');
+  ok($('assistantUndo').hidden && [...$('assistantDone').children].every((li) => li.classList.contains('undone')), 'undone');
+}, once);
+
+test('Assistant: removing a to-do, undone as a new copy', async () => {
+  host('assistantHeard', { text: 'delete call mum' });
+  const removed = await call('todo_remove', { item: 'mum' });
+  eq([removed.removed, lastSent('deleteTodo').id], ['Call mum', 'a'], 'removed');
+  $('assistantUndo').click();
+  await wait(0);
+  const back = lastSent('saveTodo');
+  eq([back.text, back.id !== 'a'], ['Call mum', true], 'back, as a new to-do');
+}, once);
+
+test('Assistant: calendar, plans, water, subscriptions and pages', async () => {
+  host('assistantHeard', { text: 'several things' });
+  const ev = await call('calendar_add', { title: 'Dentist', date: '2030-03-04', start: '10:00', end: '11:00' });
+  const saved = lastSent('saveEvent');
+  eq([saved.id, saved.title, saved.start, ev.id], [ev.id, 'Dentist', '10:00', saved.id], 'event saved with its id');
+  const before = count('saveEvent');
+  const late = await call('calendar_add', { title: 'Oops', date: '2030-03-04', start: '10:00', end: '09:00' });
+  eq([Boolean(late.error), count('saveEvent')], [true, before], 'end before start refused, nothing sent');
+
+  const plan = await call('plans_add', { title: 'Run a marathon', milestones: '5 km\n10 km\nHalf' });
+  eq([lastSent('savePlan').title, lastSent('savePlan').milestones.length, plan.progress], ['Run a marathon', 3, 0], 'plan');
+  await call('plans_check_milestone', { plan: 'marathon', milestone: '10 km' });
+  eq(lastSent('savePlan').milestones.map((m) => m.done), [false, true, false], 'milestone done');
+
+  await call('water_drink', { ml: 330 });
+  eq(lastSent('drink'), { ml: 330 }, 'drink');
+  ok((await call('water_drink', { ml: 0 })).error, 'zero refused');
+
+  host('subscriptions', { items: [] });
+  const sub = await call('subscriptions_add', { name: 'Netflix', price: 199.99, currency: 'TRY' });
+  eq([lastSent('saveSubscription').name, lastSent('saveSubscription').period, sub.next.length], ['Netflix', 'month', 10], 'subscription');
+  ok((await call('subscriptions_add', { name: 'X', price: 5, currency: 'XXX' })).error, 'unknown currency refused');
+
+  ok((await call('pages_show', { page: 9 })).error, 'no such page');
+
+  const undos = count('deleteEvent');
+  $('assistantUndo').click();
+  await wait(0);
+  eq([count('deleteEvent'), lastSent('undoDrink'), lastSent('deleteSubscription').id], [undos + 1, {}, lastSent('saveSubscription').id], 'all undone');
+}, once);
+
+test('Assistant: Settings → Assistant sends what changes; keys go one way', () => {
+  host('settings', { assistant: ASSISTANT });
+  ok($('assistantServerRow').hidden && $('assistantClaudeRow').hidden, 'built-in: no server fields');
+  $('assistantBackend').value = 'claude';
+  $('assistantBackend').dispatchEvent(new Event('change'));
+  eq(lastSent('saveAssistant'), { backend: 'claude' }, 'backend');
+  host('settings', { assistant: { ...ASSISTANT, backend: 'claude' } });
+  ok(!$('assistantClaudeRow').hidden, 'Claude fields');
+  $('claudeKey').value = ' sk-ant-test ';
+  $('claudeKey').dispatchEvent(new Event('change'));
+  eq([lastSent('assistantKey'), $('claudeKey').value], [{ provider: 'claude', key: 'sk-ant-test' }, ''], 'key sent, field emptied');
+  host('settings', { assistant: { ...ASSISTANT, backend: 'claude', keys: { openai: false, claude: true } } });
+  ok(!$('claudeForgetKey').hidden && $('claudeKey').placeholder.startsWith('Saved'), 'saved key shown as saved');
+
+  const picks = count('pickAssistantModel');
+  $('assistantBackend').value = 'file';
+  $('assistantBackend').dispatchEvent(new Event('change'));
+  eq([count('pickAssistantModel'), $('assistantBackend').value], [picks + 1, 'claude'], 'a file is picked first');
+
+  host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
+    { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
+    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
+  ] });
+  eq([...$('assistantModels').children].map((li) => li.lastChild.textContent), ['190 MB · Downloaded', '2.5 GB · 50%'], 'downloads');
+  ok(!$('assistantDownloadNow').hidden && $('assistantDownloadNow').disabled, 'download button waits');
+  host('assistant', { state: 'downloading', error: null });
+  eq($('assistantStatus').textContent, 'Downloading AI model: 50%', 'progress in the panel');
+  host('assistant', { state: 'idle', error: null });
+  host('settings', { assistant: ASSISTANT });
+}, once);

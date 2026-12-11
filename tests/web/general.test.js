@@ -73,8 +73,8 @@ test('Settings tabs: one page at a time, arrow keys move between tabs', () => {
   const shown = () => [...document.querySelectorAll('.settings-page')].filter((p) => !p.hidden).map((p) => p.id);
   eq(shown(), ['page-layout'], 'pages shown');
   $('tab-layout').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  eq(shown(), ['page-general'], 'pages shown after →');
-  eq($('tab-general').getAttribute('aria-selected'), 'true', 'selected tab');
+  eq(shown(), ['page-assistant'], 'pages shown after →');
+  eq($('tab-assistant').getAttribute('aria-selected'), 'true', 'selected tab');
   $('tab-appearance').click();
 }, once);
 

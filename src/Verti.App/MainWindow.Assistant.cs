@@ -87,6 +87,11 @@ public partial class MainWindow
                     _assistant.ToolResult(id, json);
                 return true;
 
+            case "findEvents": // the assistant's calendar actions: events without changing what the calendar shows
+                if (Str(data, "id", 20) is { } findId && EventStore.TryParseRange(data, out var from, out var to))
+                    Post("foundEvents", new { id = findId, items = _events.Range(from, to) });
+                return true;
+
             case "assistantDownload":
                 _assistant.DownloadNeeded();
                 _assistant.SendModels();
