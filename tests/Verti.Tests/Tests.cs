@@ -657,3 +657,142 @@ public sealed class EventReminderTests : IDisposable
         Assert.False(Ok("[\"1\"]"));
     }
 }
+
+/// <summary>The assistant: what the page may offer the model, and reading what the models answer.</summary>
+public sealed class AssistantTests
+{
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    private static readonly Verti.Assistant.ToolSpec[] Tools =
+    [
+        new("todo_add", "Add a to-do.", Json("""{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}""")),
+        new("todo_list", "List the to-dos.", Json("""{"type":"object","properties":{}}""")),
+    ];
+
+    [Fact]
+    public void AcceptsTheCardsActions()
+    {
+        var tools = MainWindow.ParseTools(Json("""{"tools":[{"name":"todo_add","description":"Add.","parameters":{"type":"object"}}]}"""));
+        Assert.Equal("todo_add", Assert.Single(tools!).Name);
+    }
+
+    [Theory]
+    [InlineData("""{"tools":[{"name":"Todo add","description":"x","parameters":{}}]}""")]                    // not a name
+    [InlineData("""{"tools":[{"name":"todo_add","description":"x","parameters":"{}"}]}""")]                  // not a schema object
+    [InlineData("""{"tools":[{"name":"todo_add","description":"x","parameters":{}},{"name":"todo_add","description":"y","parameters":{}}]}""")] // twice
+    [InlineData("""{"tools":{}}""")]
+    [InlineData("""{}""")]
+    public void RefusesOddActions(string json) => Assert.Null(MainWindow.ParseTools(Json(json)));
+
+    [Fact]
+    public void ReadsTheLocalModelsAnswer()
+    {
+        var reply = Verti.Assistant.LocalModel.Decode("""{"calls":[{"name":"todo_add","args":{"text":"bread"}}],"say":""}""", 0);
+        var call = Assert.Single(reply.Calls);
+        Assert.Equal("todo_add", call.Name);
+        Assert.Equal("bread", call.Args.GetProperty("text").GetString());
+        Assert.Equal("Done", Verti.Assistant.LocalModel.Decode("""{"calls":[],"say":" Done "}""", 1).Text);
+    }
+
+    [Fact]
+    public void AnUnreadableLocalAnswerIsAnError() =>
+        Assert.Throws<Verti.Assistant.ChatException>(() => Verti.Assistant.LocalModel.Decode("""{"calls":[{"name":"todo""", 0));
+
+    [Fact]
+    public void TheGrammarOnlyNamesTheOfferedActions()
+    {
+        var grammar = Verti.Assistant.LocalModel.GrammarFor(Tools);
+        Assert.Contains("name ::= \"\\\"todo_add\\\"\" | \"\\\"todo_list\\\"\"", grammar);
+        Assert.Contains("root ::=", grammar);
+        Assert.DoesNotContain("todo_add", Verti.Assistant.LocalModel.GrammarFor([]));
+        Assert.Contains("todo_list: List the to-dos.", Verti.Assistant.LocalModel.Protocol(Tools));
+    }
+
+    [Fact]
+    public void ReadsAServersToolCalls()
+    {
+        var reply = Verti.Assistant.OpenAiModel.Parse("""
+            {"choices":[{"message":{"content":null,"tool_calls":[
+              {"id":"c1","type":"function","function":{"name":"todo_add","arguments":"{\"text\":\"milk\"}"}},
+              {"id":"c2","type":"function","function":{"name":"todo_list","arguments":""}}]}}]}
+            """);
+        Assert.Equal(["c1", "c2"], reply.Calls.Select(c => c.Id));
+        Assert.Equal("milk", reply.Calls[0].Args.GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Object, reply.Calls[1].Args.ValueKind);
+        Assert.Throws<Verti.Assistant.ChatException>(() => Verti.Assistant.OpenAiModel.Parse("""{"error":"x"}"""));
+    }
+
+    [Theory]
+    [InlineData("{\"a\":1}", 1)]
+    [InlineData("\"{\\\"a\\\":1}\"", 1)] // double-encoded, as some servers send it
+    [InlineData("", 0)]
+    [InlineData("[1]", 0)]
+    [InlineData("{oops", 0)]
+    public void ArgumentsAreAlwaysAnObject(string json, int count)
+    {
+        var args = Verti.Assistant.Agent.ArgsObject(json);
+        Assert.Equal(JsonValueKind.Object, args.ValueKind);
+        Assert.Equal(count, args.EnumerateObject().Count());
+    }
+
+    [Theory]
+    [InlineData(" [Music] Add bread to my to-dos (laughs) ", "Add bread to my to-dos")]
+    [InlineData("Thank you.", "")]
+    [InlineData("[BLANK_AUDIO]", "")]
+    [InlineData("Yarın ne var?", "Yarın ne var?")]
+    public void DropsWhatWhisperMakesUp(string heard, string kept) => Assert.Equal(kept, Verti.Assistant.SpeechToText.Clean(heard));
+
+    private sealed class Script(params Verti.Assistant.Reply[] replies) : Verti.Assistant.IChatModel
+    {
+        private int _next;
+        public int Asked => _next;
+        public Task<Verti.Assistant.Reply> Next(string system, IReadOnlyList<Verti.Assistant.Turn> turns, IReadOnlyList<Verti.Assistant.ToolSpec> tools, CancellationToken cancel) =>
+            Task.FromResult(replies[Math.Min(_next++, replies.Length - 1)]);
+    }
+
+    [Fact]
+    public async Task RunsTheActionsInOrderThenAnswers()
+    {
+        var empty = Verti.Assistant.Agent.Empty;
+        var model = new Script(
+            new("", [new("1", "todo_add", empty), new("2", "nope", empty), new("3", "todo_list", empty)]),
+            new("Added.", []));
+        var ran = new List<string>();
+        var answer = await Verti.Assistant.Agent.Run(model, "", "add bread", Tools, call => { ran.Add(call.Name); return Task.FromResult("{}"); }, CancellationToken.None);
+        Assert.Equal("Added.", answer);
+        Assert.Equal(["todo_add", "todo_list"], ran); // an action that wasn't offered never runs
+    }
+
+    [Fact]
+    public async Task StopsAfterTheLastRound()
+    {
+        var model = new Script(new Verti.Assistant.Reply("", [new("1", "todo_list", Verti.Assistant.Agent.Empty)]));
+        await Verti.Assistant.Agent.Run(model, "", "loop", Tools, _ => Task.FromResult("{}"), CancellationToken.None);
+        Assert.Equal(Verti.Assistant.Agent.MaxRounds + 1, model.Asked);
+    }
+
+    [Fact]
+    public void ARequestEndsAtAPauseAfterSpeech()
+    {
+        var u = new Verti.Assistant.Utterance();
+        var quiet = new short[1280];
+        var loud = Enumerable.Range(0, 1280).Select(i => (short)(i % 2 == 0 ? 3000 : -3000)).ToArray();
+        u.Add(quiet);
+        for (var i = 0; i < 10; i++) Assert.False(u.Add(loud)); // 0.8 s of speech
+        Assert.True(u.HasSpeech);
+        var done = false;
+        for (var i = 0; i < 20 && !done; i++) done = u.Add(quiet); // 1.2 s of quiet ends it
+        Assert.True(done);
+    }
+
+    [Fact]
+    public void SilenceGivesUp()
+    {
+        var u = new Verti.Assistant.Utterance();
+        var quiet = new short[1280];
+        var done = false;
+        for (var i = 0; i < 100 && !done; i++) done = u.Add(quiet);
+        Assert.True(done);
+        Assert.False(u.HasSpeech);
+    }
+}
