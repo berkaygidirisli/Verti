@@ -16,6 +16,7 @@ or browser JavaScript before. Read it top to bottom once; after that, use it as 
 - [11. Where data lives](#11-where-data-lives)
 - [12. What runs on a timer](#12-what-runs-on-a-timer)
 - [13. How to…](#13-how-to)
+- [14. The voice assistant](#14-the-voice-assistant)
 
 ---
 
@@ -330,6 +331,19 @@ All under `src/Verti.App/`.
 | `Startup.cs` | The `HKCU\…\Run` registry value for start with Windows. |
 | `ErrorLog.cs` | Every build: unexpected errors to `%AppData%\Verti\error.log`. `App.xaml.cs` catches them, logs them and keeps Verti running. |
 | `DebugLog.cs` | Debug builds only: lines to `%AppData%\Verti\debug.log`. |
+| `MainWindow.Assistant.cs` | The assistant's half of `MainWindow`: its hotkey (id 2), its settings in the `settings` message, and every assistant message from the page, checked before use (`ParseTools` checks the actions the page offers). |
+| **Assistant/** | The voice assistant (section 14). |
+| `AssistantService.cs` | Runs a request: mic → `Utterance` → Whisper → the AI model, with the page's actions as tools → the reply on screen and spoken. Also the wake word, model downloads, and unloading the models after 10 idle minutes. |
+| `Microphone.cs` | `Microphone` (16 kHz mono through NAudio, shared by the wake word and a request) and `Utterance` (records until a pause, up to 15 s). |
+| `SpeechToText.cs` | Whisper.net: samples → text, in English, Turkish or either; drops Whisper's made-up lines on silence. |
+| `WakeWord.cs` | openWakeWord through ONNX Runtime: mel spectrogram → speech embedding → the word's score, 80 ms at a time. |
+| `Chat.cs` | What every AI model gives (`IChatModel`), and `Agent.Run`: ask, run the actions it calls, give back their results, up to 6 rounds. |
+| `LocalModel.cs` | A GGUF model inside Verti (LLamaSharp, Vulkan or CPU). Small models get a grammar that only lets them write `{"calls": [...], "say": "..."}` with the offered action names. |
+| `OpenAiModel.cs`, `ClaudeModel.cs` | An OpenAI-compatible server (Ollama, LM Studio, OpenRouter, OpenAI) over HTTP; the Claude API through Anthropic's C# SDK. |
+| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's), into `%LocalAppData%\Verti\models`, resuming a cut download. |
+| `ApiKeys.cs` | The server's and Claude's API keys, DPAPI-encrypted. |
+| `Voice.cs` | Speaks the reply with a Windows voice in the language of the page. |
+| `assistant/GUIDE.md` | Not code: what the AI model is told about Verti and its rules, at the top of every request. Edit it to change how the assistant behaves. |
 
 ---
 
@@ -339,13 +353,15 @@ All under `src/Verti.App/wwwroot/`.
 
 | File | Job |
 |---|---|
-| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">` (the clock, date and greeting are bare items in it), the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, General), the dialogs. |
+| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">` (the clock, date and greeting are bare items in it), the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, Assistant, General), the dialogs. |
 | `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
 | `js/themes.js` | Cream, Ember and Vice colors, plus the owner's own themes by id (`setCustomThemes`); `applyTheme` sets them as CSS variables. `theme-editor.js` edits the colors of the own theme on screen. |
 | `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
 | `js/sky.js` + `js/vendor/astronomy.js` | The astrology card's sky: signs of the Sun, Moon and planets, the Moon's phase, retrogrades, the coming new and full moons and eclipses, and a birth date's sun sign. The maths is Astronomy Engine (MIT, its license at the top of the file), copied in as is. |
+| `js/tools.js` | The assistant's actions: `defineTools(card, [...])` (each widget file declares its own), `toolSpecs()` (their JSON Schema for the model), `runTool` (checks the arguments, then runs the action), `findOne` (finds an item by id or by words, Turkish letters folded). |
+| `js/assistant.js` | The mic button, the assistant panel (what was heard, what was done, Undo, a typed request) and Settings → Assistant. Runs each `assistantCall` with `runTool` and sends back `assistantResult`. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
@@ -380,6 +396,8 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `google\` | Google tokens, encrypted for your Windows user. |
 | `google-client.json` | Your Google Cloud OAuth client. You download it once; it's never committed. |
 | `glances.pwd` | The Glances password, encrypted. |
+| `assistant-openai.key`, `assistant-claude.key` | The assistant's API keys, encrypted. |
+| `%LocalAppData%\Verti\models\` | The assistant's downloaded models (Whisper, the built-in AI model, the wake word). Delete a file to download it again. |
 | `WebView2\` | WebView2's own cache and `localStorage`. |
 | `error.log` | Unexpected errors, if any. Look here first if Verti misbehaves. |
 | `debug.log` | Debug builds only. |
@@ -464,6 +482,29 @@ Edge and choose the Verti page. You get the console, the element inspector and b
 3. `js/layout.js`: add it to `NAMES`, `TALL` and `WIDE`.
 4. Styles in `css/app.css`, colors only from the theme variables.
 
+**Give a card an action for the assistant**
+
+In the card's widget file, next to the code its buttons use:
+
+```js
+import { defineTools } from '../tools.js';
+
+defineTools('hydration', [{
+  name: 'water_drink',                       // card_verb, lowercase
+  description: 'Log water drunk now.',       // for the AI model: say what it does and when to use it
+  params: { ml: { type: 'integer', required: true, min: 1, max: 5000, description: 'How much, in ml.' } },
+  run: ({ ml }) => {
+    send('drink', { ml });                   // the same message the card's button sends
+    return { done: t('Logged {0} of water', ml), undo: () => send('undoDrink', {}) };
+  },
+}]);
+```
+
+`runTool` has already checked the arguments against `params`. Return `{ result }` (what the model reads; `{ error }`
+when it can't be done), `done` (a line for the owner, in `t()`) when something changed, and `undo` when it can be
+taken back. To change or remove an item, offer a `…_list` action first so the model has its id; `findOne` also
+accepts words. Add a case to `tests/web/assistant.test.js`.
+
 **Add or change a text.** Write the English text in the code (`t('My text')` in JS, `Strings.T("My text")` in C#,
 or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwroot/i18n/tr.json`.
 
@@ -485,3 +526,29 @@ dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 Start that `Verti.exe` once. If *Start with Windows* is on, Verti points the login entry at whichever `Verti.exe`
 is running (`Startup.Refresh`), so from now on Windows starts the release copy. Careful: running a Debug build
 later points it back at the Debug one; start the release copy again afterwards.
+
+---
+
+## 14. The voice assistant
+
+Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or the wake word starts a request.
+
+1. **Listening.** `Microphone` gives 80 ms of samples at a time. While idle, with a wake word on, each goes to
+   `WakeWord`; a score of 0.5 or more starts a request. While recording, `Utterance` keeps them until 1.2 s of quiet
+   after speech (or 15 s; 6 s with no speech gives up).
+2. **Speech to text.** `SpeechToText` runs Whisper (small, about 190 MB, downloaded on first use) on this PC. The host
+   sends `assistantHeard`; the page shows it and sends it back as `assistantAsk`, with its actions (`toolSpecs()`)
+   and which cards are on which page. A typed request starts here.
+3. **Understanding.** `AssistantService` picks the model from Settings → Assistant: built-in (Qwen3 4B Instruct,
+   about 2.5 GB, on the graphics card through Vulkan, else the CPU), another GGUF file, an OpenAI-compatible server or
+   the Claude API. The system prompt is `assistant/GUIDE.md`, the date and time, and the page's context.
+4. **Actions.** Each action the model calls goes to the page as `assistantCall`; `runTool` checks it and runs it
+   through the card's own code, and the result comes back as `assistantResult`. The page shows the `done` lines and
+   keeps the `undo`s for the Undo button. Up to 6 rounds, then the model answers.
+5. **Reply.** `assistantReply` shows the answer and, with "Speak the replies" on, `Voice` reads it.
+
+The models stay loaded for 10 minutes after a request, then are unloaded to free memory.
+
+The wake word: openWakeWord has no "Hey Verti" model. Settings offers its ready-made "Hey Jarvis", or a `.onnx` file
+trained with openWakeWord's training notebook.
+

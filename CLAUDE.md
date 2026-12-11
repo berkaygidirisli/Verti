@@ -123,6 +123,16 @@ Every message is `{ "type": string, "data": object }`.
 - `getYoutubeVideos { id }`: one of the `youtube` playlists; the host replies with `youtubeVideos`
 - `keyboard { active }`: a text field got (true) or lost (false) focus; while true, and Verti is wallpaper, the host forwards the keys to it
 - `setClipboard { text }`: Ctrl + C / X in a text field (up to 100,000 chars)
+- `assistantListen`: the mic button: starts listening, or ends a recording early (as the assistant hotkey does)
+- `assistantCancel`: stops what the assistant is doing (listening, a download, a request)
+- `assistantAsk { text, tools, context }`: a request (typed, or `assistantHeard`'s text sent back), up to 1,000 chars. `tools` are the page's actions (`js/tools.js`' `toolSpecs()`: `[{ name, description, parameters }]`, up to 100, name `^[a-z][a-z0-9_]{1,63}$`, `parameters` a JSON Schema object); `context` (up to 4,000 chars) says which cards are on which page. The host runs the model and replies with `assistantCall`s, then `assistantReply`
+- `assistantResult { id, result }`: what an `assistantCall` gave (any JSON, up to 20,000 chars); unanswered after 20 s, the model is told it took too long
+- `findEvents { id, from, to }`: the calendar's actions look events up without moving the calendar; the host replies with `foundEvents`
+- `getAssistantModels`: the host replies with `assistantModels`. `assistantDownload` downloads the models the settings need now (else on first use)
+- `assistantKey { provider, key }`: `provider` `openai` (the server's) or `claude`; the key (up to 500 chars, empty removes it) is kept DPAPI-encrypted in `%AppData%\Verti\assistant-<provider>.key` and never goes back to the UI. The host replies with `settings`
+- `setAssistantHotkey { modifiers, key }`: as `setHotkey`, not the layout hotkey; the host replies with `assistantHotkey` and `settings`
+- `pickAssistantModel`, `pickWakeModel`: a file picker for a `.gguf` model (backend becomes `file`) or an openWakeWord `.onnx` (wake becomes `custom`); the host replies with `settings`
+- `saveAssistant { on?, voice?, speech?, wake?, backend?, serverUrl?, serverModel?, claudeModel? }`: `speech` `auto`, `en` or `tr` (Whisper's language); `wake` `off`, `jarvis` or `custom` (only with a file picked); `backend` `builtin`, `file`, `server` or `claude`; `serverUrl` an http(s) address of an OpenAI-compatible API (`…/v1`), up to 300 chars; `serverModel` its model name; `claudeModel` a model id (lowercase letters, digits, `.` and `-`). The host replies with `settings`
 - `quit`
 
 **Host → UI**
@@ -155,6 +165,14 @@ Every message is `{ "type": string, "data": object }`.
 - `blurField {}`: a press outside Verti (an icon, another window) ended the typing; the page blurs the field
 - `pointer { x, y } | null`: the pointer over Verti as wallpaper (null = gone); the page sets `.hovered` on the elements under it. Widgets must not rely on `mouseleave` there: Windows reports a leave after every forwarded move
 - `eventsChanged {}`: Google sync changed events; the UI reloads its range. Synced to-dos arrive as a new `todos`
+- `assistant { state, error }`: `state` `idle`, `listening`, `downloading`, `transcribing` or `thinking`; `error` (with `idle`) says what went wrong, in the page's language. Requests come from the assistant hotkey (`settings.assistant.hotkey`, Win + Shift + A at first), the mic button or the wake word (`Assistant/AssistantService.cs`)
+- `assistantHeard { text }`: what Whisper heard (empty: nothing); the page shows it and sends it back as `assistantAsk`
+- `assistantCall { id, name, args }`: the model asks for one of the page's actions; the page checks `args` against the action's parameters, runs it through the card's own code (`js/tools.js`' `runTool`), shows its `done` line, keeps its undo for Undo, and answers with `assistantResult`
+- `assistantReply { text }`: the model's answer; with `voice` on, a Windows voice reads it
+- `assistantModels { folder, items: [{ id, name, size, have, downloading, received, total, error }] }`: the files the assistant's settings need (`whisper`, `llm` for the built-in model, `melspec`, `embedding` and `jarvis` for the wake word), in `%LocalAppData%\Verti\models` (`folder`), sent while one downloads (about 4 a second)
+- `assistantHotkey { error }`: after `setAssistantHotkey`, as `hotkey`
+- `foundEvents { id, items }`: after `findEvents`, as `events`' items
+- `settings.assistant { on, hotkey, hotkeyModifiers, hotkeyKey, speech, wake, wakeModel, voice, backend, modelFile, serverUrl, serverModel, claudeModel, keys: { openai, claude } }`: the assistant's settings in the `settings` message; `keys` only says whether a key is saved
 - `layout { saved }`: the saved layout file as is, sent after `ready`; null means use the default layout. The UI validates it (`js/layout.js`); a file from before pages (one list of items, hidden cards marked `hidden`) becomes page 1, its hidden cards going to the catalog
 
 Add new message types the same way. Keep the UI runnable in a plain browser (mock data when `!bridge.isHosted`).
@@ -272,7 +290,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    interests (the catalog's groups), their cards (all ticked, untick any), place (the astrology card's city search) and birth
    date if Astrology is picked, then photo and music folders, a Google account and the home server, each only for a card
    picked. Finish puts the clock, date and greeting on page 1 and packs the cards in catalog order, a new page when full.
-9. **Open: voice assistant** (planned with the owner 2026-12-09). Spoken (or typed) requests in English or Turkish become
+9. ✅ **Voice assistant** (planned with the owner 2026-12-09; built on branch `wip/v2.0-assistant`, 2026-12-11). Spoken (or typed) requests in English or Turkish become
    actions on any card: add, change or remove to-dos, reminders, events, plans, water, diet entries, subscriptions,
    holdings; music; pages. Decided:
    - **Speech in:** Whisper on this PC (Whisper.net), offline. **Start:** a changeable global hotkey and a mic button, plus
@@ -287,6 +305,15 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
      they go through the same checks as the card's buttons. Removing has Undo.
    - **Reply:** a line on screen (what was heard, what was done, Undo) and spoken by a Windows voice (a setting turns
      the voice off).
+   - **Built:** Win + Shift + A (Settings → Assistant), the mic button at the bottom right; Whisper small (q5_1, ~190 MB)
+     on the graphics card through Vulkan, else the CPU; the built-in model is Qwen3 4B Instruct 2507 (Q4_K_M, ~2.5 GB)
+     through LLamaSharp (Vulkan, else CPU), kept to the offered actions by a grammar; the Claude API through Anthropic's
+     C# SDK (`claude-opus-5-5` at first, with its server-side fallback). Models unload after 10 idle minutes. An Undo for
+     a removed to-do, event or plan adds a copy (a new id), as Google may already have the deletion.
+   - **Still open:** no "Hey Verti" model exists. Settings offers openWakeWord's "Hey Jarvis" or an own `.onnx`; "Hey
+     Verti" needs training with openWakeWord's notebook. The first-run setup doesn't download the models yet (they come
+     on first use, or Settings → Assistant → Download now). Not yet tried on the owner's PC (mic, GTX 1080, voices).
+
 10. **Open: AI-created cards** with voice: the AI fills a fixed card template (a data source and how to show it),
     never writes code that runs in the page.
 
