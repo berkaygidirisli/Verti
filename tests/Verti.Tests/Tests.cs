@@ -795,4 +795,28 @@ public sealed class AssistantTests
         Assert.True(done);
         Assert.False(u.HasSpeech);
     }
+
+    [Theory]
+    [InlineData("Yarın saat 14:00'te diş hekimi var.", "en", "tr")]
+    [InlineData("Süt ekledim.", "en", "tr")]
+    [InlineData("I added milk to your to-dos.", "tr", "en")]
+    [InlineData("OK", "tr", "tr")]
+    [InlineData("OK", "en", "en")]
+    public void TheReplyIsReadInItsOwnLanguage(string reply, string fallback, string language) =>
+        Assert.Equal(language, Verti.Assistant.Voice.LanguageOf(reply, fallback));
+
+    [Fact]
+    public void MarkdownIsNotReadAloud() =>
+        Assert.Equal("Today: Dentist at 14:00. Call mum. See the site.",
+            Verti.Assistant.Voice.Speakable("Today:\n- **Dentist** at 14:00\n- Call `mum`.\n\n```\ncode\n```\nSee the [site](https://x.y)."));
+
+    [Fact]
+    public void AVoiceIsUnpackedIntoItsOwnFolder()
+    {
+        var voice = Verti.Assistant.ModelFiles.VoiceFor("tr", "fettah");
+        Assert.Equal("voice-tr-fettah", voice.Id);
+        Assert.True(voice.IsArchive);
+        Assert.Equal("vits-piper-tr_TR-fettah-medium", Path.GetFileName(Verti.Assistant.ModelFiles.PathOf(voice)));
+        Assert.Equal("voice-en-ryan", Verti.Assistant.ModelFiles.VoiceFor("en", "nobody").Id); // unknown: the first
+    }
 }

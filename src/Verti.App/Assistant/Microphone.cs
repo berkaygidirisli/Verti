@@ -81,7 +81,7 @@ public sealed class Microphone : IDisposable
 /// </summary>
 public sealed class Utterance
 {
-    public const double MaxSeconds = 15, PauseSeconds = 1.2, NoSpeechSeconds = 6;
+    public const double MaxSeconds = 15, PauseSeconds = 0.8, NoSpeechSeconds = 6;
     private readonly List<short> _samples = [];
     private double _floor = -1; // the room's noise level (RMS), learned while no one speaks
     private double _heard, _silent; // seconds of speech so far; of quiet since the last speech

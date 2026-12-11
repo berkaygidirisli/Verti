@@ -22,12 +22,7 @@ public sealed class SpeechToText : IDisposable
         await _one.WaitAsync(cancel);
         try
         {
-            if (_factory is null || _path != modelPath)
-            {
-                _factory?.Dispose();
-                _factory = WhisperFactory.FromPath(modelPath);
-                _path = modelPath;
-            }
+            Load(modelPath);
             await using var processor = _factory.CreateBuilder()
                 .WithLanguage(language is "en" or "tr" ? language : "auto")
                 .WithPrompt("Verti") // the name it will hear most
@@ -51,6 +46,23 @@ public sealed class SpeechToText : IDisposable
         text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
         string[] noise = ["Thank you.", "Thanks for watching!", "Thank you for watching.", "you", "Altyazı M.K.", "İzlediğiniz için teşekkürler."];
         return noise.Any(n => string.Equals(n, text, StringComparison.OrdinalIgnoreCase)) ? "" : text;
+    }
+
+    /// <summary>Loads the model ahead of a recording, so its end isn't spent waiting for it.</summary>
+    public async Task Warm(string modelPath)
+    {
+        await _one.WaitAsync();
+        try { Load(modelPath); }
+        catch (Exception ex) { Verti.Services.DebugLog.Write($"whisper warm: {ex.Message}"); }
+        finally { _one.Release(); }
+    }
+
+    private void Load(string modelPath)
+    {
+        if (_factory is not null && _path == modelPath) return;
+        _factory?.Dispose();
+        _factory = WhisperFactory.FromPath(modelPath);
+        _path = modelPath;
     }
 
     /// <summary>Frees the model's memory; the next request loads it again.</summary>

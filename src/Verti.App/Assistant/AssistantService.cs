@@ -23,6 +23,7 @@ public sealed class AssistantService : IDisposable
     private readonly Dictionary<string, TaskCompletionSource<string>> _calls = [];
     private readonly System.Windows.Threading.DispatcherTimer _idle = new() { Interval = TimeSpan.FromMinutes(1) };
     private LocalModel? _local;
+    private IReadOnlyList<ToolSpec>? _lastTools; // the page's actions at the last request: the model reads them ahead of the next
     private WakeWord? _wake;
     private string _wakeKey = "";
     private Utterance? _recording;
@@ -50,6 +51,7 @@ public sealed class AssistantService : IDisposable
             if (_state != "idle" || DateTime.Now - _lastUse < TimeSpan.FromMinutes(10)) return;
             _local?.Unload();
             _speech.Unload();
+            _voice.Unload();
         };
         _idle.Start();
     }
@@ -91,7 +93,7 @@ public sealed class AssistantService : IDisposable
         if (!_mic.Open()) { SetState("idle", Strings.T("No microphone was found.")); return; }
         _recording = new Utterance();
         SetState("listening");
-        Preload(); // the AI model loads (or downloads) while the owner speaks
+        Prepare(); // Whisper and the AI model load (or download) while the owner speaks
     }
 
     private void OnSamples(short[] samples)
@@ -105,7 +107,10 @@ public sealed class AssistantService : IDisposable
             catch (Exception ex) { ErrorLog.Write(ex); StopWakeWord(); }
             return;
         }
-        if (_recording is { } r && r.Add(samples)) FinishRecording();
+        if (_recording is not { } r) return;
+        // The panel's sound level: how loud this 80 ms was, 0..1 (speech at arm's length is about 0.3–0.8).
+        _post("assistantLevel", new { level = Math.Round(Math.Min(1, Math.Sqrt(Utterance.Rms(samples) / 6000)), 2) });
+        if (r.Add(samples)) FinishRecording();
     }
 
     private void StopRecording()
@@ -190,6 +195,7 @@ public sealed class AssistantService : IDisposable
     {
         Cancel();
         _lastUse = DateTime.Now;
+        _lastTools = tools;
         SetState("thinking");
         var work = _work = new CancellationTokenSource();
         try
@@ -201,7 +207,7 @@ public sealed class AssistantService : IDisposable
             if (answer.Length == 0) answer = Strings.T("Done.");
             SetState("idle");
             _post("assistantReply", new { text = answer });
-            if (_settings.AssistantVoice) await _voice.Say(answer, Strings.Language);
+            if (_settings.AssistantVoice) await Speak(answer);
         }
         catch (OperationCanceledException) { }
         catch (ChatException ex)
@@ -256,7 +262,7 @@ public sealed class AssistantService : IDisposable
         try { guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assistant", "GUIDE.md")); }
         catch (IOException) { guide = "You are Verti's assistant. Use the actions to do what the owner asks."; }
         var now = DateTime.Now;
-        return $"{guide}\n\n## Now\nIt is {now:dddd, yyyy-MM-dd HH:mm} (local time; weeks start on Monday). The owner's language: {(Strings.Language == "tr" ? "Turkish" : "English")}.\n{context}";
+        return $"{guide}{LocalModel.MomentMarker}It is {now:dddd, yyyy-MM-dd HH:mm} (local time; weeks start on Monday). The owner's language: {(Strings.Language == "tr" ? "Turkish" : "English")}.\n{context}";
     }
 
     /// <summary>The model the settings choose, ready to answer; null (with the reason shown) when it can't be.</summary>
@@ -289,18 +295,25 @@ public sealed class AssistantService : IDisposable
         }
     }
 
-    /// <summary>Gets a model on this PC ready without a word on screen: what goes wrong shows when the request is made.</summary>
-    private async void Preload()
+    /// <summary>
+    /// Gets Whisper and a model on this PC ready without a word on screen (what goes wrong shows when the request is
+    /// made): when listening starts, and when the owner starts typing a request.
+    /// </summary>
+    public async void Prepare()
     {
+        if (!_settings.AssistantOn) return;
+        _lastUse = DateTime.Now;
         try
         {
+            if (ModelFiles.Have(ModelFiles.Whisper)) _ = Task.Run(() => _speech.Warm(ModelFiles.PathOf(ModelFiles.Whisper)));
+            foreach (var voice in Voices().Where(v => !ModelFiles.Have(v))) _ = _downloads.Get(voice).ContinueWith(t => DebugLog.Write($"voice download: {t.Exception?.GetBaseException().Message}"), TaskContinuationOptions.OnlyOnFaulted);
             var path = _settings.AssistantBackend switch
             {
                 "file" when File.Exists(_settings.AssistantModelFile) => _settings.AssistantModelFile,
                 "file" or "server" or "claude" => null,
                 _ => await _downloads.Get(ModelFiles.Llm),
             };
-            if (path is not null) await Local(path).Warm();
+            if (path is not null) await Local(path).Warm(SystemPrompt(""), _lastTools);
         }
         catch (Exception ex) { DebugLog.Write($"preload: {ex.Message}"); }
     }
@@ -339,6 +352,32 @@ public sealed class AssistantService : IDisposable
         if (_settings.AssistantBackend is not ("file" or "server" or "claude")) yield return ModelFiles.Llm;
         if (_settings.AssistantWake is "jarvis" or "custom") { yield return ModelFiles.Melspec; yield return ModelFiles.Embedding; }
         if (_settings.AssistantWake == "jarvis") yield return ModelFiles.Jarvis;
+        foreach (var voice in Voices()) yield return voice;
+    }
+
+    /// <summary>The Piper voices the settings need: the languages the owner speaks (both while Whisper guesses).</summary>
+    private IEnumerable<ModelFile> Voices()
+    {
+        if (!_settings.AssistantVoice || _settings.AssistantVoiceEngine != "piper") yield break;
+        if (_settings.AssistantSpeech != "en") yield return ModelFiles.VoiceFor("tr", _settings.AssistantVoiceTr);
+        if (_settings.AssistantSpeech != "tr") yield return ModelFiles.VoiceFor("en", _settings.AssistantVoiceEn);
+    }
+
+    /// <summary>Reads the reply aloud in its own language, with that language's Piper voice (downloaded first if need be) or a Windows voice.</summary>
+    private async Task Speak(string answer)
+    {
+        var language = Voice.LanguageOf(answer, _settings.AssistantSpeech is "en" or "tr" ? _settings.AssistantSpeech : Strings.Language);
+        string? folder = null;
+        if (_settings.AssistantVoiceEngine == "piper")
+        {
+            var file = ModelFiles.VoiceFor(language, language == "tr" ? _settings.AssistantVoiceTr : _settings.AssistantVoiceEn);
+            try { folder = await _downloads.Get(file); }
+            catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or ICSharpCode.SharpZipLib.SharpZipBaseException)
+            {
+                DebugLog.Write($"voice download: {ex.Message}"); // the Windows voice reads it this time
+            }
+        }
+        await _voice.Say(answer, language, folder);
     }
 
     public void SendModels()

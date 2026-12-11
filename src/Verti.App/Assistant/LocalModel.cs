@@ -18,9 +18,17 @@ namespace Verti.Assistant;
 /// </summary>
 public sealed class LocalModel(string path) : IChatModel, IDisposable
 {
+    /// <summary>Where the system prompt turns from what stays the same (the guide) to what changes (the time, the pages).</summary>
+    public const string MomentMarker = "\n\n## Now\n";
+    private const int MaxTokens = 768;
+
     private static bool _configured;
     private LLamaWeights? _weights;
-    private ModelParams? _params;
+    private LLamaContext? _context;
+    private LLamaBatch? _batch;
+    // What the context holds now, token by token. A new prompt only has to be read from where it differs: the guide
+    // and the actions (most of it) are read once, and each round of a request only adds the last results.
+    private readonly List<LLamaToken> _held = [];
     private readonly SemaphoreSlim _one = new(1, 1);
     public string Path => path;
 
@@ -31,7 +39,7 @@ public sealed class LocalModel(string path) : IChatModel, IDisposable
         {
             await Load(cancel);
             var template = new LLamaTemplate(_weights!) { AddAssistant = true };
-            template.Add("system", system + "\n\n" + Protocol(tools));
+            template.Add("system", SystemText(system, tools));
             foreach (var turn in turns)
             {
                 switch (turn.Role)
@@ -41,26 +49,87 @@ public sealed class LocalModel(string path) : IChatModel, IDisposable
                     case "tool": template.Add("user", Results(turn.Results ?? [])); break;
                 }
             }
-            var prompt = Encoding.UTF8.GetString(template.Apply());
-            var executor = new StatelessExecutor(_weights!, _params!);
-            var inference = new InferenceParams
-            {
-                MaxTokens = 768,
-                SamplingPipeline = new DefaultSamplingPipeline { Temperature = 0.2f, Grammar = new Grammar(GrammarFor(tools), "root") },
-            };
+            var past = await Read(Encoding.UTF8.GetString(template.Apply()), MaxTokens, cancel);
+
+            using var sampling = new DefaultSamplingPipeline { Temperature = 0.2f, Grammar = new Grammar(GrammarFor(tools), "root") };
+            var decoder = new StreamingTokenDecoder(_context!);
             var text = new StringBuilder();
-            await foreach (var piece in executor.InferAsync(prompt, inference, cancel)) text.Append(piece);
+            for (var i = 0; i < MaxTokens; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var token = sampling.Sample(_context!.NativeHandle, _batch!.TokenCount - 1);
+                if (token.IsEndOfGeneration(_weights!.Vocab)) break;
+                decoder.Add(token);
+                text.Append(decoder.Read());
+                _batch.Clear();
+                _batch.Add(token, past++, LLamaSeqId.Zero, true);
+                _held.Add(token);
+                if (await _context.DecodeAsync(_batch, cancel) != DecodeResult.Ok) { Forget(); throw new ChatException(Strings.T("The AI model file couldn't be loaded.")); }
+            }
             return Decode(text.ToString(), turns.Count);
         }
+        catch (OperationCanceledException) { Forget(); throw; } // stopped halfway: what the context holds is unknown
         finally { _one.Release(); }
     }
 
-    /// <summary>Loads the model ahead of the request (while the owner is still speaking).</summary>
-    public async Task Warm()
+    /// <summary>
+    /// Loads the model ahead of the request (while the owner is still speaking) and, with the actions of the last
+    /// request, reads the guide and the actions, so the request itself only has to read its own words.
+    /// </summary>
+    public async Task Warm(string system, IReadOnlyList<ToolSpec>? tools)
     {
         await _one.WaitAsync();
-        try { await Load(CancellationToken.None); }
+        try
+        {
+            await Load(CancellationToken.None);
+            if (tools is null) return;
+            var at = system.IndexOf(MomentMarker, StringComparison.Ordinal);
+            var template = new LLamaTemplate(_weights!) { AddAssistant = false };
+            template.Add("system", SystemText(at < 0 ? system : system[..at], tools));
+            var prompt = Encoding.UTF8.GetString(template.Apply());
+            // Only the part before the end of the system turn: that is what the next request starts with.
+            var end = prompt.LastIndexOf(Protocol(tools).TrimEnd(), StringComparison.Ordinal);
+            if (end > 0) await Read(prompt[..(end + Protocol(tools).TrimEnd().Length)], 0, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { DebugLog.Write($"llama warm: {ex.Message}"); Forget(); }
         finally { _one.Release(); }
+    }
+
+    /// <summary>The guide, then the actions (both the same from request to request), then the moment.</summary>
+    private static string SystemText(string system, IReadOnlyList<ToolSpec> tools)
+    {
+        var at = system.IndexOf(MomentMarker, StringComparison.Ordinal);
+        return at < 0
+            ? system + "\n\n" + Protocol(tools)
+            : system[..at] + "\n\n" + Protocol(tools) + system[at..].TrimStart('\n');
+    }
+
+    /// <summary>
+    /// Puts `prompt` in the context, reading only the tokens after what it already holds of it. Returns the position
+    /// after it; the batch then holds the last token with its logits, ready to sample from.
+    /// </summary>
+    private async Task<int> Read(string prompt, int room, CancellationToken cancel)
+    {
+        var tokens = _context!.Tokenize(prompt, addBos: true, special: true).ToList();
+        if (tokens.Count + room > _context.ContextSize)
+            throw new ChatException(Strings.T("The request is too long for the AI model."));
+        var same = 0;
+        while (same < _held.Count && same < tokens.Count - 1 && _held[same] == tokens[same]) same++;
+        _context.NativeHandle.MemorySequenceRemove(LLamaSeqId.Zero, same, -1);
+        _held.RemoveRange(same, _held.Count - same);
+        var rest = tokens.GetRange(same, tokens.Count - same);
+        _batch!.Clear();
+        var (result, _, past) = await _context.DecodeAsync(rest, LLamaSeqId.Zero, _batch, same);
+        if (result != DecodeResult.Ok) { Forget(); throw new ChatException(Strings.T("The AI model file couldn't be loaded.")); }
+        _held.AddRange(rest);
+        return past;
+    }
+
+    /// <summary>Empties the context (after an error or a stop halfway), so the next prompt is read whole.</summary>
+    private void Forget()
+    {
+        _held.Clear();
+        try { _context?.NativeHandle.MemoryClear(); } catch (Exception ex) { DebugLog.Write($"llama clear: {ex.Message}"); }
     }
 
     private async Task Load(CancellationToken cancel)
@@ -75,15 +144,23 @@ public sealed class LocalModel(string path) : IChatModel, IDisposable
             });
             _configured = true;
         }
-        _params = new ModelParams(path)
+        var parameters = new ModelParams(path)
         {
             ContextSize = 8192,       // the guide, the actions and a few rounds of results
             GpuLayerCount = 99,       // all of it on the GPU when it fits (a 4B model at 4 bits does on 8 GB)
         };
-        try { _weights = await LLamaWeights.LoadFromFileAsync(_params, cancel); }
+        try
+        {
+            _weights = await LLamaWeights.LoadFromFileAsync(parameters, cancel);
+            _context = _weights.CreateContext(parameters);
+            _batch = new LLamaBatch();
+            _held.Clear();
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             DebugLog.Write($"llama load: {ex}");
+            _context?.Dispose(); _context = null;
+            _weights?.Dispose(); _weights = null;
             throw new ChatException(Strings.T("The AI model file couldn't be loaded."), ex);
         }
     }
@@ -92,7 +169,7 @@ public sealed class LocalModel(string path) : IChatModel, IDisposable
     public void Unload()
     {
         if (!_one.Wait(0)) return; // busy
-        try { _weights?.Dispose(); _weights = null; }
+        try { _context?.Dispose(); _context = null; _held.Clear(); _weights?.Dispose(); _weights = null; }
         finally { _one.Release(); }
     }
 

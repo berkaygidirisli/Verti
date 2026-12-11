@@ -36,6 +36,9 @@ public partial class MainWindow
         wake = _settings.AssistantWake,
         wakeModel = _settings.AssistantWakeModel,
         voice = _settings.AssistantVoice,
+        voiceEngine = _settings.AssistantVoiceEngine,
+        voiceTr = _settings.AssistantVoiceTr,
+        voiceEn = _settings.AssistantVoiceEn,
         backend = _settings.AssistantBackend,
         modelFile = _settings.AssistantModelFile,
         serverUrl = _settings.AssistantServerUrl,
@@ -70,6 +73,10 @@ public partial class MainWindow
         {
             case "assistantListen":
                 _assistant.ToggleListening();
+                return true;
+
+            case "assistantPrepare": // the owner started typing a request: load the models meanwhile
+                _assistant.Prepare();
                 return true;
 
             case "assistantCancel":
@@ -148,6 +155,9 @@ public partial class MainWindow
                     else { Win32.UnregisterHotKey(_hwnd, HotkeyAssistant); _assistant.Cancel(); }
                 }
                 if (Flag("voice") is { } voice) _settings.AssistantVoice = voice;
+                if (Str(data, "voiceEngine", 10) is ("piper" or "windows") and var engine) _settings.AssistantVoiceEngine = engine;
+                if (Str(data, "voiceTr", 20) is { } voiceTr && ModelFiles.VoicesTr.Any(v => v.Id == $"voice-tr-{voiceTr}")) _settings.AssistantVoiceTr = voiceTr;
+                if (Str(data, "voiceEn", 20) is { } voiceEn && ModelFiles.VoicesEn.Any(v => v.Id == $"voice-en-{voiceEn}")) _settings.AssistantVoiceEn = voiceEn;
                 if (Str(data, "speech", 10) is "auto" or "en" or "tr") _settings.AssistantSpeech = Str(data, "speech", 10)!;
                 if (Str(data, "wake", 10) is ("off" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
                     _settings.AssistantWake = wake;

@@ -109,6 +109,11 @@ public sealed class AppSettings
     public string AssistantWakeModel { get; set; } = "";
     /// <summary>Replies are spoken by a Windows voice too.</summary>
     public bool AssistantVoice { get; set; } = true;
+    /// <summary>`piper` (natural voices, downloaded) or `windows` (the voices installed in Windows).</summary>
+    public string AssistantVoiceEngine { get; set; } = "piper";
+    /// <summary>The Piper voices by name: Turkish `fahrettin`, `fettah` or `dfki`; English `ryan`, `amy`, `lessac` or `alba`.</summary>
+    public string AssistantVoiceTr { get; set; } = "fahrettin";
+    public string AssistantVoiceEn { get; set; } = "ryan";
     /// <summary>The AI model: "builtin" (downloaded Qwen3 4B), "file" (AssistantModelFile, a GGUF), "server" (OpenAI-compatible) or "claude".</summary>
     public string AssistantBackend { get; set; } = "builtin";
     public string AssistantModelFile { get; set; } = "";
