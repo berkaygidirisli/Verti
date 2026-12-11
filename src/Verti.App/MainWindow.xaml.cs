@@ -92,6 +92,7 @@ public partial class MainWindow : Window
             onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
+        _assistant = new Verti.Assistant.AssistantService(settings, Post, work => Dispatcher.BeginInvoke(work));
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -234,6 +235,7 @@ public partial class MainWindow : Window
         _financeTimer.Stop();
         _reminderTimer.Stop();
         _tray?.Dispose();
+        _assistant?.Dispose(); // the microphone, and the GPU memory a model holds
         for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
         ((App)Application.Current).Restart();
     }
@@ -318,6 +320,7 @@ public partial class MainWindow : Window
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
         _keyboard = new DesktopKeyboard(OnKeyCommand);
         _tray = NewTray();
+        InitAssistant();
     }
 
     /// <summary>Takes this monitor's area and its own saved layout.</summary>
@@ -751,6 +754,7 @@ public partial class MainWindow : Window
         // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
         insets = _shown is { } m ? new { top = m.Work.Top - m.Bounds.Top, right = m.Bounds.Right - m.Work.Right, bottom = m.Bounds.Bottom - m.Work.Bottom, left = m.Work.Left - m.Bounds.Left } : null,
         monitors = MonitorService.All().Select(m => new { device = m.Device, text = MonitorText(m) }),
+        assistant = AssistantSettings(),
     };
 
     private (string Path, string Fit, string Key)? _background; // as last sent to the page
@@ -1229,6 +1233,10 @@ public partial class MainWindow : Window
             case "quit":
                 Application.Current.Shutdown();
                 break;
+
+            default:
+                OnAssistantMessage(type, data);
+                break;
         }
     }
 
@@ -1241,6 +1249,11 @@ public partial class MainWindow : Window
         if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
         {
             ToggleLayoutMode();
+            handled = true;
+        }
+        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyAssistant)
+        {
+            _assistant?.ToggleListening();
             handled = true;
         }
         return IntPtr.Zero;
@@ -1308,5 +1321,7 @@ public partial class MainWindow : Window
         _music.Dispose();
         _finance.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
+        Win32.UnregisterHotKey(_hwnd, HotkeyAssistant);
+        _assistant?.Dispose();
     }
 }

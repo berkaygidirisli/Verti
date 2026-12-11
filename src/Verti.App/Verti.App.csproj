@@ -34,6 +34,23 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Voice assistant (v2.0 step 9). Speech to text on this PC: Whisper (whisper.cpp), on the GPU through Vulkan, else the CPU. -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+    <!-- The built-in AI model (llama.cpp): a GGUF file on the GPU through Vulkan (any vendor, no CUDA install), else the CPU. -->
+    <PackageReference Include="LLamaSharp" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Vulkan.Windows" Version="0.30.0" />
+    <!-- The "Hey Verti" wake word: openWakeWord's ONNX models. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <!-- The microphone (waveIn), 16 kHz mono as Whisper and openWakeWord want it. -->
+    <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
+    <!-- Claude as the assistant's model, with the owner's API key: Anthropic's official SDK. -->
+    <PackageReference Include="Anthropic" Version="13.20.0" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- WinForms is only for the tray icon; keep its names (Application, MessageBox...) from clashing with WPF. -->
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
@@ -42,6 +59,8 @@
   <ItemGroup>
     <!-- The web UI is served to WebView2 from the output folder via a virtual host. -->
     <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What the assistant's AI model is told about Verti (its system prompt). -->
+    <Content Include="assistant\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

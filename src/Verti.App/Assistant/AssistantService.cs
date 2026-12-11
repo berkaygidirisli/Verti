@@ -1,0 +1,374 @@
+using System.IO;
+using System.Text.Json;
+using Verti.Services;
+
+namespace Verti.Assistant;
+
+/// <summary>
+/// The voice assistant's host side: listens (hotkey, mic button, or the wake word), turns speech into text, asks the
+/// chosen AI model, runs the actions it asks for on the page (`runTool`), speaks the answer, and downloads the models
+/// it needs on first use. The page owns the actions (each card declares its own, js/tools.js); this class never
+/// changes data itself.
+/// </summary>
+public sealed class AssistantService : IDisposable
+{
+    private readonly AppSettings _settings;
+    private readonly Action<string, object?> _post;
+    private readonly Action<Action> _onUi;
+    private readonly Microphone _mic = new();
+    private readonly SpeechToText _speech = new();
+    private readonly Voice _voice = new();
+    private readonly ModelDownloader _downloads;
+    private readonly Dictionary<string, (long Received, long Total, string? Error)> _progress = [];
+    private readonly Dictionary<string, TaskCompletionSource<string>> _calls = [];
+    private readonly System.Windows.Threading.DispatcherTimer _idle = new() { Interval = TimeSpan.FromMinutes(1) };
+    private LocalModel? _local;
+    private WakeWord? _wake;
+    private string _wakeKey = "";
+    private Utterance? _recording;
+    private CancellationTokenSource? _work;
+    private DateTime _lastUse = DateTime.Now;
+    private string _state = "idle";
+    private int _nextCall;
+
+    /// <summary>`post` sends a message to the page; `onUi` runs work on the UI thread (microphone events come from NAudio's).</summary>
+    public AssistantService(AppSettings settings, Action<string, object?> post, Action<Action> onUi)
+    {
+        _settings = settings;
+        _post = post;
+        _onUi = onUi;
+        _downloads = new ModelDownloader((f, received, total) => onUi(() =>
+        {
+            _progress[f.Id] = (received, total, null);
+            SendModels();
+        }));
+        _mic.Samples += samples => onUi(() => OnSamples(samples));
+        _mic.Failed += message => onUi(() => { StopRecording(); SetState("idle", Strings.T("The microphone stopped.")); });
+        // Models stay loaded for quick answers, and are let go after 10 idle minutes (gigabytes, much of it on the GPU).
+        _idle.Tick += (_, _) =>
+        {
+            if (_state != "idle" || DateTime.Now - _lastUse < TimeSpan.FromMinutes(10)) return;
+            _local?.Unload();
+            _speech.Unload();
+        };
+        _idle.Start();
+    }
+
+    public string State => _state;
+
+    private void SetState(string state, string? error = null)
+    {
+        _state = state;
+        _post("assistant", new { state, error });
+    }
+
+    // ---------- Listening ----------
+
+    /// <summary>The hotkey or the mic button: starts listening, or ends the recording early, or cancels a running request and listens again.</summary>
+    public void ToggleListening()
+    {
+        if (!_settings.AssistantOn) return;
+        if (_recording is { } r) { r.Stop(); FinishRecording(); return; }
+        Cancel();
+        StartListening();
+    }
+
+    private async void StartListening()
+    {
+        _lastUse = DateTime.Now;
+        _voice.Stop();
+        // Whisper first: listening before the model is here would waste what's said.
+        if (!ModelFiles.Have(ModelFiles.Whisper))
+        {
+            SetState("downloading");
+            try { await _downloads.Get(ModelFiles.Whisper); }
+            catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException)
+            {
+                Failed(ModelFiles.Whisper, ex);
+                return;
+            }
+        }
+        if (!_mic.Open()) { SetState("idle", Strings.T("No microphone was found.")); return; }
+        _recording = new Utterance();
+        SetState("listening");
+        Preload(); // the AI model loads (or downloads) while the owner speaks
+    }
+
+    private void OnSamples(short[] samples)
+    {
+        if (_wake is { } wake && _recording is null && _state is "idle")
+        {
+            try
+            {
+                if (wake.Feed(samples)) { DebugLog.Write("wake word heard"); StartListening(); }
+            }
+            catch (Exception ex) { ErrorLog.Write(ex); StopWakeWord(); }
+            return;
+        }
+        if (_recording is { } r && r.Add(samples)) FinishRecording();
+    }
+
+    private void StopRecording()
+    {
+        if (_recording is null) return;
+        _recording = null;
+        _mic.Close();
+    }
+
+    private async void FinishRecording()
+    {
+        var recording = _recording!;
+        StopRecording();
+        if (!recording.HasSpeech) { SetState("idle"); _post("assistantHeard", new { text = "" }); return; }
+        SetState("transcribing");
+        _work = new CancellationTokenSource();
+        try
+        {
+            var text = await Task.Run(() => _speech.Transcribe(ModelFiles.PathOf(ModelFiles.Whisper), recording.ToFloats(), _settings.AssistantSpeech, _work.Token));
+            SetState("idle");
+            _post("assistantHeard", new { text }); // the page sends it back as assistantAsk, with the cards' actions
+        }
+        catch (OperationCanceledException) { SetState("idle"); }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            SetState("idle", Strings.T("Speech recognition failed."));
+        }
+    }
+
+    // ---------- The wake word ----------
+
+    /// <summary>Starts or stops listening for the wake word as the settings say (off by default).</summary>
+    public async void UpdateWakeWord()
+    {
+        var key = _settings.AssistantOn ? _settings.AssistantWake switch
+        {
+            "jarvis" => ModelFiles.PathOf(ModelFiles.Jarvis),
+            "custom" when File.Exists(_settings.AssistantWakeModel) => _settings.AssistantWakeModel,
+            _ => "",
+        } : "";
+        if (key == _wakeKey) return;
+        StopWakeWord();
+        if (key.Length == 0) return;
+        _wakeKey = key;
+        try
+        {
+            var melspec = await _downloads.Get(ModelFiles.Melspec);
+            var embedding = await _downloads.Get(ModelFiles.Embedding);
+            if (_settings.AssistantWake == "jarvis") await _downloads.Get(ModelFiles.Jarvis);
+            if (_wakeKey != key) return; // changed while downloading
+            _wake = new WakeWord(melspec, embedding, key);
+            if (!_mic.Open())
+            {
+                _wake.Dispose();
+                _wake = null;
+                _wakeKey = "";
+                SetState("idle", Strings.T("No microphone was found."));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
+        {
+            ErrorLog.Write(ex);
+            _wakeKey = "";
+            SetState("idle", Strings.T("The wake word couldn't start."));
+        }
+    }
+
+    private void StopWakeWord()
+    {
+        if (_wake is null) { _wakeKey = ""; return; }
+        _wake.Dispose();
+        _wake = null;
+        _wakeKey = "";
+        _mic.Close();
+    }
+
+    // ---------- Asking the model ----------
+
+    /// <summary>A request (heard or typed) with the cards' actions and what the page says about itself.</summary>
+    public async void Ask(string text, IReadOnlyList<ToolSpec> tools, string context)
+    {
+        Cancel();
+        _lastUse = DateTime.Now;
+        SetState("thinking");
+        var work = _work = new CancellationTokenSource();
+        try
+        {
+            var model = await GetModelReady();
+            if (model is null) return; // the reason is shown already
+            var answer = await Task.Run(() => Agent.Run(model, SystemPrompt(context), text, tools, RunTool, work.Token), work.Token);
+            if (work.IsCancellationRequested) return;
+            if (answer.Length == 0) answer = Strings.T("Done.");
+            SetState("idle");
+            _post("assistantReply", new { text = answer });
+            if (_settings.AssistantVoice) await _voice.Say(answer, Strings.Language);
+        }
+        catch (OperationCanceledException) { }
+        catch (ChatException ex)
+        {
+            DebugLog.Write($"assistant: {ex.Message} {ex.InnerException?.Message}");
+            SetState("idle", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            SetState("idle", Strings.T("Something went wrong with the assistant."));
+        }
+        finally { _lastUse = DateTime.Now; }
+    }
+
+    /// <summary>Stops whatever runs: a recording, a request, the voice.</summary>
+    public void Cancel()
+    {
+        _work?.Cancel();
+        _work = null;
+        StopRecording();
+        _voice.Stop();
+        lock (_calls)
+        {
+            foreach (var call in _calls.Values) call.TrySetCanceled();
+            _calls.Clear();
+        }
+        if (_state != "idle") SetState("idle");
+    }
+
+    /// <summary>Asks the page to run one of the cards' actions; its answer comes back as `assistantResult`.</summary>
+    private Task<string> RunTool(ToolCall call)
+    {
+        var id = $"c{Interlocked.Increment(ref _nextCall)}";
+        var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_calls) _calls[id] = done;
+        _onUi(() => _post("assistantCall", new { id, name = call.Name, args = call.Args }));
+        // A page that never answers (reloading, say) must not hang the request.
+        _ = Task.Delay(TimeSpan.FromSeconds(20)).ContinueWith(_ => done.TrySetResult(JsonSerializer.Serialize(new { error = "The action took too long." })), TaskScheduler.Default);
+        return done.Task.ContinueWith(t => { lock (_calls) _calls.Remove(id); return t.IsCanceled ? throw new OperationCanceledException() : t.Result; }, TaskScheduler.Default);
+    }
+
+    public void ToolResult(string id, string result)
+    {
+        lock (_calls) if (_calls.TryGetValue(id, out var call)) call.TrySetResult(result);
+    }
+
+    /// <summary>GUIDE.md, then the moment and what the page says about itself (pages, cards).</summary>
+    private static string SystemPrompt(string context)
+    {
+        string guide;
+        try { guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assistant", "GUIDE.md")); }
+        catch (IOException) { guide = "You are Verti's assistant. Use the actions to do what the owner asks."; }
+        var now = DateTime.Now;
+        return $"{guide}\n\n## Now\nIt is {now:dddd, yyyy-MM-dd HH:mm} (local time; weeks start on Monday). The owner's language: {(Strings.Language == "tr" ? "Turkish" : "English")}.\n{context}";
+    }
+
+    /// <summary>The model the settings choose, ready to answer; null (with the reason shown) when it can't be.</summary>
+    private async Task<IChatModel?> GetModelReady()
+    {
+        switch (_settings.AssistantBackend)
+        {
+            case "server":
+                if (_settings.AssistantServerUrl.Length == 0) { SetState("idle", Strings.T("Set the AI server's address in Settings → Assistant.")); return null; }
+                return new OpenAiModel(_settings.AssistantServerUrl, _settings.AssistantServerModel, ApiKeys.Get("openai"));
+            case "claude":
+                if (ApiKeys.Get("claude") is not { } key) { SetState("idle", Strings.T("Add a Claude API key in Settings → Assistant.")); return null; }
+                return new ClaudeModel(_settings.AssistantClaudeModel, key);
+            case "file":
+                if (!File.Exists(_settings.AssistantModelFile)) { SetState("idle", Strings.T("Choose a model file in Settings → Assistant.")); return null; }
+                return Local(_settings.AssistantModelFile);
+            default:
+                if (!ModelFiles.Have(ModelFiles.Llm))
+                {
+                    if (_state == "thinking") SetState("downloading");
+                    try { await _downloads.Get(ModelFiles.Llm); }
+                    catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException)
+                    {
+                        Failed(ModelFiles.Llm, ex);
+                        return null;
+                    }
+                    if (_state == "downloading") SetState("thinking");
+                }
+                return Local(ModelFiles.PathOf(ModelFiles.Llm));
+        }
+    }
+
+    /// <summary>Gets a model on this PC ready without a word on screen: what goes wrong shows when the request is made.</summary>
+    private async void Preload()
+    {
+        try
+        {
+            var path = _settings.AssistantBackend switch
+            {
+                "file" when File.Exists(_settings.AssistantModelFile) => _settings.AssistantModelFile,
+                "file" or "server" or "claude" => null,
+                _ => await _downloads.Get(ModelFiles.Llm),
+            };
+            if (path is not null) await Local(path).Warm();
+        }
+        catch (Exception ex) { DebugLog.Write($"preload: {ex.Message}"); }
+    }
+
+    private LocalModel Local(string path)
+    {
+        if (_local?.Path != path) { _local?.Dispose(); _local = new LocalModel(path); }
+        return _local;
+    }
+
+    // ---------- Model files ----------
+
+    /// <summary>Downloads now what the settings will need (Settings → Assistant, "Download now").</summary>
+    public async void DownloadNeeded()
+    {
+        try
+        {
+            foreach (var f in Needed()) await _downloads.Get(f);
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException) { DebugLog.Write($"download: {ex.Message}"); }
+        SendModels();
+    }
+
+    private void Failed(ModelFile f, Exception ex)
+    {
+        DebugLog.Write($"download {f.FileName}: {ex.Message}");
+        _progress[f.Id] = (0, f.Size, ex.Message);
+        SendModels();
+        SetState("idle", Strings.T("{0} couldn't be downloaded. Check the internet connection and try again.", Strings.T(f.Name)));
+    }
+
+    /// <summary>The files the current settings use.</summary>
+    public IEnumerable<ModelFile> Needed()
+    {
+        yield return ModelFiles.Whisper;
+        if (_settings.AssistantBackend is not ("file" or "server" or "claude")) yield return ModelFiles.Llm;
+        if (_settings.AssistantWake is "jarvis" or "custom") { yield return ModelFiles.Melspec; yield return ModelFiles.Embedding; }
+        if (_settings.AssistantWake == "jarvis") yield return ModelFiles.Jarvis;
+    }
+
+    public void SendModels()
+    {
+        var running = _downloads.Running;
+        _post("assistantModels", new
+        {
+            folder = ModelFiles.Dir,
+            items = Needed().Select(f => new
+            {
+                id = f.Id,
+                name = Strings.T(f.Name),
+                size = f.Size,
+                have = ModelFiles.Have(f),
+                downloading = running.Contains(f.Id),
+                received = _progress.TryGetValue(f.Id, out var p) ? p.Received : 0,
+                total = p.Total > 0 ? p.Total : f.Size,
+                error = p.Error,
+            }),
+        });
+    }
+
+    public void Dispose()
+    {
+        Cancel();
+        StopWakeWord();
+        _idle.Stop();
+        _mic.Dispose();
+        _speech.Dispose();
+        _voice.Dispose();
+        _local?.Dispose();
+    }
+}
