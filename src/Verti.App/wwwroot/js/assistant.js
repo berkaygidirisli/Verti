@@ -6,6 +6,7 @@ import * as bridge from './bridge.js';
 import { t } from './i18n.js';
 import { toolSpecs, runTool } from './tools.js';
 import { pagesNow, NAMES } from './layout.js';
+import { renderMarkdown } from './markdown.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUS = {
@@ -71,6 +72,7 @@ function downloadText() {
 
 function onState({ state, error }) {
   $('assistant').dataset.state = state;
+  $('assistantWave').style.setProperty('--level', 0);
   $('assistantMic').classList.toggle('active', state === 'listening');
   $('assistantMic').setAttribute('aria-pressed', String(state === 'listening'));
   if (state !== 'idle') show();
@@ -92,7 +94,7 @@ async function onCall({ id, name, args }) {
 function onReply({ text }) {
   setStatus('');
   $('assistantReply').hidden = !text;
-  $('assistantReply').textContent = text;
+  $('assistantReply').replaceChildren(renderMarkdown(text));
   show();
 }
 
@@ -117,6 +119,12 @@ export function setAssistantSettings(s) {
   $('assistantWakeFile').textContent = s.wakeModel || t('No file chosen');
   $('assistantWakeFileRow').hidden = s.wake !== 'custom';
   $('assistantVoice').checked = s.voice;
+  $('assistantVoiceRows').hidden = !s.voice;
+  $('assistantVoiceEngine').value = s.voiceEngine ?? 'piper';
+  $('assistantVoiceTr').value = s.voiceTr ?? 'fahrettin';
+  $('assistantVoiceEn').value = s.voiceEn ?? 'ryan';
+  for (const row of document.querySelectorAll('[data-voice-row]')) row.hidden = $('assistantVoiceEngine').value !== 'piper';
+  $('assistantWindowsVoiceNote').hidden = $('assistantVoiceEngine').value !== 'windows';
   $('assistantBackend').value = s.backend;
   for (const [backend, row] of Object.entries(BACKEND_ROWS)) $(row).hidden = s.backend !== backend;
   $('assistantModelFile').textContent = s.modelFile || t('No file chosen');
@@ -162,6 +170,8 @@ export function initAssistant() {
     e.stopPropagation();
     $('assistantClose').click();
   });
+  // Typing a request: the models load meanwhile, so the answer doesn't wait for them.
+  $('assistantInput').addEventListener('focus', () => bridge.send('assistantPrepare', {}));
   $('assistantForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = $('assistantInput').value.trim().slice(0, 1000);
@@ -183,6 +193,10 @@ export function initAssistant() {
     if (!text) { startRequest(''); setStatus(t("I didn't catch that.")); stayOpen(8000); return; }
     ask(text);
   });
+  // While it listens, the bars follow the microphone's level (about 12 a second), so it's plain that it hears.
+  bridge.on('assistantLevel', ({ level }) => {
+    if ($('assistant').dataset.state === 'listening') $('assistantWave').style.setProperty('--level', Math.max(0, Math.min(1, Number(level) || 0)));
+  });
   bridge.on('assistantCall', onCall);
   bridge.on('assistantReply', onReply);
   bridge.on('assistantModels', (m) => {
@@ -198,6 +212,9 @@ export function initAssistant() {
   $('assistantOn').addEventListener('change', (e) => save({ on: e.target.checked }));
   $('assistantSpeech').addEventListener('change', (e) => save({ speech: e.target.value }));
   $('assistantVoice').addEventListener('change', (e) => save({ voice: e.target.checked }));
+  $('assistantVoiceEngine').addEventListener('change', (e) => save({ voiceEngine: e.target.value }));
+  $('assistantVoiceTr').addEventListener('change', (e) => save({ voiceTr: e.target.value }));
+  $('assistantVoiceEn').addEventListener('change', (e) => save({ voiceEn: e.target.value }));
   $('assistantWake').addEventListener('change', (e) => {
     // An own model needs its file first; the host turns it on once one is chosen.
     if (e.target.value === 'custom' && !settings.wakeModel) {

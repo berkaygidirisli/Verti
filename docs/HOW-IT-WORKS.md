@@ -338,11 +338,11 @@ All under `src/Verti.App/`.
 | `SpeechToText.cs` | Whisper.net: samples → text, in English, Turkish or either; drops Whisper's made-up lines on silence. |
 | `WakeWord.cs` | openWakeWord through ONNX Runtime: mel spectrogram → speech embedding → the word's score, 80 ms at a time. |
 | `Chat.cs` | What every AI model gives (`IChatModel`), and `Agent.Run`: ask, run the actions it calls, give back their results, up to 6 rounds. |
-| `LocalModel.cs` | A GGUF model inside Verti (LLamaSharp, Vulkan or CPU). Small models get a grammar that only lets them write `{"calls": [...], "say": "..."}` with the offered action names. |
+| `LocalModel.cs` | A GGUF model inside Verti (LLamaSharp, Vulkan or CPU). It keeps one context and only reads the part of a prompt that differs from what it holds, so the guide and the actions are read once. Small models get a grammar that only lets them write `{"calls": [...], "say": "..."}` with the offered action names. |
 | `OpenAiModel.cs`, `ClaudeModel.cs` | An OpenAI-compatible server (Ollama, LM Studio, OpenRouter, OpenAI) over HTTP; the Claude API through Anthropic's C# SDK. |
-| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's), into `%LocalAppData%\Verti\models`, resuming a cut download. |
+| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's, the Piper voices, which come as `.tar.bz2` and are unpacked), into `%LocalAppData%\Verti\models`, resuming a cut download. |
 | `ApiKeys.cs` | The server's and Claude's API keys, DPAPI-encrypted. |
-| `Voice.cs` | Speaks the reply with a Windows voice in the language of the page. |
+| `Voice.cs` | Reads the reply aloud in its own language: a Piper voice (sherpa-onnx, offline) or a Windows voice, through a `MediaPlayer`; drops Markdown's marks first. |
 | `assistant/GUIDE.md` | Not code: what the AI model is told about Verti and its rules, at the top of every request. Edit it to change how the assistant behaves. |
 
 ---
@@ -361,7 +361,8 @@ All under `src/Verti.App/wwwroot/`.
 | `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
 | `js/sky.js` + `js/vendor/astronomy.js` | The astrology card's sky: signs of the Sun, Moon and planets, the Moon's phase, retrogrades, the coming new and full moons and eclipses, and a birth date's sun sign. The maths is Astronomy Engine (MIT, its license at the top of the file), copied in as is. |
 | `js/tools.js` | The assistant's actions: `defineTools(card, [...])` (each widget file declares its own), `toolSpecs()` (their JSON Schema for the model), `runTool` (checks the arguments, then runs the action), `findOne` (finds an item by id or by words, Turkish letters folded). |
-| `js/assistant.js` | The mic button, the assistant panel (what was heard, what was done, Undo, a typed request) and Settings → Assistant. Runs each `assistantCall` with `runTool` and sends back `assistantResult`. |
+| `js/markdown.js` | A small Markdown reader for the assistant's replies (lists, bold, code); it builds elements, never HTML. |
+| `js/assistant.js` | The mic button, the assistant panel (its bars, what was heard, the reply, what was done, Undo, a typed request) and Settings → Assistant. Runs each `assistantCall` with `runTool` and sends back `assistantResult`. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
@@ -545,9 +546,9 @@ Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or
 4. **Actions.** Each action the model calls goes to the page as `assistantCall`; `runTool` checks it and runs it
    through the card's own code, and the result comes back as `assistantResult`. The page shows the `done` lines and
    keeps the `undo`s for the Undo button. Up to 6 rounds, then the model answers.
-5. **Reply.** `assistantReply` shows the answer and, with "Speak the replies" on, `Voice` reads it.
+5. **Reply.** `assistantReply` shows the answer (Markdown) and, with "Speak the replies" on, `Voice` reads it in its own language: a Piper voice (Turkish or English, about 65 MB each, downloaded on first use) or a Windows voice.
 
-The models stay loaded for 10 minutes after a request, then are unloaded to free memory.
+The models load while the owner speaks (or as soon as the text field gets focus) and stay loaded for 10 minutes after a request, then are unloaded to free memory.
 
 The wake word: openWakeWord has no "Hey Verti" model. Settings offers its ready-made "Hey Jarvis", or a `.onnx` file
 trained with openWakeWord's training notebook.

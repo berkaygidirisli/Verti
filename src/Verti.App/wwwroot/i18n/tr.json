@@ -749,5 +749,21 @@
   "Wake word: speech features": "Uyandırma sözcüğü: konuşma özellikleri",
   "Wake word: Hey Jarvis": "Uyandırma sözcüğü: Hey Jarvis",
   "Choose an AI model file": "Bir yapay zekâ model dosyası seçin",
-  "Choose a wake word model": "Bir uyandırma sözcüğü modeli seçin"
+  "Choose a wake word model": "Bir uyandırma sözcüğü modeli seçin",
+  "The request is too long for the AI model.": "İstek yapay zekâ modeli için çok uzun.",
+  "Voice": "Ses",
+  "Natural (downloaded)": "Doğal (indirilir)",
+  "Windows voice": "Windows sesi",
+  "Turkish voice": "Türkçe ses",
+  "English voice": "İngilizce ses",
+  "Alba (British)": "Alba (İngiliz)",
+  "Piper voices, read on this PC in the reply's language: about 65 MB each, downloaded when first needed.": "Piper sesleri, yanıtın dilinde bu bilgisayarda okunur: her biri yaklaşık 65 MB, ilk gerektiğinde indirilir.",
+  "Windows reads Turkish only with a Turkish voice installed (Windows Settings → Time and language → Speech).": "Windows Türkçeyi yalnızca bir Türkçe ses yüklüyse okur (Windows Ayarları → Saat ve dil → Konuşma).",
+  "Voice: Fahrettin": "Ses: Fahrettin",
+  "Voice: Fettah": "Ses: Fettah",
+  "Voice: Dfki": "Ses: Dfki",
+  "Voice: Ryan": "Ses: Ryan",
+  "Voice: Amy": "Ses: Amy",
+  "Voice: Lessac": "Ses: Lessac",
+  "Voice: Alba": "Ses: Alba"
 }

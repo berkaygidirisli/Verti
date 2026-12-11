@@ -2,11 +2,12 @@
 // Assistant. The host's part (listening, the AI model) is played by these tests: they send what AssistantService sends.
 import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
 import { toolSpecs, checkArgs, runTool, findItems } from '/js/tools.js';
+import { renderMarkdown } from '/js/markdown.js';
 
 const once = () => tall() && english();
 const ASSISTANT = {
   on: true, hotkey: 'Win + Shift + A', hotkeyModifiers: 12, hotkeyKey: 0x41, speech: 'auto', wake: 'off', wakeModel: '', voice: true,
-  backend: 'builtin', modelFile: '', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
+  voiceEngine: 'piper', voiceTr: 'fahrettin', voiceEn: 'ryan', backend: 'builtin', modelFile: '', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
 };
 const count = (type) => sent.filter((m) => m.type === type).length;
 /** Runs an action as the host asks for it, and returns what the page answered. */
@@ -176,5 +177,54 @@ test('Assistant: Settings → Assistant sends what changes; keys go one way', ()
   host('assistant', { state: 'downloading', error: null });
   eq($('assistantStatus').textContent, 'Downloading AI model: 50%', 'progress in the panel');
   host('assistant', { state: 'idle', error: null });
+  host('settings', { assistant: ASSISTANT });
+}, once);
+
+test('Assistant: the bars follow the microphone while it listens, and ripple while it thinks', () => {
+  host('assistant', { state: 'listening', error: null });
+  ok(getComputedStyle($('assistantWave')).display !== 'none', 'bars shown');
+  host('assistantLevel', { level: 0.6 });
+  eq($('assistantWave').style.getPropertyValue('--level'), '0.6', 'level');
+  host('assistantLevel', { level: 7 });
+  eq($('assistantWave').style.getPropertyValue('--level'), '1', 'kept to 0..1');
+  host('assistant', { state: 'thinking', error: null });
+  eq($('assistantWave').style.getPropertyValue('--level'), '0', 'level reset');
+  host('assistantLevel', { level: 0.9 });
+  eq($('assistantWave').style.getPropertyValue('--level'), '0', 'only while listening');
+  ok(!document.body.classList.contains('no-anim') ? getComputedStyle($('assistantWave').firstElementChild).animationName === 'assistant-ripple' : true, 'ripple');
+  host('assistant', { state: 'idle', error: null });
+  eq(getComputedStyle($('assistantWave')).display, 'none', 'idle: no bars');
+  const prepares = count('assistantPrepare');
+  $('assistantInput').dispatchEvent(new Event('focus'));
+  eq(count('assistantPrepare'), prepares + 1, 'typing loads the models');
+}, once);
+
+test('Assistant: replies show Markdown, never as HTML', () => {
+  const box = document.createElement('div');
+  box.append(renderMarkdown('Today:\n- **Dentist** at 14:00\n- Call `mum`\n\n1. one\n2. two\n\n<img src=x onerror=alert(1)> [site](https://x.y) *done*'));
+  eq([...box.children].map((e) => e.tagName), ['P', 'UL', 'OL', 'P'], 'blocks');
+  eq(box.querySelector('ul strong').textContent, 'Dentist', 'bold');
+  eq(box.querySelector('ul code').textContent, 'mum', 'code');
+  eq(box.querySelectorAll('ol li').length, 2, 'numbered');
+  eq([box.querySelector('img'), box.querySelector('em').textContent, box.querySelector('.md-link').title], [null, 'done', 'https://x.y'], 'no HTML, italic, link');
+  ok(box.lastElementChild.textContent.includes('<img src=x'), 'HTML shown as text');
+  host('assistantReply', { text: '**Two** things:\n- a\n- b' });
+  eq([$('assistantReply').querySelector('strong')?.textContent, $('assistantReply').querySelectorAll('li').length], ['Two', 2], 'in the panel');
+}, once);
+
+test('Assistant: the voice settings', () => {
+  host('settings', { assistant: ASSISTANT });
+  eq([$('assistantVoiceEngine').value, $('assistantVoiceTr').value, $('assistantVoiceEn').value], ['piper', 'fahrettin', 'ryan'], 'shown');
+  ok($('assistantWindowsVoiceNote').hidden, 'no Windows note');
+  $('assistantVoiceTr').value = 'fettah';
+  $('assistantVoiceTr').dispatchEvent(new Event('change'));
+  eq(lastSent('saveAssistant'), { voiceTr: 'fettah' }, 'Turkish voice');
+  $('assistantVoiceEngine').value = 'windows';
+  $('assistantVoiceEngine').dispatchEvent(new Event('change'));
+  eq(lastSent('saveAssistant'), { voiceEngine: 'windows' }, 'engine');
+  host('settings', { assistant: { ...ASSISTANT, voiceEngine: 'windows' } });
+  ok(!$('assistantWindowsVoiceNote').hidden && $('assistantVoiceTr').closest('label').hidden, 'Windows: note, no Piper voices');
+  host('settings', { assistant: { ...ASSISTANT, voice: false } });
+  ok($('assistantVoiceRows').hidden, 'voice off: no voice rows');
   host('settings', { assistant: ASSISTANT });
 }, once);

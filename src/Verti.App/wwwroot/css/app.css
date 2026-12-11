@@ -816,9 +816,39 @@ body.no-anim .assistant { animation: none; }
 .assistant-head { display: flex; align-items: center; gap: 10px; }
 .assistant-head .icon-btn { width: 32px; height: 32px; border-radius: 10px; margin-left: auto; flex: none; }
 .assistant-status { color: var(--muted); font-size: 14px; }
+.assistant[data-state="listening"] { border-color: var(--accent); }
+/* The bars: while it listens they follow the microphone (--level, 0..1, from assistantLevel); while it gets what was
+   said, thinks or downloads they ripple; idle they go. Only transform moves. */
+.assistant-wave { display: none; align-items: center; gap: 3px; height: 22px; flex: none; }
+.assistant:not([data-state="idle"]) .assistant-wave { display: inline-flex; }
+.assistant-wave i { width: 4px; height: 22px; border-radius: 2px; background: var(--accent); transform: scaleY(.25); transform-origin: center; }
+.assistant[data-state="listening"] .assistant-wave i { transform: scaleY(calc(.18 + var(--level, 0) * var(--k))); transition: transform 90ms linear; }
+.assistant-wave i:nth-child(1) { --k: .45; } .assistant-wave i:nth-child(2) { --k: .7; } .assistant-wave i:nth-child(3) { --k: .82; }
+.assistant-wave i:nth-child(4) { --k: .65; } .assistant-wave i:nth-child(5) { --k: .4; }
+.assistant:is([data-state="transcribing"], [data-state="thinking"], [data-state="downloading"]) .assistant-wave i {
+  animation: assistant-ripple 1s ease-in-out infinite; animation-delay: calc(var(--k) * -1.2s);
+}
+.assistant[data-state="thinking"] .assistant-wave i { animation-duration: .8s; }
+@keyframes assistant-ripple { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(.85); } }
+.assistant[data-state="transcribing"] .assistant-status, .assistant[data-state="thinking"] .assistant-status { animation: assistant-breathe 1.6s ease-in-out infinite; }
+@keyframes assistant-breathe { 50% { opacity: .55; } }
+body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .assistant-status, body.paused .assistant-status { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { body.follow-rm .assistant-wave i, body.follow-rm .assistant-status { animation: none !important; transition: none !important; } }
 .assistant-status.form-error { color: var(--accent); }
 .assistant-heard { margin: 0; color: var(--muted); font-style: italic; }
-.assistant-reply { margin: 0; font-size: 17px; line-height: 1.4; }
+.assistant-reply { margin: 0; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+/* Markdown in the reply (js/markdown.js). */
+.assistant-reply > :first-child { margin-top: 0; } .assistant-reply > :last-child { margin-bottom: 0; }
+.assistant-reply p, .assistant-reply ul, .assistant-reply ol, .assistant-reply pre { margin: 0 0 8px; }
+.assistant-reply ul, .assistant-reply ol { padding-left: 22px; }
+.assistant-reply li + li { margin-top: 2px; }
+.assistant-reply li::marker { color: var(--accent); }
+.assistant-reply strong { font-weight: 600; }
+.assistant-reply .md-heading { font-family: var(--font-display); font-weight: 600; }
+.assistant-reply code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: .88em; background: var(--soft); border-radius: 5px; padding: 1px 5px; }
+.assistant-reply pre { background: var(--soft); border-radius: 10px; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
+.assistant-reply pre code { background: none; padding: 0; }
+.assistant-reply .md-link { text-decoration: underline; text-decoration-color: var(--accent); }
 .assistant-done { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .assistant-done li::before { content: '✓'; color: var(--accent); font-weight: 700; margin-right: 8px; }
 .assistant-done li.undone { text-decoration: line-through; color: var(--muted); }

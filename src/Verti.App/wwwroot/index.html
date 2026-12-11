@@ -332,13 +332,14 @@
 </button>
 <section class="assistant" id="assistant" aria-label="Assistant" data-state="idle" hidden>
   <div class="assistant-head">
+    <span class="assistant-wave" id="assistantWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     <span class="assistant-status" id="assistantStatus" role="status" aria-live="polite"></span>
     <button type="button" class="icon-btn" id="assistantClose" aria-label="Close the assistant">
       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
     </button>
   </div>
   <p class="assistant-heard" id="assistantHeard" hidden></p>
-  <p class="assistant-reply" id="assistantReply" aria-live="polite" hidden></p>
+  <div class="assistant-reply" id="assistantReply" aria-live="polite" hidden></div>
   <ul class="assistant-done" id="assistantDone" aria-label="Done"></ul>
   <button type="button" class="btn small" id="assistantUndo" hidden>Undo</button>
   <form class="assistant-form" id="assistantForm">
@@ -521,6 +522,19 @@
     </div>
     <p class="muted">With a wake word on, the microphone stays open and listens for it on this PC; nothing leaves it. "Hey Verti" needs its own model, trained with openWakeWord.</p>
     <label class="setting-row">Speak the replies <input type="checkbox" id="assistantVoice"></label>
+    <div id="assistantVoiceRows">
+      <label class="setting-row" for="assistantVoiceEngine">Voice
+        <select id="assistantVoiceEngine" class="text-input"><option value="piper">Natural (downloaded)</option><option value="windows">Windows voice</option></select>
+      </label>
+      <label class="setting-row" for="assistantVoiceTr" data-voice-row>Turkish voice
+        <select id="assistantVoiceTr" class="text-input"><option value="fahrettin">Fahrettin</option><option value="fettah">Fettah</option><option value="dfki">Dfki</option></select>
+      </label>
+      <label class="setting-row" for="assistantVoiceEn" data-voice-row>English voice
+        <select id="assistantVoiceEn" class="text-input"><option value="ryan">Ryan</option><option value="amy">Amy</option><option value="lessac">Lessac</option><option value="alba">Alba (British)</option></select>
+      </label>
+      <p class="muted" data-voice-row>Piper voices, read on this PC in the reply's language: about 65 MB each, downloaded when first needed.</p>
+      <p class="muted" id="assistantWindowsVoiceNote" hidden>Windows reads Turkish only with a Turkish voice installed (Windows Settings → Time and language → Speech).</p>
+    </div>
   </section>
   <section class="setting-group">
     <h3>AI model</h3>
