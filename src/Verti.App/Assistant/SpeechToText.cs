@@ -23,7 +23,7 @@ public sealed class SpeechToText : IDisposable
         try
         {
             Load(modelPath);
-            await using var processor = _factory.CreateBuilder()
+            await using var processor = _factory!.CreateBuilder()
                 .WithLanguage(language is "en" or "tr" ? language : "auto")
                 .WithPrompt("Verti") // the name it will hear most
                 .WithNoContext()

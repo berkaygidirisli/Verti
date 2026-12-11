@@ -140,7 +140,7 @@ public sealed class LocalModel(string path) : IChatModel, IDisposable
             // Vulkan first (any GPU, no CUDA install needed), the CPU when there is no usable GPU.
             NativeLibraryConfig.All.WithVulkan(true).WithAutoFallback(true).WithLogCallback((level, message) =>
             {
-                if (level >= LLamaLogLevel.Warning) DebugLog.Write($"llama: {message.TrimEnd()}");
+                if (level is LLamaLogLevel.Warning or LLamaLogLevel.Error) // not the loading dots ("Continue") DebugLog.Write($"llama: {message.TrimEnd()}");
             });
             _configured = true;
         }
