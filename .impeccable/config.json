@@ -1,0 +1,29 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-07T15:23:39.007Z",
+        "reason": "owner decision: CLAUDE.md Fonts row, 'The owner likes these'"
+      },
+      {
+        "rule": "overused-font",
+        "value": "space grotesk",
+        "createdAt": "2026-12-07T15:23:39.133Z",
+        "reason": "owner decision: CLAUDE.md Fonts row, 'The owner likes these'"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/Verti.App/**/wwwroot/index.html"
+        ],
+        "createdAt": "2026-12-07T20:55:45.333Z",
+        "reason": "Photo album crossfade layers and cover images get their src from JS (photos.js, music.js, local-music.js); empty layers sit at opacity 0 or hidden until loaded"
+      }
+    ]
+  }
+}
