@@ -42,12 +42,33 @@ test('Themes: Vice, and any number of own themes: new, colour, rename, delete', 
   $('themeName').dispatchEvent(new Event('change'));
   eq(lastSent('saveSettings').customThemes[1].name, 'Night drive', 'renamed');
   host('settings', lastSent('saveSettings'));
+  // Colours are picked in the page's own picker (Chromium's popup takes no clicks on the wallpaper).
   const accent = $('swatches').querySelector('[data-token="accent"]');
-  accent.value = '#123456';
-  accent.dispatchEvent(new Event('input'));
-  accent.dispatchEvent(new Event('change'));
+  accent.click();
+  ok(!$('colorPicker').hidden && accent.getAttribute('aria-expanded') === 'true', 'a swatch opens the picker');
+  const hex = $('colorPicker').querySelector('.cp-hex');
+  eq(hex.value, saved.customThemes[1].colors.accent, 'picker starts at the swatch colour');
+  const before = sent.length;
+  hex.value = '#123456';
+  hex.dispatchEvent(new Event('input'));
+  eq([token('accent'), sent.length], ['#123456', before], 'typing previews without saving');
+  hex.dispatchEvent(new Event('change'));
   eq([lastSent('saveSettings').customThemes[1].colors.accent, token('accent')], ['#123456', '#123456'], 'colour');
   host('settings', lastSent('saveSettings'));
+  ok(!$('colorPicker').hidden, 'picker stays open after the save comes back');
+
+  // A drag on the square: to its top-right corner is full saturation and brightness of the hue (#123456, hue 210° → #0080FF).
+  const sv = $('colorPicker').querySelector('.cp-sv');
+  const r = sv.getBoundingClientRect();
+  const at = (type, x, y) => sv.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y }));
+  at('pointerdown', r.left + r.width / 2, r.top + r.height / 2);
+  at('pointermove', r.right + 50, r.top - 50);
+  eq(token('accent'), '#0080FF', 'dragging previews');
+  at('pointerup', r.right + 50, r.top - 50);
+  eq(lastSent('saveSettings').customThemes[1].colors.accent, '#0080FF', 'released: saved');
+  host('settings', lastSent('saveSettings'));
+  accent.click();
+  ok($('colorPicker').hidden, 'pressing the swatch again closes the picker');
 
   $('deleteTheme').click();
   $('deleteTheme').click();
