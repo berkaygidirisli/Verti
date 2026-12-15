@@ -353,6 +353,17 @@ test('The keyboard: arrows move a focused card, Shift + arrows resize it, a step
   eq(c.tabIndex, -1, 'card out of the tab order on the wallpaper');
 }, () => once() && tall());
 
+test('The open catalog covers no card: the cards keep below the banner', async () => {
+  editing(true);
+  $('addCard').click();
+  await wait(100); // the banner's ResizeObserver, then the grid's
+  const bottom = $('editBanner').getBoundingClientRect().bottom;
+  const top = Math.min(...[...grid.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect().top));
+  ok(top >= bottom, `a card at ${top}px is under the banner (to ${bottom}px)`);
+  $('addCard').click();
+  editing(false);
+});
+
 test('The catalog says what each card is for and how wide it comes in', () => {
   twoPages(1);
   editing(true);

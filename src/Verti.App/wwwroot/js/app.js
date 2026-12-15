@@ -344,6 +344,11 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 
 // ---------- Edit mode ----------
 
+// The banner grows with the catalog, the alignment row and notes; the cards keep below it (app.css: --banner-h).
+new ResizeObserver(() => {
+  document.body.style.setProperty('--banner-h', `${Math.ceil($('editBanner').getBoundingClientRect().height)}px`);
+}).observe($('editBanner'));
+
 function setMode({ edit, attach }) {
   // Back to wallpaper (or into layout mode): a field left focused would not ask for the keys again when clicked.
   document.activeElement?.blur();

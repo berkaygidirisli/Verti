@@ -679,8 +679,9 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 /* Arranging: the card's own × is the only one, so a × inside it (a to-do, an event) can't be mistaken for it. */
 body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
-/* The cards move down while arranging, so the banner covers no clock or card header. */
-body.editing .dashboard { padding-top: calc(112px + var(--inset-top, 0px)); }
+/* The cards move down while arranging, below the banner however tall it grows (the catalog, the alignment row, a
+   note), so it covers no card: --banner-h is its height, kept by app.js. The rows shrink to fit (layout.js). */
+body.editing .dashboard { padding-top: calc(max(112px, var(--banner-h, 0px) + 24px) + var(--inset-top, 0px)); }
 .banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
 .banner-note { font-weight: 600; opacity: 1; }
 .banner-note[hidden] { display: none; }
