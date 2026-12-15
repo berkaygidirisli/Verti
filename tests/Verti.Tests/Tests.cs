@@ -683,3 +683,143 @@ public sealed class EventReminderTests : IDisposable
         Assert.False(Ok("[\"1\"]"));
     }
 }
+
+/// <summary>Sync between devices: two devices' databases merged through their records, without Drive.</summary>
+public sealed class DeviceSyncTests : IDisposable
+{
+    private readonly string _pc = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+    private readonly string _laptop = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_pc);
+        File.Delete(_laptop);
+    }
+
+    private sealed class Device : IDisposable
+    {
+        public readonly string Id;
+        public readonly AppSettings Settings = new();
+        public readonly Dictionary<string, SyncEntry> Index = [];
+        public readonly Microsoft.Data.Sqlite.SqliteConnection Db;
+        public readonly PlanStore Plans;
+        public readonly SubscriptionStore Subs;
+        public readonly HydrationStore Water;
+        public readonly FinanceStore Finance;
+        public readonly DietStore Diet;
+        private bool _synced;
+
+        public Device(string id, string path)
+        {
+            Id = id;
+            (Plans, Subs, Water, Finance, Diet) = (new(path), new(path), new(path), new(path), new(path));
+            Db = new($"Data Source={path}");
+            Db.Open();
+        }
+
+        /// <summary>One sync at time `now` against the other devices' indexes; returns what changed here.</summary>
+        public HashSet<string> Sync(long now, params Device[] others)
+        {
+            DeviceSyncData.Record(Index, DeviceSyncData.Collect(Db, Settings, new DateTime(2026, 12, 15)), now, !_synced, others.Any(o => o._synced));
+            _synced = true;
+            var changes = DeviceSyncData.Merge(Index, Id, others.Select(o => (o.Id, new Dictionary<string, SyncEntry>(o.Index))));
+            return DeviceSyncData.Apply(Db, Settings, changes);
+        }
+
+        public void Dispose()
+        {
+            Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose();
+        }
+    }
+
+    [Fact]
+    public void ALaptopJoiningGetsThePcsDataAndKeepsItsOwn()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Settings.Theme = "ember";
+        pc.Settings.HydrationTarget = 2500;
+        pc.Plans.Save(new Plan("p1", "Learn Rust", [new("m1", "Read the book", true), new("m2", "Write a CLI", false)]));
+        pc.Subs.Save(new Subscription("s1", "Netflix", 229.99m, "TRY", "month", new DateTime(2026, 1, 5)));
+        pc.Water.Add(new DateTime(2026, 12, 14, 10, 0, 0), 250);
+        pc.Finance.Add(new FinanceItem("currency:USD", "currency", "USD", "US dollar"));
+        pc.Finance.SetPrice("currency:USD", new DateTime(2026, 12, 14), 42.5, 0.1, new DateTime(2026, 12, 14, 18, 0, 0));
+        pc.Finance.SetPrice("currency:USD", new DateTime(2026, 12, 15), 42.7, 0.2, new DateTime(2026, 12, 15, 9, 0, 0)); // today: not carried
+        pc.Sync(1000);
+
+        laptop.Plans.Save(new Plan("p2", "Run 10 km", []));
+        var changed = laptop.Sync(2000, pc);
+
+        Assert.Equal("ember", laptop.Settings.Theme);
+        Assert.Equal(2500, laptop.Settings.HydrationTarget);
+        Assert.Contains("settings:Theme", changed);
+        Assert.Equal(["p1", "p2"], laptop.Plans.All().Select(p => p.Id).Order());
+        var rust = laptop.Plans.All().Single(p => p.Id == "p1");
+        Assert.Equal(["Read the book", "Write a CLI"], rust.Milestones.Select(m => m.Text));
+        Assert.True(rust.Milestones[0].Done);
+        Assert.Equal(229.99m, laptop.Subs.All().Single().Price);
+        Assert.Equal(250, laptop.Water.Days(new DateTime(2026, 12, 14), 1)[0]);
+        Assert.Equal(["2026-12-14"], laptop.Finance.History("currency:USD", new DateTime(2026, 12, 1), new DateTime(2026, 12, 31)).Select(p => p.Date));
+
+        // The PC gets the laptop's plan, and keeps its theme (the laptop's default lost, being older).
+        pc.Sync(3000, laptop);
+        Assert.Equal(["p1", "p2"], pc.Plans.All().Select(p => p.Id).Order());
+        Assert.Equal("ember", pc.Settings.Theme);
+
+        // Settled: syncing again changes nothing on either side.
+        Assert.Empty(pc.Sync(4000, laptop));
+        Assert.Empty(laptop.Sync(5000, pc));
+    }
+
+    [Fact]
+    public void DeletionsAndTheNewestEditCarry()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Plans.Save(new Plan("p1", "Old title", []));
+        pc.Subs.Save(new Subscription("s1", "Spotify", 59.99m, "TRY", "month", new DateTime(2026, 1, 5)));
+        pc.Water.Add(new DateTime(2026, 12, 14, 10, 0, 0), 500);
+        pc.Sync(1000);
+        laptop.Sync(2000, pc);
+
+        pc.Plans.Save(new Plan("p1", "PC title", []));
+        pc.Sync(3000, laptop);
+        laptop.Plans.Save(new Plan("p1", "Laptop title", [])); // edited later
+        laptop.Subs.Delete("s1");
+        laptop.Water.UndoLast(new DateTime(2026, 12, 14, 23, 0, 0));
+        laptop.Sync(4000, pc);
+        pc.Sync(5000, laptop);
+
+        Assert.Equal("Laptop title", pc.Plans.All().Single().Title);
+        Assert.Empty(pc.Subs.All());
+        Assert.Equal(0, pc.Water.Days(new DateTime(2026, 12, 14), 1)[0]);
+        Assert.Empty(laptop.Sync(6000, pc));
+    }
+
+    [Fact]
+    public void ABadSettingFromAnotherDeviceIsIgnored()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Sync(1000);
+        pc.Index["settings/HeadingFont"] = new(5000, new System.Text.Json.Nodes.JsonObject { ["v"] = "x; } body { display: none" });
+        pc.Index["settings/MonitorDevice"] = new(5000, new System.Text.Json.Nodes.JsonObject { ["v"] = @"\\.\DISPLAY9" });
+        laptop.Sync(6000, pc);
+        Assert.Equal("Space Grotesk", laptop.Settings.HeadingFont);
+        Assert.Null(laptop.Settings.MonitorDevice);
+    }
+
+    [Fact]
+    public void TheFileReadsBackAsWritten()
+    {
+        var index = new Dictionary<string, SyncEntry>
+        {
+            ["plans/p1"] = new(12, new System.Text.Json.Nodes.JsonObject { ["title"] = "Ş ğ" }),
+            ["drinks/2026-12-14T10:00:00|250"] = new(13, null),
+        };
+        var back = DeviceSync.ReadIndex(System.Text.Json.Nodes.JsonNode.Parse(DeviceSync.WriteIndex("a", index))!["records"] as System.Text.Json.Nodes.JsonObject);
+        Assert.Equal(index.Keys.Order(), back.Keys.Order());
+        Assert.True(index.All(p => back[p.Key].At == p.Value.At && DeviceSyncData.Same(back[p.Key].D, p.Value.D)));
+    }
+}

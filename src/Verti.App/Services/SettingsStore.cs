@@ -95,6 +95,9 @@ public sealed class AppSettings
     public string BirthDate { get; set; } = "";
     /// <summary>False until the first-run setup is finished; a settings.json from before it counts as set up.</summary>
     public bool SetupDone { get; set; } = true;
+    /// <summary>Sync between devices through the active Google account's Drive (Services/DeviceSync.cs). Each device's own choice.</summary>
+    public bool DeviceSync { get; set; }
+
 }
 
 /// <summary>Settings live in %AppData%\Verti\settings.json.</summary>

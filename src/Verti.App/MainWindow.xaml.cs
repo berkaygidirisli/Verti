@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private readonly GoogleSync _google;
     private readonly MediaService _media;
     private readonly YouTubeLibrary _youtube;
+    private readonly DeviceSync _deviceSync;
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HomeServerService _server = new();
     private readonly DispatcherTimer _serverTimer = new() { Interval = TimeSpan.FromSeconds(5) };
@@ -88,10 +89,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#" + bg));
         _google = new GoogleSync(settings, _events, _todos,
-            onState: () => Post("google", _google!.State()),
+            onState: () => { Post("google", _google!.State()); if (_deviceSync is not null) Post("deviceSync", _deviceSync.State()); },
             onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
+        _deviceSync = new DeviceSync(settings, Path.Combine(AppPaths.DataDir, "verti.db"), state => Post("deviceSync", state), OnSyncedFromOtherDevice);
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -273,7 +275,7 @@ public partial class MainWindow : Window
     /// The custom themes from the UI: up to 50, each with an id (lowercase letters, digits, '-'; not a built-in one;
     /// unique), a name of 1–40 chars and every color. Null if anything is off.
     /// </summary>
-    private static List<CustomTheme>? ParseCustomThemes(JsonElement e)
+    internal static List<CustomTheme>? ParseCustomThemes(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() > 50) return null;
         var list = new List<CustomTheme>();
@@ -792,6 +794,8 @@ public partial class MainWindow : Window
                 Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
                 Post("google", _google.State());
                 _google.SyncNow();
+                Post("deviceSync", _deviceSync.State());
+                _deviceSync.SyncNow();
                 _media.Refresh();
                 PollServer();
                 PollFinance();
@@ -816,7 +820,7 @@ public partial class MainWindow : Window
                 break;
 
             case "googleUseAccount" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("key", out var useKey) && useKey.ValueKind == JsonValueKind.String) _google.Use(useKey.GetString()!);
+                if (data.TryGetProperty("key", out var useKey) && useKey.ValueKind == JsonValueKind.String) { _google.Use(useKey.GetString()!); _deviceSync.SyncNow(); }
                 break;
 
             case "googleSignOut" when data.ValueKind == JsonValueKind.Object:
@@ -829,6 +833,23 @@ public partial class MainWindow : Window
 
             case "googleSync":
                 _google.SyncNow();
+                _deviceSync.SyncNow();
+                break;
+
+            case "getDeviceSync":
+                Post("deviceSync", _deviceSync.State());
+                break;
+
+            case "setDeviceSync" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("on", out var syncOn) && syncOn.ValueKind is JsonValueKind.True or JsonValueKind.False) _deviceSync.SetOn(syncOn.GetBoolean());
+                break;
+
+            case "deviceSyncConnect":
+                _deviceSync.Connect();
+                break;
+
+            case "deviceSyncCancelConnect":
+                _deviceSync.CancelConnect();
                 break;
 
             case "getYoutube":
@@ -1230,6 +1251,39 @@ public partial class MainWindow : Window
                 Application.Current.Shutdown();
                 break;
         }
+        if (type is not null && SyncedEdits.Contains(type)) _deviceSync.LocalChanged();
+    }
+
+    /// <summary>Messages that change something sync between devices carries (Services/DeviceSyncData.cs).</summary>
+    private static readonly HashSet<string> SyncedEdits =
+    [
+        "saveSettings", "locate", "savePlan", "deletePlan", "saveSubscription", "deleteSubscription", "drink", "undoDrink", "saveHydration",
+        "saveFood", "deleteFood", "saveEntry", "deleteEntry", "saveDietGoal", "saveFinanceItem", "deleteFinanceItem", "saveHolding",
+        "deleteHolding", "setFundPrice",
+    ];
+
+    /// <summary>Another device's changes were written here: show them.</summary>
+    private void OnSyncedFromOtherDevice(HashSet<string> changed)
+    {
+        bool Setting(string name) => changed.Contains("settings:" + name);
+        if (changed.Contains("plans") || changed.Contains("milestones")) Post("plans", new { items = _plans.All() });
+        if (changed.Contains("subscriptions")) Post("subscriptions", _subscriptions.State());
+        if (changed.Contains("drinks") || Setting(nameof(AppSettings.HydrationTarget)) || Setting(nameof(AppSettings.HydrationSizes)) || Setting(nameof(AppSettings.HydrationRemind)))
+            Post("hydration", _hydration.State(_settings, DateTime.Now));
+        if (changed.Contains("foods") || changed.Contains("diet_entries") || changed.Any(c => c.StartsWith("settings:Diet")))
+            Post("diet", _diet.State(_settings, DateTime.Now));
+        if (changed.Any(c => c.StartsWith("finance_"))) Post("finance", _finance.State(_financeError));
+        if (!changed.Any(c => c.StartsWith("settings:"))) return;
+        if (!IsTheme(_settings.Theme)) _settings.Theme = "cream"; // its theme was deleted on the other device
+        if (Setting(nameof(AppSettings.Place)) || Setting(nameof(AppSettings.UseLocation))) _night = IsNight();
+        if (Setting(nameof(AppSettings.ServerAddress))) PollServer();
+        if (Setting(nameof(AppSettings.Language)))
+        {
+            Strings.Language = _settings.Language;
+            ChangeLanguage(); // the page reloads, and asks for everything again
+            return;
+        }
+        Post("settings", SettingsMessage());
     }
 
     // ---------- Win32 ----------
