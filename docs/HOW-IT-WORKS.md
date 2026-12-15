@@ -397,7 +397,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `verti.db` | SQLite: `events`, `todos`, `plans`, `milestones`. |
 | `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation. |
 | `google\` | Google tokens, encrypted for your Windows user. |
-| `google-client.json` | Your Google Cloud OAuth client. You download it once; it's never committed. |
+| `google-client.json` | Optional: a Google OAuth client that overrides the one built into Verti. |
 | `device-sync.json` | Sync between devices: this device's id and its copy of the synced records. Delete it to start over (the other devices' data comes back on the next sync). |
 | `glances.pwd` | The Glances password, encrypted. |
 | `assistant-openai.key`, `assistant-claude.key` | The assistant's API keys, encrypted. |
@@ -519,8 +519,9 @@ or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwro
 2. `git clone https://github.com/berkaygidirisli/Verti.git` (sign in to GitHub when asked; the repo is private).
 3. In the `Verti` folder: `dotnet test` (and `node tests/web/run.mjs` if Node.js is installed), then the release build below.
 
-Your settings, to-dos and Google sign-in are per PC (`%AppData%\Verti`); to sync with Google there, copy
-`google-client.json` into that PC's `%AppData%\Verti` and add the account in Settings.
+Your settings, to-dos and Google sign-in are per PC (`%AppData%\Verti`). The Google client is built into Verti,
+but git doesn't carry it: before building on a new PC, put `google-client.json` in `src\Verti.App\` (the build
+says "Google client built in from …"), then add the account in Settings.
 
 **Make a release build**
 

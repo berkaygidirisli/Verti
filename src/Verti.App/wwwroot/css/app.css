@@ -570,8 +570,28 @@ body.no-anim .marquee > span { display: inline; }
 .theme-name { flex: 1; }
 #deleteTheme[data-armed] { color: var(--accent); font-weight: 600; }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
-.swatch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.swatch input[type="color"] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+.swatch {
+  display: flex; align-items: center; gap: 8px; padding: 4px; margin: -4px; border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.swatch:hover, .swatch.hovered, .swatch[aria-expanded="true"] { background: var(--soft); }
+/* The swatch shows the colour being edited: a value, not a theme colour. */
+.swatch-color { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--swatch); flex: none; }
+/* Colour picker (js/color-picker.js). Its gradients draw the colours on offer, so they are plain black, white and hues. */
+.color-picker { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.color-picker[hidden] { display: none; }
+.cp-sv, .cp-hue { position: relative; border-radius: 8px; cursor: pointer; touch-action: none; }
+.cp-sv { height: 160px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); }
+.cp-hue { height: 14px; margin: 0 7px; border-radius: 7px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cp-knob {
+  position: absolute; left: var(--x); top: var(--y, 50%); width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none;
+}
+.cp-sv:focus-visible, .cp-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-row { display: flex; align-items: center; gap: 12px; }
+.cp-preview { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; flex: none; }
+.cp-hex-label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.cp-hex { width: 11ch; padding: 6px 10px; font-family: var(--font-display); text-transform: uppercase; }
 .hotkey-editor summary { cursor: pointer; font-size: 14px; color: var(--muted); }
 .hotkey-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; font-size: 14px; }
 .hotkey-keys label { display: flex; align-items: center; gap: 6px; }

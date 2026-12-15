@@ -66,6 +66,22 @@
     <PackageReference Include="Anthropic" Version="13.20.0" />
   </ItemGroup>
 
+  <!-- Verti's Google OAuth client (a Desktop app client), built into the program so users never handle a JSON file.
+       It stays out of git: the build takes the first of GoogleClientFile (a property or environment variable with a
+       path), src/Verti.App/google-client.json, or the building PC's %AppData%\Verti\google-client.json. -->
+  <PropertyGroup>
+    <GoogleClientFile Condition="'$(GoogleClientFile)' == '' And Exists('$(MSBuildProjectDirectory)\google-client.json')">$(MSBuildProjectDirectory)\google-client.json</GoogleClientFile>
+    <GoogleClientFile Condition="'$(GoogleClientFile)' == '' And '$(APPDATA)' != '' And Exists('$(APPDATA)\Verti\google-client.json')">$(APPDATA)\Verti\google-client.json</GoogleClientFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GoogleClientFile)' != ''">
+    <EmbeddedResource Include="$(GoogleClientFile)" LogicalName="Verti.google-client.json" Link="google-client.json" />
+  </ItemGroup>
+  <Target Name="ReportGoogleClient" BeforeTargets="Build">
+    <Error Condition="'$(GoogleClientFile)' != '' And !Exists('$(GoogleClientFile)')" Text="GoogleClientFile not found: $(GoogleClientFile)" />
+    <Message Importance="high" Condition="'$(GoogleClientFile)' != ''" Text="Google client built in from $(GoogleClientFile)" />
+    <Warning Condition="'$(GoogleClientFile)' == ''" Text="No google-client.json found: this build can't sign in to Google. Put it in src\Verti.App\ (git ignores it)." />
+  </Target>
+
   <ItemGroup>
     <!-- WinForms is only for the tray icon; keep its names (Application, MessageBox...) from clashing with WPF. -->
     <Using Remove="System.Windows.Forms" />

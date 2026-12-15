@@ -68,7 +68,7 @@ public sealed class GoogleSync
     public async void AddAccount()
     {
         if (_signIn is not null) return;
-        if (!GoogleAuth.IsConfigured) { SetStatus(Strings.T("Google isn't set up yet: google-client.json is missing.")); return; }
+        if (!GoogleAuth.IsConfigured) { SetStatus(Strings.T("Google isn't set up in this build: it was built without google-client.json.")); return; }
         _signIn = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         _cancelled = false;
         SetStatus(Strings.T("Finish signing in in your browser…"));

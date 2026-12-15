@@ -37,9 +37,10 @@ dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 
 ## Optional setup
 
-- **Google Calendar / Tasks / YouTube:** create an OAuth client of type *Desktop app* in Google Cloud Console
-  (with the Calendar, Tasks and YouTube Data v3 APIs on), save it as `%AppData%\Verti\google-client.json`, then
-  Settings → Accounts → Add. The file and the tokens stay outside the repo.
+- **Google Calendar / Tasks / YouTube:** Settings → Accounts → Add. Verti's OAuth client is built into the program.
+  To build Verti yourself with it, put the client JSON (Google Cloud Console, type *Desktop app*, with the Calendar,
+  Tasks and YouTube Data v3 APIs on) at `src/Verti.App/google-client.json` before building; git ignores it. Without
+  it the build warns and Google sign-in is off. The tokens stay outside the repo.
 - **Home server:** run [Glances](https://github.com/nicolargo/glances) in web mode (`glances -w`) on the server
   and enter its address in Settings → Layout and devices.
 
