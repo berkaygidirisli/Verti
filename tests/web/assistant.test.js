@@ -172,8 +172,23 @@ test('Assistant: Settings → Assistant sends what changes; keys go one way', ()
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
     { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
-  eq([...$('assistantModels').children].map((li) => li.lastChild.textContent), ['190 MB · Downloaded', '2.5 GB · 50%'], 'downloads');
+  const states = () => [...$('assistantModels').children].map((li) => li.querySelector('.muted').textContent);
+  eq(states(), ['190 MB · Downloaded', '2.5 GB · 50%'], 'downloads');
   ok(!$('assistantDownloadNow').hidden && $('assistantDownloadNow').disabled, 'download button waits');
+  const stops = [...$('assistantModels').querySelectorAll('button')];
+  eq(stops.map((b) => b.getAttribute('aria-label')), ['Stop downloading AI model'], 'a stop button on the running download only');
+  stops[0].click();
+  eq(lastSent('assistantStopDownload'), { id: 'llm' }, 'stop sent');
+  host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
+    { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
+    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: false, stopped: true, received: 1.25e9, total: 2.5e9, error: null },
+  ] });
+  eq(states(), ['190 MB · Downloaded', '2.5 GB · Stopped (50%)'], 'stopped, kept');
+  ok(!$('assistantDownloadNow').hidden && !$('assistantDownloadNow').disabled && !$('assistantModels').querySelector('button'), 'download now carries on');
+  host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
+    { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
+    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
+  ] });
   host('assistant', { state: 'downloading', error: null });
   eq($('assistantStatus').textContent, 'Downloading AI model: 50%', 'progress in the panel');
   host('assistant', { state: 'idle', error: null });

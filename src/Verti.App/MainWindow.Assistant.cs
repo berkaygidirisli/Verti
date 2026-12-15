@@ -104,6 +104,10 @@ public partial class MainWindow
                 _assistant.SendModels();
                 return true;
 
+            case "assistantStopDownload":
+                if (Str(data, "id", 40) is { } modelId) _assistant.StopDownload(modelId);
+                return true;
+
             case "getAssistantModels":
                 _assistant.SendModels();
                 return true;
