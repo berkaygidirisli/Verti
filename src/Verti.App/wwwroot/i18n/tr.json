@@ -790,5 +790,16 @@
   "Verti needs your permission to keep its sync file in your Google Drive (a hidden folder only Verti can see).": "Verti'nin eşitleme dosyasını Google Drive'ınızda tutması için izninize ihtiyacı var (yalnızca Verti'nin görebildiği gizli bir klasör).",
   "Syncing through {0} · {1} devices · last sync {2}": "{0} üzerinden eşitleniyor · {1} cihaz · son eşitleme {2}",
   "Google sign-in didn't finish.": "Google girişi tamamlanmadı.",
-  "Can't reach Google Drive.": "Google Drive'a ulaşılamıyor."
+  "Can't reach Google Drive.": "Google Drive'a ulaşılamıyor.",
+  "Pick a date": "Tarih seçin",
+  "Pick a time": "Saat seçin",
+  "Clear": "Temizle",
+  "Now": "Şimdi",
+  "Hour": "Saat",
+  "Minute": "Dakika",
+  "Choose month and year": "Ay ve yıl seçin",
+  "Previous year": "Önceki yıl",
+  "Next year": "Sonraki yıl",
+  "Earlier years": "Önceki yıllar",
+  "Later years": "Sonraki yıllar"
 }

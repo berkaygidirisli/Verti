@@ -22,6 +22,7 @@ import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from '
 import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
 import { initAssistant, setAssistantSettings } from './assistant.js';
+import { initPickers, closePickers, pickerOpen } from './pickers.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
@@ -36,6 +37,7 @@ const FITS = { cover: 'cover', contain: 'contain', stretch: '100% 100%', center:
 const $ = (id) => document.getElementById(id);
 let tickClock = null;
 translatePage(); // before any widget draws
+initPickers(); // in-page dropdowns, date and time pickers in place of the native ones
 
 // ---------- Settings ----------
 
@@ -371,7 +373,7 @@ document.addEventListener('focusin', (e) => {
 document.addEventListener('focusout', (e) => {
   if (e.target.matches(TYPING)) bridge.send('keyboard', { active: false });
 });
-bridge.on('blurField', () => document.activeElement?.blur()); // a click outside Verti ends the typing
+bridge.on('blurField', () => { closePickers(); document.activeElement?.blur(); }); // a click outside Verti ends the typing
 bridge.on('keyCommand', ({ name, text }) => {
   const el = document.activeElement;
   if (!el?.matches(TYPING)) return;
@@ -396,7 +398,7 @@ bridge.on('pointer', (p) => {
 // A press on Verti as wallpaper reaches the page only on something it can use; anywhere else the desktop keeps it,
 // so a held press can draw Explorer's selection box. The host asks here first (window pixels, as `pointer`).
 window.vertiClickable = (x, y) => {
-  if (!$('settings').hidden || document.querySelector('dialog[open]')) return true; // a click outside closes them
+  if (!$('settings').hidden || document.querySelector('dialog[open]') || pickerOpen()) return true; // a click outside closes them
   const el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
   return Boolean(el && (getComputedStyle(el).cursor === 'pointer' || el.closest('button, a, label, summary, input, select, textarea, iframe')));
 };
@@ -414,7 +416,7 @@ function wheelPages(notches) { // + = next page
   turnPage(Math.sign(swept));
 }
 const canTurn = (el, sideways) => $('settings').hidden && !document.querySelector('dialog[open]')
-  && !el?.closest(sideways ? '.edit-banner' : '.card:not(.bare), .edit-banner');
+  && !el?.closest(sideways ? '.edit-banner, .vp-pop' : '.card:not(.bare), .edit-banner, .vp-pop');
 // Layout mode and a plain browser get the wheel themselves.
 addEventListener('wheel', (e) => {
   const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
