@@ -31,6 +31,10 @@ public static class GoogleAuth
     // YouTube gets its own token per account (key + "yt", read-only): adding it never touches the Calendar/Tasks sign-in.
     private static readonly string[] YouTubeScopes = ["https://www.googleapis.com/auth/youtube.readonly"];
     private static string YouTubeKey(string key) => key + "yt";
+    // Sync between devices, its own token per account too (key + "drive"): only Verti's hidden app folder in Drive,
+    // never the owner's other Drive files.
+    private static readonly string[] DriveScopes = ["https://www.googleapis.com/auth/drive.appdata"];
+    private static string DriveKey(string key) => key + "drive";
     private static readonly IDataStore Store = new ProtectedTokenStore(Path.Combine(AppPaths.DataDir, "google"));
 
     private static ClientSecrets Secrets()
@@ -56,6 +60,13 @@ public static class GoogleAuth
     /// <summary>The saved YouTube permission, without opening a browser. Null = not connected.</summary>
     public static Task<UserCredential?> LoadYouTubeAsync(string key, CancellationToken ct) => LoadAsync(YouTubeKey(key), YouTubeScopes, ct);
 
+    /// <summary>Opens the browser to let Verti keep its sync file in this account's Drive (app folder only).</summary>
+    public static Task ConnectDriveAsync(string key, CancellationToken ct) =>
+        GoogleWebAuthorizationBroker.AuthorizeAsync(Secrets(), DriveScopes, DriveKey(key), ct, Store);
+
+    /// <summary>The saved Drive permission, without opening a browser. Null = not connected.</summary>
+    public static Task<UserCredential?> LoadDriveAsync(string key, CancellationToken ct) => LoadAsync(DriveKey(key), DriveScopes, ct);
+
     /// <summary>The saved sign-in, without opening a browser. Null = sign in again.</summary>
     public static Task<UserCredential?> LoadAsync(string key, CancellationToken ct) => LoadAsync(key, Scopes, ct);
 
@@ -69,10 +80,11 @@ public static class GoogleAuth
         return token is null ? null : new UserCredential(flow, key, token);
     }
 
-    /// <summary>Revokes the sign-in (and its YouTube permission) at Google if possible, and always forgets them here.</summary>
+    /// <summary>Revokes the sign-in (and its YouTube and Drive permissions) at Google if possible, and always forgets them here.</summary>
     public static async Task SignOutAsync(string key)
     {
         await RevokeAsync(YouTubeKey(key), YouTubeScopes);
+        await RevokeAsync(DriveKey(key), DriveScopes);
         await RevokeAsync(key, Scopes);
     }
 
