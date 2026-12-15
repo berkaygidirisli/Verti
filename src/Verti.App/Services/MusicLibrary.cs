@@ -6,8 +6,13 @@ using Windows.Storage.FileProperties;
 
 namespace Verti.Services;
 
-/// <summary>A song of the music folders. `Url` plays it and is its id; `Number` is the track number (0 = none).</summary>
-public sealed record Track(string Url, string Title, string Artist, string AlbumArtist, string Album, int Number, long DurationMs);
+/// <summary>
+/// A song of the music folders. `Url` plays it and is its id; `Number` is the track number (0 = none); `Genre` is its
+/// genres joined with "; " ("" = none); `Year` 0 = none; `Added` is when the file came into the folder (its creation
+/// time, ms since 1970 UTC).
+/// </summary>
+public sealed record Track(string Url, string Title, string Artist, string AlbumArtist, string Album, int Number, long DurationMs,
+    string Genre, int Year, long Added);
 
 /// <summary>
 /// The music card's own songs: every audio file in the music folders and their subfolders, served at
@@ -27,7 +32,8 @@ public sealed partial class MusicLibrary : IDisposable
         [".ogg"] = "audio/ogg", [".opus"] = "audio/ogg", [".wav"] = "audio/wav",
     };
 
-    private sealed record Row(long Size, long Modified, string Title, string Artist, string AlbumArtist, string Album, int Number, long DurationMs);
+    private sealed record Row(long Size, long Modified, string Title, string Artist, string AlbumArtist, string Album, int Number, long DurationMs,
+        string? Genre, int Year); // Genre null: a row from before genres were read, so its tags are read again
 
     private readonly SqliteConnection _db;
 
@@ -50,6 +56,21 @@ public sealed partial class MusicLibrary : IDisposable
             );
             """;
         cmd.ExecuteNonQuery();
+        // Genre and year came later: a table from before gets the columns, and its rows are read again (genre NULL).
+        cmd.CommandText = "SELECT name FROM pragma_table_info('tracks')";
+        var columns = new HashSet<string>();
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) columns.Add(r.GetString(0));
+        if (!columns.Contains("genre"))
+        {
+            cmd.CommandText = "ALTER TABLE tracks ADD COLUMN genre TEXT";
+            cmd.ExecuteNonQuery();
+        }
+        if (!columns.Contains("year"))
+        {
+            cmd.CommandText = "ALTER TABLE tracks ADD COLUMN year INTEGER NOT NULL DEFAULT 0";
+            cmd.ExecuteNonQuery();
+        }
     }
 
     /// <summary>
@@ -61,10 +82,11 @@ public sealed partial class MusicLibrary : IDisposable
         var known = new Dictionary<string, Row>(StringComparer.OrdinalIgnoreCase);
         using (var cmd = _db.CreateCommand())
         {
-            cmd.CommandText = "SELECT path, size, modified, title, artist, album_artist, album, number, duration_ms FROM tracks";
+            cmd.CommandText = "SELECT path, size, modified, title, artist, album_artist, album, number, duration_ms, genre, year FROM tracks";
             using var r = cmd.ExecuteReader();
             while (r.Read())
-                known[r.GetString(0)] = new(r.GetInt64(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6), r.GetInt32(7), r.GetInt64(8));
+                known[r.GetString(0)] = new(r.GetInt64(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetString(5), r.GetString(6), r.GetInt32(7), r.GetInt64(8),
+                    r.IsDBNull(9) ? null : r.GetString(9), r.GetInt32(10));
         }
 
         var tracks = new List<Track>();
@@ -75,19 +97,21 @@ public sealed partial class MusicLibrary : IDisposable
             if (tracks.Count == MaxTracks) break;
             if (!seen.Add(file)) continue;
             var info = new FileInfo(file);
-            if (!known.TryGetValue(file, out var row) || row.Size != info.Length || row.Modified != info.LastWriteTimeUtc.Ticks)
+            if (!known.TryGetValue(file, out var row) || row.Size != info.Length || row.Modified != info.LastWriteTimeUtc.Ticks || row.Genre is null)
                 changed[file] = row = await ReadTags(file, info);
-            tracks.Add(new(FolderFiles.Url(Origin, index, folders[index], file), row.Title, row.Artist, row.AlbumArtist, row.Album, row.Number, row.DurationMs));
+            tracks.Add(new(FolderFiles.Url(Origin, index, folders[index], file), row.Title, row.Artist, row.AlbumArtist, row.Album, row.Number, row.DurationMs,
+                row.Genre ?? "", row.Year, new DateTimeOffset(info.CreationTimeUtc).ToUnixTimeMilliseconds()));
         }
 
         // Written in one short transaction at the end, so the scan never holds verti.db while it reads tags.
         using var tx = _db.BeginTransaction();
         foreach (var (path, row) in changed)
             Exec(tx, """
-                INSERT OR REPLACE INTO tracks (path, size, modified, title, artist, album_artist, album, number, duration_ms)
-                VALUES ($path, $size, $modified, $title, $artist, $albumArtist, $album, $number, $duration)
+                INSERT OR REPLACE INTO tracks (path, size, modified, title, artist, album_artist, album, number, duration_ms, genre, year)
+                VALUES ($path, $size, $modified, $title, $artist, $albumArtist, $album, $number, $duration, $genre, $year)
                 """, ("$path", path), ("$size", row.Size), ("$modified", row.Modified), ("$title", row.Title), ("$artist", row.Artist),
-                ("$albumArtist", row.AlbumArtist), ("$album", row.Album), ("$number", row.Number), ("$duration", row.DurationMs));
+                ("$albumArtist", row.AlbumArtist), ("$album", row.Album), ("$number", row.Number), ("$duration", row.DurationMs),
+                ("$genre", row.Genre ?? ""), ("$year", row.Year));
         foreach (var path in known.Keys.Where(p => !seen.Contains(p)))
             Exec(tx, "DELETE FROM tracks WHERE path = $path", ("$path", path));
         tx.Commit();
@@ -103,12 +127,14 @@ public sealed partial class MusicLibrary : IDisposable
         {
             var p = await (await StorageFile.GetFileFromPathAsync(file)).Properties.GetMusicPropertiesAsync();
             return new(info.Length, info.LastWriteTimeUtc.Ticks, Or(p.Title, title), p.Artist.Trim(), p.AlbumArtist.Trim(), Or(p.Album, album),
-                (int)p.TrackNumber, (long)p.Duration.TotalMilliseconds);
+                (int)p.TrackNumber, (long)p.Duration.TotalMilliseconds,
+                string.Join("; ", p.Genre.Select(g => g.Trim()).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
+                (int)p.Year);
         }
         catch (Exception ex)
         {
             DebugLog.Write($"music tags unreadable: {ex.Message}");
-            return new(info.Length, info.LastWriteTimeUtc.Ticks, title, "", "", album, 0, 0);
+            return new(info.Length, info.LastWriteTimeUtc.Ticks, title, "", "", album, 0, 0, "", 0);
         }
     }
 

@@ -1,5 +1,6 @@
-// Music card, My music tab: the songs of the owner's music folders (listed by the host, MusicLibrary.cs), browsed by
-// artist → album → song or searched, and played here in an <audio> element that lives outside the card, so it keeps
+// Music card, My music tab: the songs of the owner's music folders (listed by the host, MusicLibrary.cs), shown like a
+// playlist: every song in one list (sorted by date added, title, artist, album or year), or grouped by artist (→ album),
+// album, genre or folder, or searched. They play here in an <audio> element that lives outside the card, so it keeps
 // playing on other pages and tabs. Windows sees it as a media session (navigator.mediaSession): media keys work.
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
@@ -11,8 +12,9 @@ const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
 const PAUSE = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="8" y1="5" x2="8" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/></svg>';
 const REPEAT_LABEL = { none: t('Repeat: off'), list: t('Repeat: all'), track: t('Repeat: this song') };
 const ORIGIN = 'https://music.verti.local/';
-const MAX_RESULTS = 200;
 const SAVED_KEY = 'verti.localMusic'; // { url, time, urls, shuffle, repeat }: picked up again after a restart
+const VIEW_KEY = 'verti.localMusicView'; // { mode, sort }: how the library is shown
+const CHUNK = 300;                    // rows added at a time, the next ones as the list scrolls near its end
 const MAX_SAVED = 2000;               // a longer queue comes back as the whole library
 
 const audio = new Audio();
@@ -25,7 +27,10 @@ let order = [];        // positions in `queue`, shuffled or not
 let pos = -1;          // where in `order` the song playing is
 let shuffle = false;
 let repeat = 'none';
-let view = { artist: null, album: null }; // the library level shown; both null = the artists
+let mode = 'songs';    // the library shown: songs (one list), or grouped: artists, albums, genres, folders
+let sort = 'added';    // the order of song lists (an album keeps its track order)
+let view = { group: null, album: null }; // the group open (null = the list of groups); album: inside an artist
+let more = [];         // rows not added to the list yet
 let seeking = false;
 let restored = false;
 let savedAt = 0;
@@ -34,6 +39,39 @@ let resumeAt = 0;      // where the restored song goes once its length is known
 const current = () => (pos >= 0 ? queue[order[pos]] : null);
 const artistOf = (track) => track.albumArtist || track.artist || t('Unknown artist');
 const byNumber = (a, b) => (a.number || 1e6) - (b.number || 1e6) || collator.compare(a.title, b.title);
+const byAlbum = (a, b) => collator.compare(a.album, b.album) || collator.compare(artistOf(a), artistOf(b)) || byNumber(a, b);
+const byArtist = (a, b) => collator.compare(artistOf(a), artistOf(b)) || byAlbum(a, b);
+const byTitle = (a, b) => collator.compare(a.title, b.title) || byArtist(a, b);
+// Newest first; songs without a date or year last.
+const SORTS = {
+  added: { label: 'Recently added', compare: (a, b) => (b.added || 0) - (a.added || 0) || byTitle(a, b) },
+  title: { label: 'Title', compare: byTitle },
+  artist: { label: 'Artist', compare: byArtist },
+  album: { label: 'Album', compare: byAlbum },
+  year: { label: 'Year', compare: (a, b) => (b.year || 0) - (a.year || 0) || byArtist(a, b) },
+};
+const ALBUM_SEP = '\u0000';
+const albumKey = (tr) => artistOf(tr) + ALBUM_SEP + tr.album;
+const genresOf = (tr) => {
+  const list = (tr.genre || '').split(';').map((g) => g.trim()).filter(Boolean);
+  return list.length ? list : [t('Unknown genre')];
+};
+/** The folder a song is in, from its URL: the chosen folder's name, then the subfolders. */
+function folderOf(tr) {
+  if (!tr.url.startsWith(ORIGIN)) return t('Unknown folder');
+  const parts = tr.url.slice(ORIGIN.length).split('/').map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  const root = (music.folders[Number(parts[0])] ?? '').split(/[\\/]/).filter(Boolean).at(-1) ?? '';
+  return [root, ...parts.slice(1, -1)].filter(Boolean).join(' / ') || t('Unknown folder');
+}
+// The groups each grouped mode shows: the keys a song is listed under, and how a key is named.
+const MODES = {
+  songs: { label: 'Songs' },
+  artists: { label: 'Artists', keys: (tr) => [artistOf(tr)] },
+  albums: { label: 'Albums', keys: (tr) => [albumKey(tr)], name: (k) => k.split(ALBUM_SEP)[1], by: (k) => k.split(ALBUM_SEP)[0] },
+  genres: { label: 'Genres', keys: genresOf },
+  folders: { label: 'Folders', keys: (tr) => [folderOf(tr)] },
+};
+const inGroup = (tr) => MODES[mode].keys(tr).includes(view.group);
 const artUrl = (url) => (url.startsWith(ORIGIN) ? ORIGIN + 'art/' + url.slice(ORIGIN.length) : null);
 
 export function clock(seconds) {
@@ -166,7 +204,7 @@ function render() {
   const library = hasFolders && (!track || !$('localLibrary').hidden);
   $('localLibrary').hidden = !library;
   $('localPlayer').hidden = !hasFolders || library;
-  $('localBack').hidden = !track && !view.artist && !$('localSearch').value;
+  $('localBack').hidden = !track && view.group === null && !$('localSearch').value;
 
   setMarqueeText($('localTitle'), track?.title ?? '');
   setMarqueeText($('localArtist'), track ? [track.artist || track.albumArtist, track.album].filter(Boolean).join(' · ') : '');
@@ -200,19 +238,24 @@ function tick() {
   $('localSeek').setAttribute('aria-valuetext', t('{0} of {1}', clock(audio.currentTime), clock(d)));
 }
 
-/** The songs the library shows: a search's matches, an album's, an artist's, or all. */
+/** True when the list shows songs in the chosen order: all, a search's, a genre's or a folder's (not an album). */
+const sorted = () => Boolean($('localSearch').value.trim()) || mode === 'songs'
+  || (view.group === null ? false : mode === 'genres' || mode === 'folders');
+
+/** The songs the library shows (and Play all plays): a search's matches, an album's, an artist's, a group's, or all. */
 function listed() {
   const query = $('localSearch').value.trim().toLocaleLowerCase(locale);
+  const order = SORTS[sort].compare;
   if (query) {
-    return music.tracks.filter((tr) => [tr.title, tr.artist, tr.albumArtist, tr.album].some((v) => v.toLocaleLowerCase(locale).includes(query)))
-      .slice(0, MAX_RESULTS);
+    return music.tracks.filter((tr) => [tr.title, tr.artist, tr.albumArtist, tr.album, tr.genre ?? ''].some((v) => v.toLocaleLowerCase(locale).includes(query)))
+      .sort(order);
   }
-  if (view.album !== null) return music.tracks.filter((tr) => artistOf(tr) === view.artist && tr.album === view.album).sort(byNumber);
-  if (view.artist !== null) {
-    return music.tracks.filter((tr) => artistOf(tr) === view.artist)
-      .sort((a, b) => collator.compare(a.album, b.album) || byNumber(a, b));
+  if (view.group === null || mode === 'songs') return [...music.tracks].sort(order);
+  if (mode === 'artists') {
+    const tracks = music.tracks.filter(inGroup);
+    return view.album === null ? tracks.sort(byAlbum) : tracks.filter((tr) => tr.album === view.album).sort(byNumber);
   }
-  return music.tracks;
+  return music.tracks.filter(inGroup).sort(mode === 'albums' ? byNumber : order);
 }
 
 function row(name, detail, onClick, currentRow = false) {
@@ -226,51 +269,78 @@ function row(name, detail, onClick, currentRow = false) {
   return li;
 }
 
-/** Groups tracks by key, in sorted order: [[key, tracks], …]. */
-function groups(tracks, key) {
+/** Groups tracks by their keys (a song can have several), in sorted order: [[key, tracks], …]. */
+function groups(tracks, keys, name = (k) => k) {
   const map = new Map();
   for (const tr of tracks) {
-    const k = key(tr);
-    if (!map.has(k)) map.set(k, []);
-    map.get(k).push(tr);
+    for (const k of keys(tr)) {
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(tr);
+    }
   }
-  return [...map].sort(([a], [b]) => collator.compare(a, b));
+  return [...map].sort(([a], [b]) => collator.compare(name(a), name(b)) || collator.compare(a, b));
 }
 
 const songs = (n) => t(n === 1 ? '{0} song' : '{0} songs', n);
 
+/** Song rows: the title, and the artist and album (or, inside an album, the length). Picking one plays the list from it. */
+function songRows(tracks, inAlbum) {
+  const playingUrl = current()?.url;
+  return tracks.map((tr, i) => () => row(tr.title,
+    inAlbum ? clock(tr.durationMs / 1000) : [tr.artist || tr.albumArtist, tr.album].filter(Boolean).join(' · '),
+    () => { playList(tracks, i); showPlayer(); }, tr.url === playingUrl));
+}
+
+function openGroup(group, album = null) {
+  view = { group, album };
+  renderLibrary();
+}
+
 function renderList() {
   const list = $('localList');
   const searching = Boolean($('localSearch').value.trim());
-  const playingUrl = current()?.url;
+  const top = !searching && view.group === null;
+  const m = MODES[mode];
   let rows;
+  let where = '';
   if (!music.tracks.length) {
-    rows = [Object.assign(document.createElement('li'), {
+    rows = [() => Object.assign(document.createElement('li'), {
       className: 'empty', textContent: t(music.scanning ? 'Reading your music…' : 'No songs found in your music folders.'),
     })];
-    $('localWhere').textContent = '';
-  } else if (searching || view.album !== null) {
+  } else if (searching || mode === 'songs' || (view.group !== null && (mode !== 'artists' || view.album !== null))) {
     const tracks = listed();
-    $('localWhere').textContent = searching ? songs(tracks.length) : `${view.artist} · ${view.album}`;
-    rows = tracks.map((tr, i) => row(tr.title,
-      searching ? [tr.artist || tr.albumArtist, tr.album].filter(Boolean).join(' · ') : clock(tr.durationMs / 1000),
-      () => { playList(tracks, i); showPlayer(); }, tr.url === playingUrl));
-    if (!tracks.length) rows = [Object.assign(document.createElement('li'), { className: 'empty', textContent: t('No songs match.') })];
-  } else if (view.artist !== null) {
-    $('localWhere').textContent = view.artist;
-    rows = groups(listed(), (tr) => tr.album).map(([album, tracks]) => row(album, songs(tracks.length), () => {
-      view = { artist: view.artist, album };
-      renderLibrary();
-    }));
+    const inAlbum = !searching && (mode === 'albums' || (mode === 'artists' && view.album !== null));
+    if (searching || mode === 'songs') where = songs(tracks.length);
+    else if (mode === 'artists') where = `${view.group} · ${view.album}`;
+    else if (mode === 'albums') where = `${m.by(view.group)} · ${m.name(view.group)}`;
+    else where = view.group;
+    rows = songRows(tracks, inAlbum);
+    if (!tracks.length) rows = [() => Object.assign(document.createElement('li'), { className: 'empty', textContent: t('No songs match.') })];
+  } else if (mode === 'artists' && view.group !== null) {
+    where = view.group;
+    rows = groups(listed(), (tr) => [tr.album]).map(([album, tracks]) => () => row(album, songs(tracks.length), () => openGroup(view.group, album)));
   } else {
-    $('localWhere').textContent = t('Artists');
-    rows = groups(music.tracks, artistOf).map(([artist, tracks]) => row(artist, songs(tracks.length), () => {
-      view = { artist, album: null };
-      renderLibrary();
-    }));
+    const name = m.name ?? ((k) => k);
+    rows = groups(music.tracks, m.keys, name).map(([key, tracks]) => () =>
+      row(name(key), m.by ? `${m.by(key)} · ${songs(tracks.length)}` : songs(tracks.length), () => openGroup(key)));
   }
+  $('localWhere').textContent = where;
+  $('localWhere').hidden = top && mode !== 'songs';
+  $('localMode').hidden = !top;
+  $('localSort').hidden = !music.tracks.length || !sorted();
   $('localPlayAll').hidden = !music.tracks.length || (searching && !listed().length);
-  list.replaceChildren(...rows);
+  more = rows;
+  list.replaceChildren();
+  addRows();
+}
+
+/** Adds the next rows once the list is scrolled near its end (a library of thousands of songs stays quick). */
+function addRows() {
+  const list = $('localList');
+  if (more.length && list.scrollTop + list.clientHeight >= list.scrollHeight - 200) {
+    list.append(...more.slice(0, CHUNK).map((make) => make()));
+    more = more.slice(CHUNK);
+  }
 }
 
 function renderLibrary() {
@@ -289,19 +359,23 @@ function showPlayer() {
   render();
 }
 
-/** One step back: from a search or album to the level above, from the artists to the player. */
+/** One step back: from a search, album or group to the level above, from the top to the player. */
 function back() {
   if ($('localSearch').value) $('localSearch').value = '';
-  else if (view.album !== null) view = { artist: view.artist, album: null };
-  else if (view.artist !== null) view = { artist: null, album: null };
+  else if (view.album !== null) view = { group: view.group, album: null };
+  else if (view.group !== null) view = { group: null, album: null };
   else if (current()) { showPlayer(); return; }
   renderLibrary();
 }
 
+function saveView() {
+  localStorage.setItem(VIEW_KEY, JSON.stringify({ mode, sort }));
+}
+
 function setMusic(m) {
   music = { folders: m?.folders ?? [], scanning: Boolean(m?.scanning), tracks: m?.tracks ?? [] };
-  // A level whose songs went away (a folder removed) goes back to the artists.
-  if (view.artist !== null && !music.tracks.some((tr) => artistOf(tr) === view.artist)) view = { artist: null, album: null };
+  // A group whose songs went away (a folder removed) goes back to the list of groups.
+  if (view.group !== null && mode !== 'songs' && !music.tracks.some(inGroup)) view = { group: null, album: null };
   if (!restored && music.tracks.length) restore();
   if (!$('localLibrary').hidden || !current()) renderList();
   render();
@@ -310,6 +384,25 @@ function setMusic(m) {
 export function initLocalMusic() {
   ({ shuffle = false, repeat = 'none' } = saved());
   if (!REPEAT_LABEL[repeat]) repeat = 'none';
+  try { ({ mode = 'songs', sort = 'added' } = JSON.parse(localStorage.getItem(VIEW_KEY)) ?? {}); } catch { /* the defaults */ }
+  if (!MODES[mode]) mode = 'songs';
+  if (!SORTS[sort]) sort = 'added';
+  for (const [select, options, value] of [[$('localMode'), MODES, mode], [$('localSort'), SORTS, sort]]) {
+    select.replaceChildren(...Object.entries(options).map(([key, o]) => new Option(t(o.label), key)));
+    select.value = value;
+  }
+  $('localMode').addEventListener('change', (e) => {
+    mode = e.target.value;
+    view = { group: null, album: null };
+    saveView();
+    renderLibrary();
+  });
+  $('localSort').addEventListener('change', (e) => {
+    sort = e.target.value;
+    saveView();
+    renderLibrary();
+  });
+  $('localList').addEventListener('scroll', addRows, { passive: true });
   audio.volume = Number(localStorage.getItem('verti.localVolume') ?? 100) / 100;
   $('localVolume').value = Math.round(audio.volume * 100);
   audio.addEventListener('loadedmetadata', () => {
@@ -372,6 +465,7 @@ export function initLocalMusic() {
   // Browser preview: a made-up library (nothing plays).
   setMusic({ folders: ['[Music]'], scanning: false, tracks: ['Song one', 'Song two', 'Song three'].map((title, i) => ({
     url: `preview:${i}`, title, artist: '[Artist]', albumArtist: '', album: '[Album]', number: i + 1, durationMs: 200000,
+    genre: '[Genre]', year: 2020, added: Date.now() - i * 86400000,
   })) });
 }
 
