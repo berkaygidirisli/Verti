@@ -317,6 +317,7 @@ All under `src/Verti.App/`.
 | `FinanceService.cs` | Fetches prices in TRY: Truncgil (currencies, gold), CoinGecko (crypto prices, a coin's past year, coin search). |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
 | `GoogleSync.cs` | Two-way sync: push local changes (`dirty` > 0), then pull Google's copy. A local edit not pushed yet wins. |
+| `DeviceSync.cs`, `DeviceSyncData.cs` | Sync between devices: each device's settings and card data as records in its own file in Google Drive's hidden app folder; the newest change of each record wins. Layouts stay with each screen. |
 | `YouTubeLibrary.cs` | Your YouTube playlists for the music card's YouTube tab, and the video ids of the one you pick (the embedded player can't open private playlists itself). |
 | `MediaService.cs` | Now playing from the Windows media session; play/pause/next/shuffle/repeat. |
 | `AppVolume.cs` | The playing app's volume in the Windows mixer (Core Audio COM interfaces). |
@@ -397,6 +398,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation. |
 | `google\` | Google tokens, encrypted for your Windows user. |
 | `google-client.json` | Your Google Cloud OAuth client. You download it once; it's never committed. |
+| `device-sync.json` | Sync between devices: this device's id and its copy of the synced records. Delete it to start over (the other devices' data comes back on the next sync). |
 | `glances.pwd` | The Glances password, encrypted. |
 | `assistant-openai.key`, `assistant-claude.key` | The assistant's API keys, encrypted. |
 | `%LocalAppData%\Verti\models\` | The assistant's downloaded models (Whisper, the built-in AI model, the wake word). Delete a file to download it again. |
@@ -414,6 +416,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | 5 s | Home server → `server` (if an address is set, and not paused) | `_serverTimer` → `PollServer` |
 | 3 s | Media volume check (the mixer raises no event) | `MediaService` |
 | 5 min (and 3 s after an edit) | Google sync | `GoogleSync` |
+| 5 min (and 5 s after an edit) | Sync between devices (when on) | `DeviceSync` |
 | 1 min | Clock text; at midnight the calendar moves on | `js/widgets/clock.js` |
 | 30 s | Next photo (shown whole over a blurred copy when filling the card would crop more than a quarter) | `js/widgets/photos.js` |
 

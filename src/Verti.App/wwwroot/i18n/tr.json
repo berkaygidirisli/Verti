@@ -776,5 +776,15 @@
   "Voice: Ryan": "Ses: Ryan",
   "Voice: Amy": "Ses: Amy",
   "Voice: Lessac": "Ses: Lessac",
-  "Voice: Alba": "Ses: Alba"
+  "Voice: Alba": "Ses: Alba",
+  "Sync between devices": "Cihazlar arası eşitleme",
+  "Carry my settings and card data to my other PCs": "Ayarlarımı ve kart verilerimi diğer bilgisayarlarıma taşı",
+  "Allow Google Drive": "Google Drive'a izin ver",
+  "Add a Google account above to carry your settings and card data to your other PCs.": "Ayarlarınızı ve kart verilerinizi diğer bilgisayarlarınıza taşımak için yukarıdan bir Google hesabı ekleyin.",
+  "Settings, plans, subscriptions, water, diet and finance stay on this PC. Layouts always stay with each screen.": "Ayarlar, planlar, abonelikler, su, diyet ve finans bu bilgisayarda kalır. Yerleşimler her zaman her ekranın kendisinde kalır.",
+  "Waiting for Google in your browser…": "Tarayıcınızda Google bekleniyor…",
+  "Verti needs your permission to keep its sync file in your Google Drive (a hidden folder only Verti can see).": "Verti'nin eşitleme dosyasını Google Drive'ınızda tutması için izninize ihtiyacı var (yalnızca Verti'nin görebildiği gizli bir klasör).",
+  "Syncing through {0} · {1} devices · last sync {2}": "{0} üzerinden eşitleniyor · {1} cihaz · son eşitleme {2}",
+  "Google sign-in didn't finish.": "Google girişi tamamlanmadı.",
+  "Can't reach Google Drive.": "Google Drive'a ulaşılamıyor."
 }

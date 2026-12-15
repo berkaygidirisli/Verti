@@ -267,3 +267,23 @@ test('First-run setup: every card picked lands on exactly one page, none overlap
   const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
   for (const p of pages) ok(p.items.every((a, i) => p.items.slice(i + 1).every((b) => apart(a, b))), 'cards overlap');
 }, () => english());
+
+test('Sync between devices: needs an account, asks for Drive, then shows the last sync', () => {
+  const state = { on: false, account: null, connected: false, connecting: false, busy: false, error: null, lastSync: null, devices: 0 };
+  host('deviceSync', state);
+  ok($('deviceSyncToggle').disabled && $('deviceSyncConnect').hidden, 'switch usable without a Google account');
+  host('deviceSync', { ...state, account: 'me@example.com' });
+  ok(!$('deviceSyncToggle').disabled && !$('deviceSyncToggle').checked, 'switch not usable with an account');
+  $('deviceSyncToggle').click();
+  eq(lastSent('setDeviceSync'), { on: true }, 'switch turned on');
+  host('deviceSync', { ...state, account: 'me@example.com', on: true });
+  ok(!$('deviceSyncConnect').hidden && $('deviceSyncConnect').textContent === 'Allow Google Drive', 'no Allow button without Drive');
+  $('deviceSyncConnect').click();
+  ok(sent.at(-1).type === 'deviceSyncConnect', 'Allow not sent');
+  host('deviceSync', { ...state, account: 'me@example.com', on: true, connecting: true });
+  $('deviceSyncConnect').click();
+  ok(sent.at(-1).type === 'deviceSyncCancelConnect', 'Cancel not sent while waiting');
+  host('deviceSync', { ...state, account: 'me@example.com', on: true, connected: true, devices: 2, lastSync: new Date().toISOString() });
+  ok($('deviceSyncConnect').hidden, 'Allow button left after Drive was allowed');
+  eq($('deviceSyncStatus').textContent, 'Syncing through me@example.com · 2 devices · last sync just now', 'status');
+}, once);

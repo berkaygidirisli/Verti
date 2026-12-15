@@ -163,6 +163,7 @@ function openSettings(open) {
   for (const node of document.querySelectorAll(behindDrawer)) node.inert = open;
   if (open) {
     bridge.send('getGoogle'); // e.g. google-client.json was added since start-up
+    bridge.send('getDeviceSync');
     $('closeSettings').focus();
   } else $('openSettings').focus({ preventScroll: true });
 }
