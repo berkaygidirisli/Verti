@@ -14,13 +14,17 @@ namespace Verti.Services;
 public sealed record GoogleAccount(string Key, string Email);
 
 /// <summary>
-/// Google sign-in (OAuth desktop flow in the system browser). The OAuth client comes from
-/// %AppData%\Verti\google-client.json, which the owner downloads from Google Cloud Console; it never goes in git.
+/// Google sign-in (OAuth desktop flow in the system browser). Verti's own OAuth client (a Google Cloud "Desktop app"
+/// client) is built into the program, so users only press Add account. The build embeds it from a google-client.json
+/// that stays out of git (see Verti.App.csproj). A %AppData%\Verti\google-client.json, if present, is used instead.
 /// </summary>
 public static class GoogleAuth
 {
     public static string ClientFile => Path.Combine(AppPaths.DataDir, "google-client.json");
-    public static bool IsConfigured => File.Exists(ClientFile);
+    private const string EmbeddedClient = "Verti.google-client.json";
+    /// <summary>True when the build carries Verti's OAuth client.</summary>
+    public static bool HasEmbeddedClient => typeof(GoogleAuth).Assembly.GetManifestResourceInfo(EmbeddedClient) is not null;
+    public static bool IsConfigured => File.Exists(ClientFile) || HasEmbeddedClient;
 
     // Calendar events and Tasks only, plus the email address to show which account this is.
     private static readonly string[] Scopes = ["openid", "email", CalendarService.Scope.CalendarEvents, TasksService.Scope.Tasks];
@@ -29,7 +33,13 @@ public static class GoogleAuth
     private static string YouTubeKey(string key) => key + "yt";
     private static readonly IDataStore Store = new ProtectedTokenStore(Path.Combine(AppPaths.DataDir, "google"));
 
-    private static ClientSecrets Secrets() => GoogleClientSecrets.FromFile(ClientFile).Secrets;
+    private static ClientSecrets Secrets()
+    {
+        if (File.Exists(ClientFile)) return GoogleClientSecrets.FromFile(ClientFile).Secrets;
+        using var stream = typeof(GoogleAuth).Assembly.GetManifestResourceStream(EmbeddedClient)
+            ?? throw new FileNotFoundException("This build has no Google client and google-client.json is missing.", ClientFile);
+        return GoogleClientSecrets.FromStream(stream).Secrets;
+    }
 
     /// <summary>Opens the browser to sign in; returns the new account.</summary>
     public static async Task<GoogleAccount> SignInAsync(CancellationToken ct)

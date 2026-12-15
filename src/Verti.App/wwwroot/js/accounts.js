@@ -22,7 +22,7 @@ export function renderGoogle(s) {
   $('googleStatus').textContent =
     s.busy ? (active ? t('Syncing…') : s.status || t('Signing in…')) :
     s.status ? s.status :
-    !s.configured ? t('Not set up yet: google-client.json is missing from %AppData%\\Verti.') :
+    !s.configured ? t('Not set up in this build: it was built without google-client.json.') :
     !active ? t('Not connected. Calendar and to-dos stay on this PC.') :
     t('Calendar and Tasks syncing · last sync {0}', s.lastSync ? ago(s.lastSync) : t('pending'));
 
