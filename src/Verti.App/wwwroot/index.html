@@ -286,7 +286,12 @@
             <label class="sr-only" for="localSearch">Search your music</label>
             <input type="search" id="localSearch" class="text-input" placeholder="Search your music" autocomplete="off" spellcheck="false">
           </div>
-          <div class="local-where"><span id="localWhere"></span><button type="button" class="btn small quiet" id="localPlayAll">Play all</button></div>
+          <div class="local-where">
+            <select id="localMode" class="text-input local-select" aria-label="Show"></select>
+            <span id="localWhere"></span>
+            <select id="localSort" class="text-input local-select" aria-label="Sort by"></select>
+            <button type="button" class="btn small quiet" id="localPlayAll">Play all</button>
+          </div>
           <ul class="local-list" id="localList"></ul>
         </div>
       </div>

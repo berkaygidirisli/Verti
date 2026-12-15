@@ -473,7 +473,9 @@ body.no-anim .marquee > span { display: inline; }
 .local-bar { display: flex; align-items: center; gap: 6px; }
 .local-bar .text-input { flex: 1; min-width: 0; padding: 6px 10px; }
 .local-where { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; font-size: 13px; color: var(--muted); }
-.local-where > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-where > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-where > .btn { flex: none; }
+.local-select { flex: none; width: auto; max-width: 40%; padding: 4px 8px; font-size: 13px; }
 .local-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .local-row {
   width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 6px;
@@ -513,7 +515,7 @@ body.no-anim .marquee > span { display: inline; }
   .subs-total { font-size: 20px; }
   /* Nothing on a card below 14px: it is read from a step away. */
   .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab, .fin-row .fin-change, .fin-source, .pill-group .pill,
-  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail,
+  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail, .local-select,
   .astro-retro, .astro-reading .muted, .diet-foot, .diet-macro .meter-row { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }

@@ -118,9 +118,35 @@ public sealed class MusicLibraryTests : IDisposable
         var track = Assert.Single(tracks);
         Assert.Equal(MusicLibrary.Origin + "0/Some%20Album/a%20b.mp3", track.Url);
         Assert.Equal(("a b", "Some Album", ""), (track.Title, track.Album, track.Artist));
+        Assert.Equal(("", 0), (track.Genre, track.Year));
+        Assert.Equal(new DateTimeOffset(File.GetCreationTimeUtc(_song)).ToUnixTimeMilliseconds(), track.Added);
 
         File.Delete(_song); // a second scan reads the table and drops what is gone
         Assert.Empty(await library.Scan([_music]));
+    }
+
+    [Fact]
+    public async Task ReadsGenresOfATableFromBeforeThem()
+    {
+        var db = Path.Combine(_root, "verti.db");
+        using (var old = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={db}"))
+        {
+            old.Open();
+            using var cmd = old.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE tracks (path TEXT PRIMARY KEY, size INTEGER NOT NULL, modified INTEGER NOT NULL, title TEXT NOT NULL,
+                  artist TEXT NOT NULL, album_artist TEXT NOT NULL, album TEXT NOT NULL, number INTEGER NOT NULL, duration_ms INTEGER NOT NULL);
+                INSERT INTO tracks VALUES ($path, $size, $modified, 'Old title', '', '', 'Old album', 0, 0);
+                """;
+            var info = new FileInfo(_song);
+            cmd.Parameters.AddWithValue("$path", _song);
+            cmd.Parameters.AddWithValue("$size", info.Length);
+            cmd.Parameters.AddWithValue("$modified", info.LastWriteTimeUtc.Ticks);
+            cmd.ExecuteNonQuery();
+        }
+        using var library = new MusicLibrary(db);
+        var track = Assert.Single(await library.Scan([_music]));
+        Assert.Equal(("a b", ""), (track.Title, track.Genre)); // read again, though the file is unchanged
     }
 }
 
