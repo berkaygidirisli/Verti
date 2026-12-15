@@ -102,7 +102,7 @@ function syncSettingsUi() {
   $('themeEditor').hidden = !own;
   if (own) {
     if (document.activeElement !== $('themeName')) $('themeName').value = own.name;
-    showThemeEditor(themes[own.id]); // with the clock color filled in
+    showThemeEditor(themes[own.id], own.id); // with the clock color filled in
   }
   $('emberAtNight').checked = Boolean(state.emberAtNight);
   $('sunNote').hidden = !state.emberAtNight || !state.sun;
