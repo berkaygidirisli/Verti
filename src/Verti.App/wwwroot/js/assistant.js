@@ -142,9 +142,18 @@ function renderModels() {
   $('assistantModels').replaceChildren(...models.map((m) => {
     const li = document.createElement('li');
     li.className = 'assistant-model';
-    const state = m.have ? t('Downloaded') : m.downloading ? `${Math.floor((m.received / m.total) * 100)}%` : m.error ? t('Download failed') : t('Not downloaded');
-    li.append(Object.assign(document.createElement('span'), { textContent: m.name }),
-      Object.assign(document.createElement('span'), { className: 'muted', textContent: `${size(m.total || m.size)} · ${state}` }));
+    const percent = `${Math.floor((m.received / m.total) * 100)}%`;
+    const state = m.have ? t('Downloaded') : m.downloading ? percent : m.stopped ? t('Stopped ({0})', percent) : m.error ? t('Download failed') : t('Not downloaded');
+    const right = Object.assign(document.createElement('span'), { className: 'assistant-model-state' });
+    right.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: `${size(m.total || m.size)} · ${state}` }));
+    if (m.downloading) {
+      // Stops this file; what came is kept, and "Download now" carries on from there.
+      const stop = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: t('Stop') });
+      stop.setAttribute('aria-label', t('Stop downloading {0}', m.name));
+      stop.addEventListener('click', () => { stop.disabled = true; bridge.send('assistantStopDownload', { id: m.id }); });
+      right.append(stop);
+    }
+    li.append(Object.assign(document.createElement('span'), { textContent: m.name }), right);
     return li;
   }));
   const missing = models.some((m) => !m.have);

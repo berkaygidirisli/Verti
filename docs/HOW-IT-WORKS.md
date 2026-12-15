@@ -342,7 +342,7 @@ All under `src/Verti.App/`.
 | `Chat.cs` | What every AI model gives (`IChatModel`), and `Agent.Run`: ask, run the actions it calls, give back their results, up to 6 rounds. |
 | `LocalModel.cs` | A GGUF model inside Verti (LLamaSharp, Vulkan or CPU). It keeps one context and only reads the part of a prompt that differs from what it holds, so the guide and the actions are read once. Small models get a grammar that only lets them write `{"calls": [...], "say": "..."}` with the offered action names. |
 | `OpenAiModel.cs`, `ClaudeModel.cs` | An OpenAI-compatible server (Ollama, LM Studio, OpenRouter, OpenAI) over HTTP; the Claude API through Anthropic's C# SDK. |
-| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's, the Piper voices, which come as `.tar.bz2` and are unpacked), into `%LocalAppData%\Verti\models`, resuming a cut download. |
+| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's, the Piper voices, which come as `.tar.bz2` and are unpacked), into `%LocalAppData%\Verti\models`, resuming a cut or stopped download (Settings → Assistant has a Stop button per running download). |
 | `ApiKeys.cs` | The server's and Claude's API keys, DPAPI-encrypted. |
 | `Voice.cs` | Reads the reply aloud in its own language: a Piper voice (sherpa-onnx, offline) or a Windows voice, through a `MediaPlayer`; drops Markdown's marks first. |
 | `assistant/GUIDE.md` | Not code: what the AI model is told about Verti and its rules, at the top of every request. Edit it to change how the assistant behaves. |

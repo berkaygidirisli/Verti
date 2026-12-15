@@ -16,7 +16,7 @@ public sealed record ModelFile(string Id, string Name, string FileName, string U
 /// <summary>
 /// The assistant's model files, in %LocalAppData%\Verti\models (local app data: they are big and belong to this PC,
 /// not to a roaming profile). Each is downloaded the first time it is needed, or from Settings → Assistant, into
-/// `&lt;file&gt;.part`, which a later try carries on from; it gets its real name only once complete.
+/// `&lt;file&gt;.part`, which a later try carries on from (also after the owner stops it); it gets its real name only once complete.
 /// </summary>
 public static class ModelFiles
 {
@@ -78,14 +78,22 @@ public static class ModelFiles
     public static bool Have(ModelFile f) => f.IsArchive ? File.Exists(Path.Combine(PathOf(f), "tokens.txt")) : File.Exists(PathOf(f));
 }
 
+/// <summary>The owner stopped this download (Settings → Assistant). Its `.part` stays, so the next try carries on.</summary>
+public sealed class DownloadStoppedException(ModelFile file) : IOException($"{file.FileName}: download stopped")
+{
+    public ModelFile Model { get; } = file;
+}
+
 /// <summary>
 /// Downloads model files one at a time, reporting progress. Asking for a file already on its way waits for that
-/// download instead of starting a second one.
+/// download instead of starting a second one. <see cref="Stop"/> ends one (waiting or running) with a
+/// <see cref="DownloadStoppedException"/>.
 /// </summary>
 public sealed class ModelDownloader(Action<ModelFile, long, long> onProgress)
 {
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly Dictionary<string, Task<string>> _running = [];
+    private readonly Dictionary<string, CancellationTokenSource> _stops = [];
     private readonly SemaphoreSlim _one = new(1, 1);
 
     static ModelDownloader() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("Verti");
@@ -100,16 +108,47 @@ public sealed class ModelDownloader(Action<ModelFile, long, long> onProgress)
         lock (_running)
         {
             if (_running.TryGetValue(f.Id, out var running)) return running;
-            var task = Download(f);
-            _running[f.Id] = task;
-            task.ContinueWith(_ => { lock (_running) _running.Remove(f.Id); }, TaskScheduler.Default);
+            var stop = new CancellationTokenSource();
+            var task = Run();
+            if (!task.IsCompleted) { _running[f.Id] = task; _stops[f.Id] = stop; }
             return task;
+
+            // Off the list before the task ends, so whoever awaits it sees it gone from Running.
+            async Task<string> Run()
+            {
+                try { return await Download(f, stop.Token); }
+                finally
+                {
+                    lock (_running) { _running.Remove(f.Id); _stops.Remove(f.Id); }
+                    stop.Dispose();
+                }
+            }
         }
     }
 
-    private async Task<string> Download(ModelFile f)
+    /// <summary>
+    /// Stops a file's download, if it is downloading or waiting its turn: returns its task, which ends (with a
+    /// <see cref="DownloadStoppedException"/>) once the file is closed. Null when it isn't downloading.
+    /// </summary>
+    public Task<string>? Stop(string id)
     {
-        await _one.WaitAsync();
+        lock (_running)
+        {
+            if (!_stops.TryGetValue(id, out var stop)) return null;
+            stop.Cancel();
+            return _running[id];
+        }
+    }
+
+    private async Task<string> Download(ModelFile f, CancellationToken token)
+    {
+        try { return await DownloadOne(f, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw new DownloadStoppedException(f); }
+    }
+
+    private async Task<string> DownloadOne(ModelFile f, CancellationToken token)
+    {
+        await _one.WaitAsync(token);
         try
         {
             var path = ModelFiles.PathOf(f);
@@ -119,7 +158,7 @@ public sealed class ModelDownloader(Action<ModelFile, long, long> onProgress)
             var have = File.Exists(part) ? new FileInfo(part).Length : 0;
             using var request = new HttpRequestMessage(HttpMethod.Get, f.Url);
             if (have > 0) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
-            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
             if (response.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
             {
                 File.Delete(part); // not a part of this file (it changed on the server): start again next time
@@ -129,15 +168,15 @@ public sealed class ModelDownloader(Action<ModelFile, long, long> onProgress)
             var resumed = response.StatusCode == System.Net.HttpStatusCode.PartialContent;
             if (!resumed) have = 0;
             var total = have + (response.Content.Headers.ContentLength ?? f.Size - have);
-            await using (var body = await response.Content.ReadAsStreamAsync())
+            await using (var body = await response.Content.ReadAsStreamAsync(token))
             await using (var output = new FileStream(part, resumed ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true))
             {
                 var buffer = new byte[1 << 16];
                 var lastReport = DateTime.MinValue;
                 onProgress(f, have, total);
-                for (int n; (n = await body.ReadAsync(buffer)) > 0;)
+                for (int n; (n = await body.ReadAsync(buffer, token)) > 0;)
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, n));
+                    await output.WriteAsync(buffer.AsMemory(0, n), CancellationToken.None); // a stop lands between blocks: the .part stays whole
                     have += n;
                     if (DateTime.UtcNow - lastReport > TimeSpan.FromMilliseconds(250)) { lastReport = DateTime.UtcNow; onProgress(f, have, total); }
                 }

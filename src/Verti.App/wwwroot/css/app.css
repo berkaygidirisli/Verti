@@ -880,4 +880,5 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .assistant-form { display: flex; gap: 8px; }
 .assistant-form .text-input { flex: 1; min-width: 0; }
 .assistant-models { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-.assistant-model { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.assistant-model { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.assistant-model-state { display: flex; align-items: center; gap: 8px; }

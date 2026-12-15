@@ -20,6 +20,7 @@ public sealed class AssistantService : IDisposable
     private readonly Voice _voice = new();
     private readonly ModelDownloader _downloads;
     private readonly Dictionary<string, (long Received, long Total, string? Error)> _progress = [];
+    private readonly HashSet<string> _stopped = []; // stopped by the owner: not fetched ahead again until asked for
     private readonly Dictionary<string, TaskCompletionSource<string>> _calls = [];
     private readonly System.Windows.Threading.DispatcherTimer _idle = new() { Interval = TimeSpan.FromMinutes(1) };
     private LocalModel? _local;
@@ -83,7 +84,7 @@ public sealed class AssistantService : IDisposable
         if (!ModelFiles.Have(ModelFiles.Whisper))
         {
             SetState("downloading");
-            try { await _downloads.Get(ModelFiles.Whisper); }
+            try { await Fetch(ModelFiles.Whisper); }
             catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException)
             {
                 Failed(ModelFiles.Whisper, ex);
@@ -173,9 +174,9 @@ public sealed class AssistantService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or Microsoft.ML.OnnxRuntime.OnnxRuntimeException)
         {
-            ErrorLog.Write(ex);
+            if (ex is not DownloadStoppedException) ErrorLog.Write(ex);
             _wakeKey = "";
-            SetState("idle", Strings.T("The wake word couldn't start."));
+            SetState("idle", Strings.T(ex is DownloadStoppedException ? "Download stopped." : "The wake word couldn't start."));
         }
     }
 
@@ -283,7 +284,7 @@ public sealed class AssistantService : IDisposable
                 if (!ModelFiles.Have(ModelFiles.Llm))
                 {
                     if (_state == "thinking") SetState("downloading");
-                    try { await _downloads.Get(ModelFiles.Llm); }
+                    try { await Fetch(ModelFiles.Llm); }
                     catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException)
                     {
                         Failed(ModelFiles.Llm, ex);
@@ -306,11 +307,12 @@ public sealed class AssistantService : IDisposable
         try
         {
             if (ModelFiles.Have(ModelFiles.Whisper)) _ = Task.Run(() => _speech.Warm(ModelFiles.PathOf(ModelFiles.Whisper)));
-            foreach (var voice in Voices().Where(v => !ModelFiles.Have(v))) _ = _downloads.Get(voice).ContinueWith(t => DebugLog.Write($"voice download: {t.Exception?.GetBaseException().Message}"), TaskContinuationOptions.OnlyOnFaulted);
+            foreach (var voice in Voices().Where(v => !ModelFiles.Have(v) && !_stopped.Contains(v.Id))) _ = _downloads.Get(voice).ContinueWith(t => DebugLog.Write($"voice download: {t.Exception?.GetBaseException().Message}"), TaskContinuationOptions.OnlyOnFaulted);
             var path = _settings.AssistantBackend switch
             {
                 "file" when File.Exists(_settings.AssistantModelFile) => _settings.AssistantModelFile,
                 "file" or "server" or "claude" => null,
+                _ when _stopped.Contains(ModelFiles.Llm.Id) && !ModelFiles.Have(ModelFiles.Llm) => null, // stopped: only an actual request fetches it
                 _ => await _downloads.Get(ModelFiles.Llm),
             };
             if (path is not null) await Local(path).Warm(SystemPrompt(""), _lastTools);
@@ -329,16 +331,49 @@ public sealed class AssistantService : IDisposable
     /// <summary>Downloads now what the settings will need (Settings → Assistant, "Download now").</summary>
     public async void DownloadNeeded()
     {
+        _stopped.Clear();
         try
         {
-            foreach (var f in Needed()) await _downloads.Get(f);
+            foreach (var f in Needed())
+            {
+                try { await _downloads.Get(f); }
+                catch (DownloadStoppedException) { } // the others still come
+            }
         }
         catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException) { DebugLog.Write($"download: {ex.Message}"); }
         SendModels();
     }
 
+    /// <summary>
+    /// Stops a file's download (Settings → Assistant, Stop). What came stays in its `.part`, and "Download now" or
+    /// the next request that needs the file carries on from there; until then it isn't fetched ahead of time.
+    /// </summary>
+    public async void StopDownload(string id)
+    {
+        if (_downloads.Stop(id) is { } download)
+        {
+            _stopped.Add(id);
+            try { await download; }
+            catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException) { } // whoever started it hears how it ended
+        }
+        SendModels();
+    }
+
+    /// <summary>A file a request needs now: downloaded even if the owner stopped it before.</summary>
+    private Task<string> Fetch(ModelFile f)
+    {
+        _stopped.Remove(f.Id);
+        return _downloads.Get(f);
+    }
+
     private void Failed(ModelFile f, Exception ex)
     {
+        if (ex is DownloadStoppedException)
+        {
+            SendModels();
+            SetState("idle", Strings.T("Download stopped."));
+            return;
+        }
         DebugLog.Write($"download {f.FileName}: {ex.Message}");
         _progress[f.Id] = (0, f.Size, ex.Message);
         SendModels();
@@ -393,6 +428,7 @@ public sealed class AssistantService : IDisposable
                 size = f.Size,
                 have = ModelFiles.Have(f),
                 downloading = running.Contains(f.Id),
+                stopped = !running.Contains(f.Id) && _stopped.Contains(f.Id) && !ModelFiles.Have(f),
                 received = _progress.TryGetValue(f.Id, out var p) ? p.Received : 0,
                 total = p.Total > 0 ? p.Total : f.Size,
                 error = p.Error,
