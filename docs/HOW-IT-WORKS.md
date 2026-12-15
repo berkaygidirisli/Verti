@@ -269,7 +269,8 @@ card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which t
 and fades (150 ms), the new one slides in from the side it is on (220 ms); the dots change at once. With animations
 off it just swaps. The YouTube player pauses
 when its card isn't on screen (YouTube's player must stay visible). My music keeps playing: its `<audio>` element
-lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart.
+lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart. Its library is a playlist by default (every song in one list, newest added first; also by title, artist,
+album or year), or grouped by artist, album, genre or folder; the host reads genre and year with the other tags.
 
 The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
 stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the

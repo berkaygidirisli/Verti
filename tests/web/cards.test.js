@@ -97,8 +97,8 @@ function silence(seconds) {
   for (let i = 0; i < n; i++) view.setUint8(44 + i, 128);
   return URL.createObjectURL(new Blob([view], { type: 'audio/wav' }));
 }
-const song = (title, artist, album, number, albumArtist = '') =>
-  ({ url: silence(1), title, artist, albumArtist, album, number, durationMs: 1000 });
+const song = (title, artist, album, number, albumArtist = '', more = {}) =>
+  ({ url: silence(1), title, artist, albumArtist, album, number, durationMs: 1000, genre: '', year: 0, added: 0, ...more });
 const LIBRARY = [song('Second', 'A', 'Album1', 2), song('Elsewhere', 'Guest', 'Album1', 3, 'A'), song('First', 'A', 'Album1', 1),
   song('Alone', 'B', 'Album2', 0), song('track 07', '', 'Misc', 0)];
 const rows = () => texts('#localList .local-name');
@@ -135,6 +135,11 @@ test('My music: after a restart the last song waits, paused, where it was, with 
   $('tabBrowser').click();
 }, once);
 
+const choose = (id, value) => {
+  $(id).value = value;
+  $(id).dispatchEvent(new Event('change'));
+};
+
 test('My music: add a folder, browse artist → album → songs, play, next, search', async () => {
   $('tabLocal').click();
   host('music', { folders: [], scanning: false, tracks: [] });
@@ -147,7 +152,12 @@ test('My music: add a folder, browse artist → album → songs, play, next, sea
   eq(texts('#localList li'), ['Reading your music…'], 'while the first scan runs');
 
   host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
-  eq([$('localWhere').textContent, rows()], ['Artists', ['A', 'B', 'Unknown artist']], 'artists (album artist first)');
+  eq([$('localMode').value, $('localWhere').textContent, rows()], ['songs', '5 songs', ['Alone', 'Elsewhere', 'First', 'Second', 'track 07']],
+    'all songs in one list at first (no dates: by title)');
+  ok(!$('localSort').hidden, 'no sort for the song list');
+  choose('localMode', 'artists');
+  ok($('localWhere').hidden && $('localSort').hidden, 'a count or sort over the artists');
+  eq(rows(), ['A', 'B', 'Unknown artist'], 'artists (album artist first)');
   pick('A');
   eq([$('localWhere').textContent, rows(), texts('#localList .local-detail')], ['A', ['Album1'], ['3 songs']], "the artist's albums");
   pick('Album1');
@@ -179,11 +189,68 @@ test('My music: add a folder, browse artist → album → songs, play, next, sea
   $('tabBrowser').click();
 }, once);
 
+test('My music: like a playlist, sorted, or grouped by album, genre or folder', async () => {
+  const at = (file) => `https://music.verti.local/${file}`;
+  const tracks = [
+    song('Old', 'X', 'Hits', 2, '', { url: at('0/Rock/old.mp3'), genre: 'Rock', year: 1990, added: 100 }),
+    song('New', 'Y', 'Hits', 1, '', { url: at('0/Pop/new.mp3'), genre: 'Pop; Rock', year: 2020, added: 300 }),
+    song('Middle', 'X', 'Other', 0, '', { url: at('1/middle.mp3'), year: 0, added: 200 }),
+  ];
+  $('tabLocal').click();
+  host('music', { folders: ['C:\\Music', 'D:\\Songs'], scanning: false, tracks });
+  $('localBrowse').click();
+  choose('localMode', 'songs');
+  eq(JSON.parse(localStorage.getItem('verti.localMusicView')), { mode: 'songs', sort: 'added' }, 'view not remembered');
+  eq(rows(), ['New', 'Middle', 'Old'], 'newest added first');
+  choose('localSort', 'title');
+  eq(rows(), ['Middle', 'New', 'Old'], 'by title');
+  choose('localSort', 'year');
+  eq(rows(), ['New', 'Old', 'Middle'], 'by year, none last');
+  choose('localSort', 'album');
+  eq([rows(), texts('#localList .local-detail')], [['Old', 'New', 'Middle'], ['X · Hits', 'Y · Hits', 'X · Other']], 'by album, then artist');
+  $('localPlayAll').click();
+  eq($('localTitle').textContent, 'Old', 'Play all plays the list in its order');
+  $('localBrowse').click();
+
+  choose('localMode', 'albums');
+  eq([rows(), texts('#localList .local-detail')], [['Hits', 'Hits', 'Other'], ['X · 1 song', 'Y · 1 song', 'X · 1 song']],
+    'an album is its artist\'s');
+  pick('Other');
+  eq([$('localWhere').textContent, rows()], ['X · Other', ['Middle']], "an album's songs");
+  $('localBack').click();
+
+  choose('localMode', 'genres');
+  eq([rows(), texts('#localList .local-detail')], [['Pop', 'Rock', 'Unknown genre'], ['1 song', '2 songs', '1 song']], 'a song in each of its genres');
+  pick('Rock');
+  eq([$('localWhere').textContent, rows()], ['Rock', ['Old', 'New']], "the genre's songs, in the chosen order");
+  ok(!$('localSort').hidden, 'no sort inside a genre');
+  $('localBack').click();
+
+  choose('localMode', 'folders');
+  eq(rows(), ['Music / Pop', 'Music / Rock', 'Songs'], 'folders, named from the chosen folder down');
+  pick('Songs');
+  eq(rows(), ['Middle'], "the folder's songs");
+  $('localSearch').value = 'pop';
+  $('localSearch').dispatchEvent(new Event('input'));
+  eq(rows(), ['New'], 'search finds genres too');
+  $('localBack').click(); // the search
+  $('localBack').click(); // the folder
+  ok(!$('localMode').hidden, 'back from a folder to the folders');
+  choose('localMode', 'songs');
+  choose('localSort', 'added');
+  $('localBack').click();
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Pause', 'Play all not playing');
+  $('localPlay').click();
+  await until(() => $('localPlay').getAttribute('aria-label') === 'Play', 'not paused');
+  $('tabBrowser').click();
+}, once);
+
 test('My music: repeat cycles, shuffle keeps the song, the end of the album stops', async () => {
   $('tabLocal').click();
   host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
   eq($('localRepeat').getAttribute('aria-label'), 'Repeat: off', 'repeat starts off');
   $('localBrowse').click();
+  choose('localMode', 'artists');
   pick('A');
   pick('Album1');
   $('localPlayAll').click();
