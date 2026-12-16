@@ -351,6 +351,12 @@ function fit() {
   tiles.style.top = `${o * 3 * Math.floor(rowPx() * 100) / 100}px`;
   const n = COLS() * Math.floor((ROWS() - o) / BLOCK);
   if (tiles.childElementCount !== n) tiles.replaceChildren(...Array.from({ length: n }, () => document.createElement('span')));
+  // The clock, date and greeting are sized freely, not in blocks: no tiles under them, where no card can go.
+  const bare = items.filter((i) => BARE.includes(i.id) && !i.hidden);
+  [...tiles.children].forEach((t, k) => {
+    const cell = { x: k % COLS(), y: o + Math.floor(k / COLS()) * BLOCK, w: 1, h: BLOCK };
+    t.style.visibility = bare.some((b) => overlaps(cell, b)) ? 'hidden' : '';
+  });
 }
 // Another grid (Size, Windows scaling, the taskbar or the monitor changed): the layout is fitted again from the
 // arrangement as loaded or last saved (`base`), not from the fitted one, so going back brings it back.

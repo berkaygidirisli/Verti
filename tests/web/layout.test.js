@@ -301,6 +301,13 @@ test('Layout mode shows a tile per column and block, only while arranging', () =
   const cs = getComputedStyle(tiles.children[0]);
   ok(cs.borderTopLeftRadius === '22px', `tile corners ${cs.borderTopLeftRadius}`);
   ok(c.width > 0, 'calendar');
+  // No tile shows under the clock, date or greeting.
+  const clock = card('clock').getBoundingClientRect();
+  for (const tile of tiles.children) {
+    const r = tile.getBoundingClientRect();
+    const under = r.left < clock.right - 1 && clock.left < r.right - 1 && r.top < clock.bottom - 1 && clock.top < r.bottom - 1;
+    ok(!under || getComputedStyle(tile).visibility === 'hidden', 'a tile shows under the clock');
+  }
   editing(false);
 }, once);
 
