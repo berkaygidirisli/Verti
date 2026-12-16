@@ -278,7 +278,11 @@ test('Resizing snaps to the card sizes; the clock stops at its largest', () => {
   editing(true);
   drag(card('clock').querySelector('.resize-handle'), 0, 2000);
   ok(size('clock').height / zoom() <= 260 + 30, `clock grew to ${size('clock').height / zoom()}px`);
-  drag(card('plans').querySelector('.resize-handle'), colStep(), rowStep() * 3); // a bit past 2 × 2 blocks
+  // While held, the card is already at the size it will take, never in between.
+  drag(card('plans').querySelector('.resize-handle'), colStep(), rowStep() * 3, { release: false }); // a bit past 2 × 2 blocks
+  eq([placed().plans.w, placed().plans.h], [2, 12], 'plans while held');
+  eq([card('plans').style.width, card('plans').style.height], ['', ''], 'plans stretched between sizes');
+  card('plans').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, button: 0, buttons: 0 }));
   eq([placed().plans.w, placed().plans.h], [2, 12], 'plans after growing');
   drag(card('plans').querySelector('.resize-handle'), -2000, -2000);
   eq([placed().plans.w, placed().plans.h], [1, 6], 'plans after shrinking');
@@ -401,7 +405,7 @@ test('The catalog lists cards on no page, by category', () => {
   editing(true);
   $('addCard').click();
   ok(!$('catalog').hidden, 'catalog closed');
-  const listed = [...$('catalog').querySelectorAll('button')].map((b) => b.dataset.widget);
+  const listed = [...$('catalog').querySelectorAll('button:not(.catalog-size)')].map((b) => b.dataset.widget);
   // Music is on this page, the rest of the first cards on page 1; the date, greeting and the v2 cards are on none.
   eq(listed, ['date', 'greeting', 'hydration', 'diet', 'subscriptions', 'finance', 'astrology'], 'listed');
   eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Basics', 'Health', 'Money', 'Personal'], 'categories');
@@ -501,12 +505,28 @@ test('The open catalog covers no card: the cards keep below the banner', async (
   editing(false);
 });
 
-test('The catalog says what each card is for and the size it comes in', () => {
+test('The catalog says what each card is for and offers its sizes', () => {
   twoPages(1);
   editing(true);
-  const hydration = $('catalog').querySelector('button[data-widget="hydration"]');
-  eq(hydration.querySelector('small').textContent, 'Water today against a goal, 1 × 2', 'description');
+  const hydration = $('catalog').querySelector('button[data-widget="hydration"]:not(.catalog-size)');
+  eq(hydration.querySelector('small').textContent, 'Water today against a goal', 'description');
   eq(hydration.getAttribute('aria-label'), 'Add Hydration', 'name');
+  const sizes = [...$('catalog').querySelectorAll('.catalog-size[data-widget="hydration"]')];
+  eq(sizes.map((b) => b.textContent), ['1×1', '1×2', '2×2'], 'sizes');
+  eq(sizes.map((b) => b.classList.contains('usual')), [false, true, false], 'usual size');
+  eq($('catalog').querySelector('.catalog-card:has([data-widget="date"]) .catalog-sizes').textContent, 'free size', 'date');
+  editing(false);
+}, () => once() && tall());
+
+test('A size picked in the catalog is the size the card comes in', () => {
+  twoPages(1);
+  editing(true);
+  const from = sent.length;
+  $('catalog').querySelector('.catalog-size[data-widget="hydration"][data-size="2x2"]').click();
+  ok(!card('hydration').hidden, 'hydration not added');
+  eq([placed().hydration.w, placed().hydration.h], [2, 2 * BLOCK], 'hydration size');
+  ok(saves(from).length > 0, 'not saved');
+  checkFits();
   editing(false);
 }, () => once() && tall());
 

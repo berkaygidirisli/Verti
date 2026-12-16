@@ -710,6 +710,12 @@ body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .catalog[hidden] { display: none; }
 .catalog-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .catalog button small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
+/* Each card: its button (added at its usual size), then its sizes, columns × blocks, to add it at one of them. */
+.catalog-card { display: inline-flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.catalog-sizes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; font-size: 12px; opacity: .85; }
+.edit-banner .catalog-size { padding: 2px 8px; font-size: 12px; font-weight: 600; background: transparent; color: var(--on-accent); box-shadow: inset 0 0 0 1px var(--on-accent); font-variant-numeric: tabular-nums; }
+.edit-banner .catalog-size.usual { background: var(--on-accent); color: var(--accent); }
+.edit-banner .catalog-size.hovered, .edit-banner .catalog-size:hover { background: var(--on-accent); color: var(--accent); opacity: .85; }
 .card.dragging { z-index: 3; transition: none; cursor: grabbing; opacity: .92; }
 /* Bare text has no frame of its own; while it moves, one shows what is moving, apart from the drop hint. */
 body.editing .card.bare.dragging { background: var(--card); border-radius: var(--radius); outline: 2px solid var(--accent); }

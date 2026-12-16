@@ -401,14 +401,29 @@ function draw() {
     if (!free.length) return null;
     const group = Object.assign(document.createElement('span'), { className: 'catalog-group' });
     group.append(Object.assign(document.createElement('b'), { textContent: t(name) }), ...free.map((id) => {
-      // Its name, then what it is for and the size it comes in at (columns × blocks, see back()).
-      const size = BARE.includes(id) ? t('free size') : PRESETS[id].sizes[PRESETS[id].d].join(' × ');
+      // Its name and what it is for (adds it at its usual size), then each size it comes in (columns × blocks) to
+      // add it at that one; the clock, date and greeting are sized freely.
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[id]}` });
-      b.append(Object.assign(document.createElement('small'), { textContent: t('{0}, {1}', ABOUT[id], size) }));
+      b.append(Object.assign(document.createElement('small'), { textContent: ABOUT[id] }));
       b.dataset.widget = id;
       b.setAttribute('aria-label', t('Add {0}', NAMES[id]));
-      b.setAttribute('aria-description', t('{0}, {1}', ABOUT[id], size));
-      return b;
+      b.setAttribute('aria-description', ABOUT[id]);
+      const entry = Object.assign(document.createElement('span'), { className: 'catalog-card' });
+      const sizes = Object.assign(document.createElement('span'), { className: 'catalog-sizes' });
+      if (BARE.includes(id)) sizes.textContent = t('free size');
+      else {
+        sizes.setAttribute('role', 'group');
+        sizes.setAttribute('aria-label', t('Sizes of {0}', NAMES[id]));
+        sizes.append(...PRESETS[id].sizes.filter(([w]) => w <= COLS()).map(([w, h], n) => {
+          const c = Object.assign(document.createElement('button'), { type: 'button', className: 'catalog-size', textContent: `${w}×${h}` });
+          Object.assign(c.dataset, { widget: id, size: `${w}x${h}` });
+          if (n === PRESETS[id].d) c.classList.add('usual');
+          c.setAttribute('aria-label', t('Add {0} at {1} × {2}', NAMES[id], w, h));
+          return c;
+        }));
+      }
+      entry.append(b, sizes);
+      return entry;
     }));
     return group;
   }).filter(Boolean);
@@ -437,12 +452,13 @@ function drawPages() {
   }));
 }
 
-// A hidden card comes back at its catalog size (`small`: its smallest), in the first free spot from the top; only if
-// there is one (else it is left below the bottom, so `fits` says no). The clock, date and greeting at their default size.
-const back = (list, id, small = false) => {
+// A hidden card comes back at its catalog size (`size`: true for its smallest, or [columns, blocks]), in the first
+// free spot from the top; only if there is one (else it is left below the bottom, so `fits` says no). The clock, date
+// and greeting at their default size.
+const back = (list, id, size = false) => {
   const it = list.find((i) => i.id === id);
   const d = defaults().find((i) => i.id === id);
-  const [w, h] = BARE.includes(id) ? [d.w, d.h] : (small ? sizesOf(id)[0] : defaultSize(id));
+  const [w, h] = BARE.includes(id) ? [d.w, d.h] : Array.isArray(size) ? nearest(id, size[0], size[1] * BLOCK) : (size ? sizesOf(id)[0] : defaultSize(id));
   Object.assign(it, { hidden: false, x: 0, y: 1000, w, h });
   spot(list, it);
   return compact(list);
@@ -465,17 +481,17 @@ function note(text) {
   noteTimer = setTimeout(() => { el.hidden = true; }, 5000);
 }
 
-/** From the catalog: into free space on this page, or onto a new page at the end. */
-function add(id) {
-  if (!fits(back(items.map((i) => ({ ...i })), id))) {
+/** From the catalog (at `size`, [columns, blocks], or its usual one): into free space on this page, or onto a new page at the end. */
+function add(id, size) {
+  if (!fits(back(items.map((i) => ({ ...i })), id, size))) {
     pages.push(newPage(items, id));
     page = pages.length - 1;
     items = pages[page];
-    back(items, id);
+    back(items, id, size);
     slide(1);
     note(t('Added on a new page ({0})', pages.length));
   } else {
-    back(items, id);
+    back(items, id, size);
     render();
   }
   save();
@@ -690,7 +706,7 @@ export function initLayout(onSave) {
   });
   catalog.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (btn) add(btn.dataset.widget);
+    if (btn) add(btn.dataset.widget, btn.dataset.size?.split('x').map(Number));
   });
   edges.forEach((edge, i) => edge.querySelector('button').addEventListener('click', () => turnPage(i ? 1 : -1)));
   dots.addEventListener('click', (e) => {
@@ -748,12 +764,6 @@ grid.addEventListener('pointerdown', (e) => {
   const colGap = parseFloat(cs.columnGap);
   const colStep = (grid.clientWidth - colGap * (COLS() - 1)) / COLS() + colGap;
   const rowStep = parseFloat(cs.gridAutoRows) + parseFloat(cs.rowGap);
-  // While resizing, the card itself stops at its limits (not only the snapped spot).
-  const span = (n, step, gap) => n * step - gap;
-  const sizePx = {
-    minW: span(limits.minW, colStep, colGap), maxW: span(COLS() - start.x, colStep, colGap),
-    minH: span(limits.minH, rowStep, parseFloat(cs.rowGap)), maxH: span(limits.maxH, rowStep, parseFloat(cs.rowGap)),
-  };
 
   card.setPointerCapture(e.pointerId);
   card.classList.add('dragging');
@@ -779,14 +789,9 @@ grid.addEventListener('pointerdown', (e) => {
     render(card);
     place(hint, it);
     hint.classList.toggle('blocked', !fits(items));
-    // The card follows the pointer; the hint shows the snapped spot.
-    if (resizing) {
-      card.style.width = `${clamp(start.width + dx, sizePx.minW, sizePx.maxW)}px`;
-      card.style.height = `${clamp(start.height + dy, sizePx.minH, sizePx.maxH)}px`;
-    } else {
-      // `translate`, not `transform`: the card's load animation holds `transform` and would override it.
-      card.style.translate = `${(start.x - it.x) * colStep + dx}px ${(start.y - it.y) * rowStep + dy}px`;
-    }
+    // A moved card follows the pointer and the hint shows its snapped spot; a resized one jumps from size to size.
+    // `translate`, not `transform`: the card's load animation holds `transform` and would override it.
+    if (!resizing) card.style.translate = `${(start.x - it.x) * colStep + dx}px ${(start.y - it.y) * rowStep + dy}px`;
   };
 
   // Drop (keep) or cancel. The card glides from under the pointer into its spot, like the others; a drop that
@@ -799,7 +804,7 @@ grid.addEventListener('pointerdown', (e) => {
     if (card.hasPointerCapture(e.pointerId)) card.releasePointerCapture(e.pointerId);
     card.classList.remove('dragging');
     const was = card.getBoundingClientRect();
-    card.style.translate = card.style.width = card.style.height = '';
+    card.style.translate = '';
     hint.hidden = true;
     compact(items);
     if (!keep || !fits(items)) {
