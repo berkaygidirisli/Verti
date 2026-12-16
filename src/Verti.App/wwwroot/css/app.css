@@ -766,6 +766,11 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 }
 .size-label.on { opacity: 1; transform: none; }
 body:not(.editing) .size-label { display: none; }
+/* A card that got smaller: a frame of its old size closes in on it (layout.js, resized). */
+.resize-ghost {
+  position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; transform-origin: 0 0;
+  border: 2px solid var(--accent); border-radius: var(--radius);
+}
 /* Arranging: the room cards have shows. A dashed frame marks the screen's edges (nothing can go past its bottom) and
    see-through rounded tiles, one per column × block (the step cards grow by), mark the spots, with the wallpaper
    showing through (layout.js, fit; agreed with the owner, 2026-12-17). */

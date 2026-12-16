@@ -145,13 +145,23 @@ function settle(it) {
   return it;
 }
 
+// Cards (not the clock, date and greeting) start on whole blocks, so they line up with layout mode's tiles (one per
+// column and block). The blocks are counted from `origin` rows down: where the clock, date and greeting end, within a
+// block (owner, 2026-12-17: the tiles and the cards must match).
+const origin = (list) => Math.max(0, ...list.filter((i) => BARE.includes(i.id) && !i.hidden).map((i) => i.y + i.h)) % BLOCK;
+/** The block start nearest row `y`, from origin `o`. */
+const onBlock = (y, o) => o + Math.max(0, Math.round((y - o) / BLOCK)) * BLOCK;
+const nextBlock = (y, o) => o + Math.max(0, Math.floor((y - o) / BLOCK) + 1) * BLOCK;
+
 // Settle the items, top to bottom: with snapping (or `gravity`), each moves up as far as it can go; without, each
 // stays unless it overlaps one above it, and then moves down just below. `pinned` stays where it is.
 function compact(list, pinned, gravity = snap) {
+  const o = origin(list);
   const placed = pinned ? [pinned] : [];
   for (const it of list.filter((i) => i !== pinned && !i.hidden).sort((a, b) => a.y - b.y || a.x - b.x)) {
-    if (gravity && !BARE.includes(it.id)) it.y = 0; // the clock, date and greeting stay at the top as put
-    while (placed.some((p) => overlaps(it, p))) it.y++;
+    const bare = BARE.includes(it.id); // the clock, date and greeting stay as put, row by row
+    if (!bare) it.y = gravity ? o : onBlock(it.y, o);
+    while (placed.some((p) => overlaps(it, p))) it.y = bare ? it.y + 1 : nextBlock(it.y, o);
     placed.push(it);
   }
   return list;
@@ -160,7 +170,8 @@ function compact(list, pinned, gravity = snap) {
 /** Puts `it` (its size set) in the first free spot from the top, among `list`'s shown items; false when none. */
 function spot(list, it) {
   const others = list.filter((i) => i !== it && !i.hidden);
-  for (let y = 0; y + it.h <= ROWS(); y++) {
+  const bare = BARE.includes(it.id);
+  for (let y = bare ? 0 : origin(list); y + it.h <= ROWS(); y += bare ? 1 : BLOCK) {
     for (let x = 0; x + it.w <= COLS(); x++) {
       if (!others.some((o) => overlaps({ ...it, x, y }, o))) return Object.assign(it, { x, y });
     }
@@ -335,8 +346,10 @@ grid.prepend(tiles);
 function fit() {
   grid.style.setProperty('--cols', COLS());
   grid.style.setProperty('--row', `${Math.floor(rowPx() * 100) / 100}px`);
-  // Layout mode's tiles: one per column and whole block.
-  const n = COLS() * Math.floor(ROWS() / BLOCK);
+  // Layout mode's tiles: one per column and whole block, starting where the cards' blocks do (origin).
+  const o = origin(items);
+  tiles.style.top = `${o * 3 * Math.floor(rowPx() * 100) / 100}px`;
+  const n = COLS() * Math.floor((ROWS() - o) / BLOCK);
   if (tiles.childElementCount !== n) tiles.replaceChildren(...Array.from({ length: n }, () => document.createElement('span')));
 }
 // Another grid (Size, Windows scaling, the taskbar or the monitor changed): the layout is fitted again from the
@@ -376,11 +389,10 @@ function render(skip) {
   draw();
   if (!document.body.classList.contains('editing')) return;
   for (const [card, was] of before) {
-    // A glide still running starts again from where the card is on screen now (`was`).
-    for (const a of card.getAnimations()) if (a.id === 'resize') a.cancel();
     const now = card.getBoundingClientRect();
     if (card.hidden) continue;
     if (!card.classList.contains('bare') && (Math.abs(was.width - now.width) >= 1 || Math.abs(was.height - now.height) >= 1)) {
+      for (const a of card.getAnimations()) if (a.id === 'resize') a.cancel(); // a new size starts a new glide
       resized(card, was, now);
       continue;
     }
@@ -403,14 +415,35 @@ function resized(card, was, now) {
     labelTimers.set(card, setTimeout(() => label.classList.remove('on'), 800));
   }
   if (still()) return;
+  // The card itself is never scaled or faded, so its text stays still and sharp (a fade read as a blink, owner
+  // 2026-12-17). Growing, it is uncovered from its old size to its new one; shrinking, a frame of its old size
+  // closes in on it.
   card.style.translate = '';
-  card.animate([
-    { transformOrigin: '0 0', translate: `${(was.left - now.left) / zoom}px ${(was.top - now.top) / zoom}px`, scale: `${was.width / now.width} ${was.height / now.height}` },
-    { transformOrigin: '0 0', translate: '0 0', scale: '1 1' },
-  ], { id: 'resize', duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)' });
-  for (const child of card.children) {
-    if (child.matches('.resize-handle, .grip, .card-hide, .size-label')) continue;
-    child.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+  const timing = { id: 'resize', duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+  const dx = (was.left - now.left) / zoom;
+  const dy = (was.top - now.top) / zoom;
+  const w = Math.min(was.width, now.width) / zoom;
+  const h = Math.min(was.height, now.height) / zoom;
+  const right = Math.max(0, now.width / zoom - w - Math.max(0, dx));
+  const bottom = Math.max(0, now.height / zoom - h - Math.max(0, dy));
+  if (right > 0 || bottom > 0) {
+    const r = getComputedStyle(card).borderTopLeftRadius;
+    card.animate([
+      { clipPath: `inset(${Math.max(0, dy)}px ${right}px ${bottom}px ${Math.max(0, dx)}px round ${r})` },
+      { clipPath: `inset(0 0 0 0 round ${r})` },
+    ], timing);
+  }
+  if (was.width - now.width >= 1 || was.height - now.height >= 1) {
+    const ghost = Object.assign(document.createElement('div'), { className: 'resize-ghost' });
+    const g = grid.getBoundingClientRect();
+    Object.assign(ghost.style, {
+      left: `${(was.left - g.left) / zoom}px`, top: `${(was.top - g.top) / zoom}px`, width: `${was.width / zoom}px`, height: `${was.height / zoom}px`,
+    });
+    grid.append(ghost);
+    ghost.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${-dx}px, ${-dy}px) scale(${now.width / was.width}, ${now.height / was.height})`, opacity: 0 },
+    ], timing).onfinish = () => ghost.remove();
   }
 }
 
@@ -773,7 +806,7 @@ grid.addEventListener('keydown', (e) => {
     const now = all.findIndex(([w, h]) => w === it.w && h === it.h);
     const next = all[clamp((now < 0 ? 0 : now) + (dx + dy > 0 ? 1 : -1), 0, all.length - 1)];
     if (next) [it.w, it.h] = next;
-  } else Object.assign(it, { x: clamp(it.x + dx, 0, COLS() - it.w), y: Math.max(0, it.y + dy) });
+  } else Object.assign(it, { x: clamp(it.x + dx, 0, COLS() - it.w), y: BARE.includes(it.id) ? Math.max(0, it.y + dy) : onBlock(it.y + dy * BLOCK, origin(items)) });
   compact(items, it);
   if (!fits(items)) {
     for (const [i, x, y, w, h] of before) Object.assign(i, { x, y, w, h });
@@ -823,6 +856,7 @@ grid.addEventListener('pointerdown', (e) => {
     } else {
       it.x = clamp(start.x + Math.round(dx / colStep), 0, COLS() - start.w);
       it.y = Math.max(0, start.y + Math.round(dy / rowStep));
+      if (!bare) it.y = onBlock(it.y, origin(items)); // a card moves block by block, from tile to tile
     }
     for (const [i, x, y] of before) if (i !== it) Object.assign(i, { x, y });
     compact(items, it);

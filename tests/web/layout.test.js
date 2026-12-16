@@ -216,9 +216,9 @@ test('A new install gets a Size that fits the screen', () => {
 }, once);
 
 test('Snapping off: a card stays where it was put; turning snapping on packs the cards without saving', () => {
-  const few = { clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, calendar: { ...TALL.calendar, y: 9 } };
+  const few = { clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, calendar: { ...TALL.calendar, y: 13 } };
   load(saved(few));
-  eq(placed().calendar.y, 9, 'calendar row with snapping off');
+  eq(placed().calendar.y, 13, 'calendar row with snapping off');
   const from = sent.length;
   host('settings', { snapCards: true });
   eq(placed().calendar.y, 7, 'calendar row with snapping on');
@@ -320,6 +320,23 @@ test('A size change glides and shows the new size; not without animations', () =
   drag(card('plans').querySelector('.resize-handle'), -colStep(), 0);
   eq([placed().plans.w, glides()], [1, 0], 'without animations');
   host('settings', { animations: true });
+  editing(false);
+}, once);
+
+test("The tiles line up with the cards; a size change doesn't fade the card's text", () => {
+  load(saved({ clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, plans: { x: 0, y: 9, w: 1, h: 12 }, calendar: { x: 1, y: 7, w: 1, h: 12 } }));
+  editing(true);
+  // In the grid's own pixels (offsets): the cards' load animation moves them on screen for a moment.
+  const box = grid.querySelector('.grid-tiles');
+  const tiles = [...box.children].map((s) => ({ top: box.offsetTop + s.offsetTop, left: box.offsetLeft + s.offsetLeft }));
+  for (const id of ['plans', 'calendar']) {
+    const r = { top: card(id).offsetTop, left: card(id).offsetLeft };
+    ok(tiles.some((t) => Math.abs(t.top - r.top) < 1.5 && Math.abs(t.left - r.left) < 1.5), `${id} not on a tile's corner (top ${r.top}, tiles ${tiles.slice(0, 12).map((t) => Math.round(t.top))})`);
+  }
+  drag(card('plans').querySelector('.resize-handle'), colStep(), 0, { release: false });
+  const fades = [...card('plans').querySelectorAll('*')].flatMap((el) => el.getAnimations());
+  eq(fades.length, 0, 'animations on the card text');
+  card('plans').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, button: 0, buttons: 0 }));
   editing(false);
 }, once);
 
@@ -531,9 +548,9 @@ test('The keyboard: arrows move a focused card, Shift + arrows step through its 
   key('ArrowUp', true);
   eq([placed().plans.w, placed().plans.h], [2, 12], 'back');
   key('ArrowDown');
-  eq(placed().plans.y, 8, 'moved down');
+  eq(placed().plans.y, 13, 'moved down a block');
   for (let i = 0; i < 80; i++) key('ArrowDown'); // past the screen
-  eq(placed().plans.y, ROWS() - 12, 'stops at the bottom');
+  eq(placed().plans.y, 1 + Math.floor((ROWS() - 12 - 1) / 6) * 6, 'stops at the last block');
   key('ArrowDown', true); // 4 blocks no longer fit
   eq(placed().plans.h, 12, 'grew past the screen');
   checkFits();
