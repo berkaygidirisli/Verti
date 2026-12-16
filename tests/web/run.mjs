@@ -1,7 +1,8 @@
 // Runs the page tests in headless Edge (or Chrome): node tests/web/run.mjs
 // Nothing to install: Node's own web server and WebSocket, and the Edge every Windows PC has. It serves the page
 // (src/Verti.App/wwwroot) and the tests (tests/web), opens tests/web/index.html once per screen and language, and
-// prints what failed. Exit code 1 when anything did.
+// prints what failed. Exit code 1 when anything did. VERTI_TESTS=<text> runs only the tests whose name has it,
+// VERTI_RUNS=portrait,landscape only those runs.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -15,11 +16,13 @@ const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
 };
-const RUNS = [
+const ALL_RUNS = [
   { name: 'portrait', width: 1080, height: 1920, query: '' },
   { name: 'landscape', width: 1920, height: 1080, query: '' },
   { name: 'Turkish', width: 1080, height: 1920, query: '?lang=tr' },
 ];
+const RUNS = ALL_RUNS.filter((r) => !process.env.VERTI_RUNS || process.env.VERTI_RUNS.split(',').includes(r.name));
+const grep = process.env.VERTI_TESTS ? `grep=${encodeURIComponent(process.env.VERTI_TESTS)}` : '';
 
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -95,7 +98,7 @@ async function run({ width, height, query }) {
     // The page gets exactly the monitor's size, as Verti's window does (the headless window's frame takes some).
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const loaded = new Promise((done) => waiting.set('Page.loadEventFired', done));
-    await call('Page.navigate', { url: `${origin}/tests/${query}` });
+    await call('Page.navigate', { url: `${origin}/tests/${query}${grep ? (query ? '&' : '?') + grep : ''}` });
     await loaded;
     const result = await Promise.race([
       call('Runtime.evaluate', { expression: 'window.vertiTests', awaitPromise: true, returnByValue: true }),

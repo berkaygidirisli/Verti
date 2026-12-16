@@ -1,14 +1,30 @@
-// Layout (js/layout.js): loading saved layouts, size limits, fixed rows, snapping, the catalog, pages, dragging, resizing.
+// Layout (js/layout.js): loading saved layouts, card sizes, the grid, snapping, the catalog, pages, dragging, resizing.
 import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
+import { PRESETS } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
 const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
-const IDS = ['clock', 'date', 'greeting', 'calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server'];
-const ROWS = () => (tall() ? 64 : 37); // the height of each orientation's default layout
+const BARE = ['clock', 'date', 'greeting'];
+const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
+const IDS = [...BARE, 'calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', ...MORE];
+const BLOCK = 6; // rows in a block
+// The grid: columns of at least 220 CSS px, rows of 10 (a row gap is 2 rows), as many as fit.
+const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
+const ROWS = () => Math.floor((grid.clientHeight / 10 + 2) / 3);
+const G = () => ({ cols: COLS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 }); // as saveLayout has it
 const once = () => english(); // layout doesn't depend on the language: skip the Turkish run
 
-// The owner's portrait layout (chosen 2026-12-05).
+// The default portrait layout on a 1080 × 1920 screen at 100% (4 columns, 61 rows).
 const TALL = {
+  clock: { x: 0, y: 0, w: 2, h: 5 }, date: { x: 0, y: 5, w: 2, h: 2 }, greeting: { x: 2, y: 5, w: 2, h: 2 },
+  calendar: { x: 0, y: 7, w: 2, h: 12 }, today: { x: 2, y: 7, w: 1, h: 12 }, week: { x: 0, y: 19, w: 4, h: 6 },
+  todo: { x: 3, y: 7, w: 1, h: 12 }, plans: { x: 0, y: 25, w: 1, h: 12 }, music: { x: 2, y: 25, w: 2, h: 12 },
+  photos: { x: 0, y: 37, w: 2, h: 12 }, pc: { x: 1, y: 25, w: 1, h: 12 }, server: { x: 2, y: 37, w: 1, h: 12 },
+  hydration: { x: 3, y: 37, w: 1, h: 12 }, subscriptions: { x: 0, y: 49, w: 1, h: 12 }, finance: { x: 1, y: 49, w: 1, h: 12 },
+  diet: { x: 2, y: 49, w: 1, h: 12 }, astrology: { x: 3, y: 49, w: 1, h: 12 },
+};
+// The owner's portrait layout as saved before the grid followed the page (4 columns, 64 rows: no `grid` in the file).
+const OLD_TALL = {
   clock: { x: 0, y: 0, w: 2, h: 5 }, date: { x: 0, y: 5, w: 2, h: 2 }, greeting: { x: 2, y: 5, w: 2, h: 2 },
   calendar: { x: 0, y: 7, w: 2, h: 13 }, today: { x: 2, y: 7, w: 2, h: 13 }, week: { x: 0, y: 20, w: 4, h: 10 },
   todo: { x: 0, y: 30, w: 2, h: 11 }, plans: { x: 2, y: 30, w: 2, h: 11 }, music: { x: 0, y: 41, w: 2, h: 12 },
@@ -30,13 +46,16 @@ function placed() {
   }
   return out;
 }
+/** Is w × h one of the card's sizes (columns × blocks, no wider than the screen)? */
+const isSize = (id, { w, h }) => PRESETS[id].sizes.some(([pw, b]) => Math.min(pw, COLS()) === w && b * BLOCK === h);
 
-/** Every shown card inside the 4 columns and the screen's rows, and no two overlapping. */
+/** Every shown card inside the columns and the screen's rows, at one of its sizes, and no two overlapping. */
 function checkFits(p = placed()) {
   const shown = Object.entries(p).filter(([, i]) => !i.hidden);
   for (const [id, i] of shown) {
-    ok(i.x >= 0 && i.x + i.w <= 4, `${id} is outside the columns`);
+    ok(i.x >= 0 && i.x + i.w <= COLS(), `${id} is outside the columns (${i.x} + ${i.w} of ${COLS()})`);
     ok(i.y >= 0 && i.y + i.h <= ROWS(), `${id} runs past the bottom (row ${i.y + i.h} of ${ROWS()})`);
+    ok(BARE.includes(id) || isSize(id, i), `${id} is ${i.w} × ${i.h}, not one of its sizes`);
   }
   for (const [a, i] of shown) {
     for (const [b, j] of shown) {
@@ -44,6 +63,9 @@ function checkFits(p = placed()) {
     }
   }
 }
+/** A layout in this grid's units, as the page saves it. */
+const saved = (layout, skip = [], extra = {}) => ({ page: 0, grid: G(), pages: [{ items: list(layout, skip, extra) }] });
+const list = (layout, skip = [], extra = {}) => Object.entries(layout).filter(([id]) => !skip.includes(id)).map(([id, i]) => ({ id, ...i, ...extra[id] }));
 
 const load = (saved) => host('layout', { saved });
 const editing = (edit) => host('mode', { edit, attach: '' });
@@ -61,28 +83,45 @@ function drag(from, dx, dy, { release = true } = {}) {
   for (let i = 1; i <= 5; i++) held.dispatchEvent(new PointerEvent('pointermove', at(x + (dx * i) / 5, y + (dy * i) / 5)));
   if (release) held.dispatchEvent(new PointerEvent('pointerup', at(x + dx, y + dy, 0)));
 }
+// One column and one row, in screen pixels: in layout mode the grid is drawn smaller (its `scale`).
+const zoom = () => Number(grid.style.scale || 1);
 const colStep = () => {
   const gap = parseFloat(getComputedStyle(grid).columnGap);
-  return (grid.clientWidth - 3 * gap) / 4 + gap;
+  return ((grid.clientWidth - (COLS() - 1) * gap) / COLS() + gap) * zoom();
 };
-const rowStep = () => parseFloat(getComputedStyle(grid).gridAutoRows) + parseFloat(getComputedStyle(grid).rowGap);
+const rowStep = () => (parseFloat(getComputedStyle(grid).gridAutoRows) + parseFloat(getComputedStyle(grid).rowGap)) * zoom();
 
-test('Default layout: every card on screen, none overlapping, filling the rows', () => {
+test('Default layout: every card on screen at one of its sizes, none overlapping, filling the rows', () => {
   load(null);
   const p = placed();
   checkFits(p);
-  eq(Math.max(...Object.values(p).map((i) => i.y + i.h)), ROWS(), 'bottom row');
+  const bottom = Math.max(...Object.values(p).filter((i) => !i.hidden).map((i) => i.y + i.h));
+  ok(ROWS() - bottom < BLOCK, `${ROWS() - bottom} empty rows at the bottom`);
 }, once);
 
-test("Default portrait layout is the owner's", () => {
+test('Default portrait layout', () => {
   load(null);
+  eq([COLS(), ROWS()], [4, 61], 'grid');
   eq(placed(), TALL, 'layout');
 }, () => once() && tall());
 
+test('A layout from before (no grid in the file) comes onto this grid: every card kept, at one of its sizes', () => {
+  still();
+  load({ page: 0, pages: [{ items: list(OLD_TALL) }] });
+  checkFits();
+  const on = new Set(pagesShown().flat());
+  for (const id of Object.keys(OLD_TALL)) ok(on.has(id), `${id} lost`);
+  const p = placed();
+  eq([p.calendar.x, p.week.x, p.week.w, p.photos.x], [0, 0, 4, 2], 'columns');
+}, () => once() && tall());
+
 test('A v1.0 layout (no clock, date, greeting items) gets them on top, the cards below', () => {
-  const old = Object.entries(TALL).filter(([id]) => !['clock', 'date', 'greeting'].includes(id)).map(([id, i]) => ({ id, ...i, y: i.y - 7 }));
+  const old = list(OLD_TALL, BARE).map((i) => ({ ...i, y: i.y - 7 }));
   load(old);
-  eq(placed(), TALL, 'layout');
+  checkFits();
+  const p = placed();
+  eq([p.clock, p.date, p.greeting], [TALL.clock, TALL.date, TALL.greeting], 'top');
+  for (const [id, i] of Object.entries(p)) ok(BARE.includes(id) || i.hidden || i.y >= 7, `${id} at row ${i.y}`);
 }, () => once() && tall());
 
 test('Bad numbers and unknown cards in a saved layout are fixed', () => {
@@ -91,83 +130,102 @@ test('Bad numbers and unknown cards in a saved layout are fixed', () => {
   ok(!grid.querySelector('[data-widget="nope"]'), 'an unknown card was added');
   ok(!card('calendar').hidden, 'calendar missing');
   for (const id of IDS) ok(!card(id).hidden || $('catalog').querySelector(`[data-widget="${id}"]`), `${id} is neither shown nor in the catalog`);
+  load({ page: 0, grid: { cols: 'x', row: -1 }, pages: [{ items: [{ id: 'todo', x: 0, y: 7, w: 1, h: 12 }] }] });
+  checkFits();
 }, once);
 
-test('A card new in this version goes into free space, or stays in the catalog when there is none', () => {
-  // The saved layout has no server card: its spot is free, so it goes there.
-  const saved = Object.entries(TALL).filter(([id]) => id !== 'server').map(([id, i]) => ({ id, ...i }));
-  load(saved);
+test('A card new in this version goes into free space', () => {
+  load(list(OLD_TALL, ['server']));
   ok(!card('server').hidden, 'server not placed in the free space');
   checkFits();
-  // Here This PC fills that row: no room, so it waits in the catalog, and the rest stays as saved.
-  load(saved.map((i) => (i.id === 'pc' ? { ...i, w: 4 } : i)));
-  ok(card('server').hidden && $('catalog').querySelector('[data-widget="server"]'), 'server not in the catalog of a full layout');
-  eq(placed().pc, { x: 0, y: 53, w: 4, h: 11 }, 'This PC');
 }, () => once() && tall());
 
-test('A card saved too small grows to its smallest size', () => {
-  load([{ id: 'calendar', x: 0, y: 7, w: 1, h: 1 }, { id: 'music', x: 1, y: 7, w: 1, h: 1 }]);
+test('A card saved at a size it does not have takes its nearest size', () => {
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'calendar', x: 0, y: 7, w: 1, h: 1 }, { id: 'music', x: 1, y: 7, w: 1, h: 1 }, { id: 'todo', x: 2, y: 7, w: 2, h: 15 }] }] });
   checkFits();
-  ok(size('calendar').width >= 299 && size('calendar').height >= 299, `calendar is ${size('calendar').width} × ${size('calendar').height}`);
-  ok(size('music').width >= 399 && size('music').height >= 299, `music is ${size('music').width} × ${size('music').height}`);
+  const p = placed();
+  eq([p.calendar.w, p.calendar.h, p.music.w, p.music.h, p.todo.w, p.todo.h], [1, 12, 1, 6, 2, 12], 'sizes');
 }, once);
 
 test('A layout taller than the screen is fitted to it', () => {
-  const cols = tall() ? 2 : 4; // the smallest sizes fit side by side, not in two columns of a wide screen
+  const cols = tall() ? 2 : 4;
   load(IDS.map((id, i) => ({ id, x: (i % cols) * (4 / cols), y: i * 20, w: 4 / cols, h: 20 })));
   checkFits();
 }, once);
 
+test('Saving remembers the grid; a layout comes back as saved', () => {
+  load(saved(TALL));
+  editing(true);
+  card('server').querySelector('.card-hide').click();
+  const s = lastSent('saveLayout');
+  eq(s.grid, G(), 'grid');
+  load(s);
+  eq(placed(), { ...TALL, server: { ...placed().server, hidden: true } }, 'layout');
+  editing(false);
+}, () => once() && tall());
+
+test('Another grid (Size, scaling, monitor) refits the layout without saving; going back brings it back', async () => {
+  load(saved(TALL));
+  const from = sent.length;
+  grid.style.maxWidth = '700px'; // 3 columns
+  await wait(100);
+  eq(COLS(), 3, 'columns');
+  checkFits();
+  grid.style.maxWidth = '';
+  await wait(100);
+  eq(placed(), TALL, 'layout after going back');
+  eq(saves(from).length, 0, 'layouts saved');
+}, () => once() && tall());
+
 test('Snapping off: a card stays where it was put; turning snapping on packs the cards without saving', () => {
-  const gap = { ...TALL, pc: { ...TALL.pc, y: 55, h: 9 }, server: { ...TALL.server, y: 55, h: 9 } };
-  load(Object.entries(gap).map(([id, i]) => ({ id, ...i })));
-  eq(placed().pc.y, 55, 'pc row with snapping off');
+  const few = { clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, calendar: { ...TALL.calendar, y: 9 } };
+  load(saved(few));
+  eq(placed().calendar.y, 9, 'calendar row with snapping off');
   const from = sent.length;
   host('settings', { snapCards: true });
-  eq(placed().pc.y, 53, 'pc row with snapping on');
+  eq(placed().calendar.y, 7, 'calendar row with snapping on');
   eq(saves(from).length, 0, 'layouts saved');
   host('settings', { snapCards: false });
 }, () => once() && tall());
 
 test("Snapping on at start-up doesn't overwrite the saved layout", () => {
-  // As at start: the default layout is on screen, then the settings arrive, then the saved layout.
   const from = sent.length;
   load(null);
   host('settings', { snapCards: true });
-  load(Object.entries(TALL).map(([id, i]) => ({ id, ...i })));
+  load(saved(TALL));
   eq(saves(from).length, 0, 'layouts saved');
   host('settings', { snapCards: false });
 }, once);
 
 test('Remove a card with its ×, add it back from the catalog', () => {
   load(null);
+  const on = IDS.filter((id) => !card(id).hidden);
   editing(true);
   card('server').querySelector('.card-hide').click();
   ok(card('server').hidden, 'server still shown');
-  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), IDS.filter((id) => id !== 'server').sort(), 'saved page');
+  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), on.filter((id) => id !== 'server').sort(), 'saved page');
   ok(!$('catalog').querySelector('button[data-widget="calendar"]'), 'a card on the page is in the catalog');
   const back = $('catalog').querySelector('button[data-widget="server"]');
   ok(back, 'server not in the catalog');
   back.click();
   ok(!card('server').hidden, 'server not back');
   checkFits();
-  ok(size('server').height >= 199, 'server came back smaller than its smallest size');
   editing(false);
 }, once);
 
 test('Drag a card into free space', () => {
-  load(Object.entries(TALL).map(([id, i]) => ({ id, ...i, hidden: id === 'server' })));
+  load(saved(TALL, ['server']));
   editing(true);
   const from = sent.length;
-  drag(card('pc').querySelector('.grip'), colStep() * 2, 0);
-  eq(placed().pc.x, 2, 'pc column');
-  eq(saves(from).at(-1)?.pages[0].items.find((i) => i.id === 'pc').x, 2, 'saved pc column');
+  drag(card('hydration').querySelector('.grip'), -colStep(), 0);
+  eq(placed().hydration.x, 2, 'hydration column');
+  eq(saves(from).at(-1)?.pages[0].items.find((i) => i.id === 'hydration').x, 2, 'saved hydration column');
   checkFits();
   editing(false);
 }, () => once() && tall());
 
 test("A drop that doesn't fit is refused, and the hint says so", () => {
-  load(null);
+  load(saved(TALL));
   const before = placed();
   editing(true);
   drag(card('calendar').querySelector('.grip'), 0, rowStep() * 6, { release: false });
@@ -177,16 +235,31 @@ test("A drop that doesn't fit is refused, and the hint says so", () => {
   editing(false);
 }, () => once() && tall());
 
-test('Resizing stops at the largest and smallest size', () => {
-  load(null);
+test('Resizing snaps to the card sizes; the clock stops at its largest', () => {
+  load(saved({ clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, plans: { x: 0, y: 7, w: 1, h: 12 } }));
   editing(true);
   drag(card('clock').querySelector('.resize-handle'), 0, 2000);
-  ok(size('clock').height <= 260 + rowStep() * 3, `clock grew to ${size('clock').height}px`);
-  drag(card('calendar').querySelector('.resize-handle'), -2000, -2000);
-  ok(size('calendar').height >= 299 && size('calendar').width >= 299, `calendar shrank to ${size('calendar').width} × ${size('calendar').height}`);
+  ok(size('clock').height / zoom() <= 260 + 30, `clock grew to ${size('clock').height / zoom()}px`);
+  drag(card('plans').querySelector('.resize-handle'), colStep(), rowStep() * 3); // a bit past 2 × 2 blocks
+  eq([placed().plans.w, placed().plans.h], [2, 12], 'plans after growing');
+  drag(card('plans').querySelector('.resize-handle'), -2000, -2000);
+  eq([placed().plans.w, placed().plans.h], [1, 6], 'plans after shrinking');
   checkFits();
   editing(false);
 }, once);
+
+test('Layout mode draws the grid smaller under the banner; the cards keep their size', async () => {
+  load(saved(TALL));
+  const was = [card('calendar').offsetWidth, card('calendar').offsetHeight];
+  editing(true);
+  await wait(100);
+  ok(zoom() < 1, 'grid not drawn smaller');
+  eq([card('calendar').offsetWidth, card('calendar').offsetHeight], was, 'calendar size in layout mode');
+  ok(card('calendar').getBoundingClientRect().top >= $('editBanner').getBoundingClientRect().bottom, 'calendar under the banner');
+  editing(false);
+  await wait(50);
+  eq(zoom(), 1, 'grid after layout mode');
+}, () => once() && tall());
 
 test('Leaving layout mode mid-drag puts the card back', () => {
   load(null);
@@ -209,28 +282,29 @@ test("The banner's buttons align the selected clock", () => {
   $('alignTools').querySelector('[data-align="center"]').click();
   $('alignTools').querySelector('[data-valign="bottom"]').click();
   eq([card('clock').dataset.align, card('clock').dataset.valign], ['center', 'bottom'], 'clock alignment');
-  const saved = lastSent('saveLayout').pages[0].items.find((i) => i.id === 'clock');
-  eq([saved.align, saved.valign], ['center', 'bottom'], 'saved alignment');
+  const s = lastSent('saveLayout').pages[0].items.find((i) => i.id === 'clock');
+  eq([s.align, s.valign], ['center', 'bottom'], 'saved alignment');
   editing(false);
 }, once);
 
 // ---------- Pages ----------
 
-const tallList = (skip = []) => Object.entries(TALL).filter(([id]) => !skip.includes(id)).map(([id, i]) => ({ id, ...i }));
 const shown = () => IDS.filter((id) => !card(id).hidden);
 const dots = () => [...$('pageDots').querySelectorAll('button')];
 const current = () => dots().findIndex((b) => b.getAttribute('aria-current') === 'page');
-/** Two pages: page 1 the owner's layout without music, page 2 the clock and music. */
-const twoPages = (page = 0) => load({ page, pages: [{ items: tallList(['music']) }, { items: [
+/** The cards on each page, from the last save (or the screen when there is one page). */
+const pagesShown = () => (dots().length > 1 ? lastSent('saveLayout').pages.map((p) => p.items.map((i) => i.id)) : [shown()]);
+/** Two pages: page 1 the default without music and the v2 cards, page 2 the clock and music. */
+const twoPages = (page = 0) => load({ page, grid: G(), pages: [{ items: list(TALL, ['music', ...MORE]) }, { items: [
   { id: 'clock', x: 0, y: 0, w: 2, h: 5 }, { id: 'music', x: 0, y: 7, w: 2, h: 12 }] }] });
-/** The wheel over Verti as wallpaper at CSS pixel (x, y), as the host sends it. */
 /** Page turns without the slide, so a test sees the new page at once (the harness turns animations back on). */
 const still = () => host('settings', { animations: false });
+/** The wheel over Verti as wallpaper at CSS pixel (x, y), as the host sends it. */
 const wheel = (x, y, delta, horizontal = false) => host('wheel', { x: x * devicePixelRatio, y: y * devicePixelRatio, delta, horizontal });
 
 test('A card with no room on the page makes a new page; removing its last card removes the page', () => {
   still();
-  load(tallList(['server']).map((i) => (i.id === 'pc' ? { ...i, w: 4 } : i))); // full: no room for the server
+  load(saved(TALL, ['server'], { hydration: { x: 2, w: 2 } })); // full: no room for the server
   ok($('pageDots').hidden, 'dots with one page');
   editing(true);
   $('catalog').querySelector('button[data-widget="server"]').click();
@@ -238,8 +312,8 @@ test('A card with no room on the page makes a new page; removing its last card r
   eq([$('bannerNote').hidden, $('bannerNote').textContent], [false, 'Added on a new page (2)'], 'banner note');
   eq([dots().length, current()], [2, 1], 'dots');
   ok(!document.querySelector('.page-edge.prev').hidden && document.querySelector('.page-edge.next').hidden, 'edge buttons');
-  const saved = lastSent('saveLayout');
-  eq([saved.page, saved.pages.length, saved.pages[1].items.map((i) => i.id).sort()], [1, 2, ['clock', 'date', 'server']], 'saved pages');
+  const s = lastSent('saveLayout');
+  eq([s.page, s.pages.length, s.pages[1].items.map((i) => i.id).sort()], [1, 2, ['clock', 'date', 'server']], 'saved pages');
   card('server').querySelector('.card-hide').click();
   eq([lastSent('saveLayout').page, lastSent('saveLayout').pages.length], [0, 1], 'saved after removing');
   ok($('pageDots').hidden && !card('calendar').hidden, 'not back on page 1');
@@ -248,14 +322,13 @@ test('A card with no room on the page makes a new page; removing its last card r
 
 test('Saved pages: the page on screen comes back, a card is on one page only, empty pages go', () => {
   still();
-  load({ page: 1, pages: [{ items: tallList(['music']) }, { items: [] }, { items: [{ id: 'music', x: 0, y: 7, w: 2, h: 12 }, { id: 'calendar', x: 2, y: 7, w: 2, h: 13 }, { id: 'clock', x: 0, y: 0, w: 2, h: 5 }] }] });
+  load({ page: 1, grid: G(), pages: [{ items: list(TALL, ['music']) }, { items: [] }, { items: [{ id: 'music', x: 0, y: 7, w: 2, h: 12 }, { id: 'calendar', x: 2, y: 7, w: 2, h: 12 }, { id: 'clock', x: 0, y: 0, w: 2, h: 5 }] }] });
   eq([dots().length, current()], [2, 1], 'pages');
   eq(shown(), ['clock', 'music'], 'cards on page 2');
   dots()[0].click();
   ok(!card('calendar').hidden && card('music').hidden, 'page 1 not shown');
   eq(lastSent('saveLayout').page, 0, 'page saved');
 }, () => once() && tall());
-
 test('The wheel turns pages over empty space and scrolls cards; one gesture turns one page', async () => {
   still();
   twoPages();
@@ -318,62 +391,63 @@ test('This PC at its smallest is its meters with no empty space below, and shows
   const meters = pc.querySelector('.meters');
   const list = pc.querySelector('.item-list');
   const empty = () => pc.getBoundingClientRect().bottom - Math.max(...[...pc.querySelectorAll('.meter')].map((m) => m.getBoundingClientRect().bottom));
-  load([{ id: 'pc', x: 0, y: 7, w: 2, h: 1 }]); // grows to its smallest
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'pc', x: 0, y: 7, w: 1, h: 6 }] }] }); // 1 × 1
   await wait(50);
-  ok(size('pc').height <= 230, `This PC's smallest height is ${size('pc').height}px`);
   ok(meters.scrollHeight <= meters.clientHeight + 1, 'the meters are cut off at the smallest size');
   ok(empty() <= 40, `${Math.round(empty())}px under the last meter at the smallest size`);
   eq(getComputedStyle(list).display, 'none', 'the process list shown in a short card');
-  load([{ id: 'pc', x: 0, y: 7, w: 2, h: tall() ? 15 : 22 }]); // about 380px
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'pc', x: 0, y: 7, w: 1, h: 12 }] }] }); // 1 × 2
   await wait(50);
   ok(getComputedStyle(list).display !== 'none', `no process list at ${size('pc').height}px`);
   ok(meters.scrollHeight <= meters.clientHeight + 1, 'the process list overflows when it shows');
-  host('layout', { saved: null });
 }, once);
 
 test('The month fits the calendar card, the device lists scroll, and a card under the Settings button keeps clear of it', () => {
-  host('layout', { saved: null });
+  load(null);
   const cal = card('calendar');
   ok(cal.scrollHeight <= cal.clientHeight + 1, `the calendar is cut off: ${cal.scrollHeight}px in ${cal.clientHeight}px`);
   eq(getComputedStyle(card('pc').querySelector('.meters')).overflowY, 'auto', 'This PC list');
-  load({ page: 0, pages: [{ items: [{ id: 'calendar', x: 2, y: 0, w: 2, h: 13 }] }] });
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'calendar', x: COLS() - 2, y: 0, w: 2, h: 12 }] }] });
   ok(card('calendar').classList.contains('by-gear'), 'calendar in the top-right corner not kept clear of the Settings button');
-  host('layout', { saved: null });
 }, once);
 
 test('Landscape: a new page keeps the clock and date too', () => {
   still();
   load(null);
-  const items = Object.entries(placed()).filter(([id]) => id !== 'server').map(([id, i]) => ({ id, ...i, ...(id === 'pc' ? { w: 2 } : {}) }));
-  load({ page: 0, pages: [{ items }] }); // full: no room for the server
+  const items = Object.entries(placed()).filter(([id, i]) => id !== 'server' && !i.hidden).map(([id, i]) => ({ id, ...i, ...(id === 'pc' ? { w: 2 } : {}) }));
+  load({ page: 0, grid: G(), pages: [{ items }] }); // full: no room for the server
   editing(true);
   $('catalog').querySelector('button[data-widget="server"]').click();
-  eq(Object.entries(placed()).filter(([, i]) => !i.hidden).map(([id]) => id), ['clock', 'date', 'server'], 'cards on the new page');
+  eq(shown(), ['clock', 'date', 'server'], 'cards on the new page');
   card('server').querySelector('.card-hide').click();
   editing(false);
 }, () => once() && !tall());
 
-test('The keyboard: arrows move a focused card, Shift + arrows resize it, a step that does not fit is refused', () => {
+test('The keyboard: arrows move a focused card, Shift + arrows step through its sizes, a step that does not fit is refused', () => {
   still();
-  load(null);
+  load(saved({ clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, plans: { x: 0, y: 7, w: 1, h: 12 } }));
   editing(true);
-  card('pc').querySelector('.card-hide').click(); // room below the to-do's column
-  const c = card('todo');
+  const c = card('plans');
   eq(c.tabIndex, 0, 'card focusable in layout mode');
   const key = (k, shiftKey = false) => c.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
-  const start = placed().todo;
   key('ArrowDown', true);
-  eq(placed().todo.h, start.h + 1, 'taller');
-  eq(lastSent('saveLayout').pages[0].items.find((i) => i.id === 'todo').h, start.h + 1, 'saved');
+  eq([placed().plans.w, placed().plans.h], [2, 12], 'next size');
+  eq(lastSent('saveLayout').pages[0].items.find((i) => i.id === 'plans').w, 2, 'saved');
+  key('ArrowDown', true);
+  eq([placed().plans.w, placed().plans.h], [2, 24], 'largest');
   key('ArrowUp', true);
-  eq(placed().todo.h, start.h, 'back');
-  for (let i = 0; i < 80; i++) key('ArrowDown', true); // past the screen
+  eq([placed().plans.w, placed().plans.h], [2, 12], 'back');
+  key('ArrowDown');
+  eq(placed().plans.y, 8, 'moved down');
+  for (let i = 0; i < 80; i++) key('ArrowDown'); // past the screen
+  eq(placed().plans.y, ROWS() - 12, 'stops at the bottom');
+  key('ArrowDown', true); // 4 blocks no longer fit
+  eq(placed().plans.h, 12, 'grew past the screen');
   checkFits();
-  ok(placed().todo.h < start.h + 80, 'grew past the screen');
   load(null);
   editing(false);
   eq(c.tabIndex, -1, 'card out of the tab order on the wallpaper');
-}, () => once() && tall());
+}, once);
 
 test('The open catalog covers no card: the cards keep below the banner', async () => {
   editing(true);
@@ -386,11 +460,11 @@ test('The open catalog covers no card: the cards keep below the banner', async (
   editing(false);
 });
 
-test('The catalog says what each card is for and how wide it comes in', () => {
+test('The catalog says what each card is for and the size it comes in', () => {
   twoPages(1);
   editing(true);
   const hydration = $('catalog').querySelector('button[data-widget="hydration"]');
-  eq(hydration.querySelector('small').textContent, 'Water today against a goal, half width', 'description');
+  eq(hydration.querySelector('small').textContent, 'Water today against a goal, 1 × 2', 'description');
   eq(hydration.getAttribute('aria-label'), 'Add Hydration', 'name');
   editing(false);
 }, () => once() && tall());
@@ -410,20 +484,17 @@ test('The first time there are pages, a hint says how to turn them; only once', 
 
 test("Cards that don't fit even at their smallest go onto a new page, not off the screen", () => {
   still();
-  // Saved on a bigger screen: grown to their smallest, the cards run past the bottom.
-  const full = [
-    { id: 'date', x: 0, y: 0, w: 2, h: 1 }, { id: 'greeting', x: 2, y: 0, w: 1, h: 1 }, { id: 'calendar', x: 3, y: 0, w: 1, h: 25 },
-    { id: 'pc', x: 0, y: 1, w: 1, h: 15 }, { id: 'todo', x: 1, y: 1, w: 2, h: 30 }, { id: 'hydration', x: 0, y: 16, w: 1, h: 19 },
-    { id: 'today', x: 1, y: 31, w: 3, h: 16 }, { id: 'photos', x: 0, y: 47, w: 3, h: 7 },
-  ];
-  load({ page: 0, pages: [{ items: full }] });
+  // One column of 11 cards at their smallest (66 rows) on a screen of 61.
+  const stack = ['today', 'todo', 'plans', 'diet', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology'];
+  const full = [{ id: 'date', x: 1, y: 0, w: 2, h: 2 }, ...stack.map((id, n) => ({ id, x: 0, y: n * 6, w: 1, h: 6 }))];
+  load({ page: 0, grid: G(), pages: [{ items: full }] });
   for (const c of grid.querySelectorAll('.card:not([hidden])')) ok(c.getBoundingClientRect().bottom <= innerHeight, `${c.dataset.widget} off the screen`);
   eq(dots().length, 2, 'pages');
   // Verti starts on the page it was on, though a spilled page now comes before it; a spilled page keeps the date.
-  load({ page: 1, pages: [{ items: full }, { items: [{ id: 'music', x: 0, y: 0, w: 2, h: 12 }] }] });
+  load({ page: 1, grid: G(), pages: [{ items: full }, { items: [{ id: 'music', x: 0, y: 0, w: 2, h: 12 }] }] });
   eq([dots().length, current()], [3, 2], 'page on screen');
   ok(!card('music').hidden, 'not on the page it was on');
-  load({ page: 0, pages: [{ items: full }] });
+  load({ page: 0, grid: G(), pages: [{ items: full }] });
   dots()[1].click();
-  ok(!card('date').hidden && card('calendar').hidden, 'spilled page without the date');
+  ok(!card('date').hidden && card('today').hidden, 'spilled page without the date');
 }, () => once() && tall());

@@ -18,7 +18,7 @@ import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
-import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from './layout.js';
+import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage, fitEditing } from './layout.js';
 import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
 import { initPickers, closePickers, pickerOpen } from './pickers.js';
@@ -344,10 +344,9 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 
 // ---------- Edit mode ----------
 
-// The banner grows with the catalog, the alignment row and notes; the cards keep below it (app.css: --banner-h).
-new ResizeObserver(() => {
-  document.body.style.setProperty('--banner-h', `${Math.ceil($('editBanner').getBoundingClientRect().height)}px`);
-}).observe($('editBanner'));
+// The banner grows with the catalog, the alignment row and notes; the grid is drawn smaller to stay below it.
+const fitBanner = () => fitEditing(Math.ceil($('editBanner').getBoundingClientRect().height));
+new ResizeObserver(fitBanner).observe($('editBanner'));
 
 function setMode({ edit, attach }) {
   // Back to wallpaper (or into layout mode): a field left focused would not ask for the keys again when clicked.
@@ -357,6 +356,7 @@ function setMode({ edit, attach }) {
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
+  fitBanner();
   for (const card of document.querySelectorAll('main .card')) card.tabIndex = edit ? 0 : -1; // arrow keys move a focused card (layout.js)
 }
 bridge.on('mode', setMode);

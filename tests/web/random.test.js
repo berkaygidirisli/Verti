@@ -2,9 +2,12 @@
 // is checked for cards off the screen or on top of each other, content cut off at a card's edge, a crowded card
 // header, and (portrait) text under 14px. The seed is fixed, so a failure can be reproduced.
 import { test, host, eq, tall, english, $ } from './harness.js';
+import { PRESETS } from '/js/layout.js';
 
-const COLS = 4;
-const ROWS = () => (tall() ? 64 : 37);
+const grid = document.querySelector('.grid');
+const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
+const ROWS = () => Math.floor((grid.clientHeight / 10 + 2) / 3);
+const G = () => ({ cols: COLS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 });
 const CARDS = ['calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
 const BARE = ['clock', 'date', 'greeting'];
 
@@ -22,16 +25,17 @@ function randomLayout(rnd) {
   const bare = BARE.filter(() => rnd() < 0.8);
   const pages = [];
   let taken = [];
-  const free = (it) => it.x + it.w <= COLS && it.y + it.h <= ROWS()
+  const free = (it) => it.x + it.w <= COLS() && it.y + it.h <= ROWS()
     && !taken.some((o) => it.x < o.x + o.w && o.x < it.x + it.w && it.y < o.y + o.h && o.y < it.y + it.h);
   const place = (it) => {
-    for (let y = 0; y + it.h <= ROWS(); y++) for (let x = 0; x + it.w <= COLS; x++) if (free({ ...it, x, y })) return { ...it, x, y };
+    for (let y = 0; y + it.h <= ROWS(); y++) for (let x = 0; x + it.w <= COLS(); x++) if (free({ ...it, x, y })) return { ...it, x, y };
     return null;
   };
   let items = [];
   for (const id of [...bare, ...order]) {
+    const preset = PRESETS[id]?.sizes[int(0, PRESETS[id].sizes.length - 1)];
     const size = id === 'clock' ? { w: int(1, 4), h: int(3, 9) } : BARE.includes(id) ? { w: int(1, 4), h: int(1, 5) }
-      : { w: int(1, 4), h: int(6, Math.min(30, ROWS())) };
+      : { w: Math.min(preset[0], COLS()), h: preset[1] * 6 }; // one of the card's sizes (columns × blocks of 6 rows)
     let it = place({ id, ...size });
     if (!it) {
       pages.push({ items });
@@ -147,7 +151,7 @@ test('Random layouts: nothing off the screen, overlapping, cut off or too small'
   for (let n = 0; n < 25; n++) {
     const pages = randomLayout(rnd);
     for (let p = 0; p < pages.length; p++) {
-      host('layout', { saved: { page: p, pages } });
+      host('layout', { saved: { page: p, grid: G(), pages } });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       found.push(...problems(`#${n} page ${p + 1}:`));
     }

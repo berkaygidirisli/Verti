@@ -253,14 +253,18 @@ The hotkey (Win + Shift + D, changeable in Settings) arrives as `WM_HOTKEY` in `
 normal topmost window, so it gets the mouse directly. The page gets `mode { edit: true }` and shows the banner,
 drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again re-attaches it.
 
-`js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h }` in grid units. The cards
+`js/layout.js` keeps the cards on a grid whose units follow the page's text: columns at least **220 CSS px** wide and
+rows of **10 CSS px** (a row gap is two rows), as many as fit the screen. Windows scaling and Verti's Size zoom the
+page, so they zoom the cards with their content: zoomed in, fewer cards fit; zoomed out, more do. Each card is
+`{ id, x, y, w, h }` in grid units. The cards
 are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock, date and
-greeting can be on any. The pages go to the host as `saveLayout { page, pages }`, which stores them **per monitor
+greeting can be on any. The pages go to the host as `saveLayout { page, grid, pages }` (`grid` is `{ cols, row }`, the
+grid it was made on), which stores them **per monitor
 and orientation**. If no saved layout exists, a default is used (one page): `TALL` for portrait, `WIDE` for
-landscape. A file from before pages (one list) becomes page 1.
+landscape, each packed for the grid at hand (cards that don't fit wait in the catalog). A file from before pages (one list) becomes page 1.
 
 × takes a card off its page, back into the **catalog** (the banner's "Add card", grouped by category). A card added
-from the catalog goes into free space on the page on screen, at its smallest; with no room, a new page is made for
+from the catalog goes into free space on the page on screen, at the size it comes in at; with no room, a new page is made for
 it. A page whose last item is removed goes away. Pages turn only when the owner turns them: the edge buttons (they
 fade in near the screen's sides), the dots at the bottom, the wheel over empty space (over a card it scrolls the
 card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which the host forwards as `wheel` with
@@ -271,14 +275,19 @@ when its card isn't on screen (YouTube's player must stay visible). My music kee
 lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart. Its library is a playlist by default (every song in one list, newest added first; also by title, artist,
 album or year), or grouped by artist, album, genre or folder; the host reads genre and year with the other tags.
 
-The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
-stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
-clock, date and greeting a largest (`SIZES`, in CSS pixels, turned into columns and rows for the screen at hand), so
-no card gets too small to read; while resizing, the card itself stops at them. A move or resize that would push a card past the bottom is refused: the drop hint
-says "Doesn't fit" and the card goes back on release. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
-loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, its gaps closed if it
-still doesn't fit, then the roomiest cards in the overflowing columns trimmed. A card the saved layout doesn't have
-yet (a new card in a new version; only for files from before pages) comes in at its smallest in the first free
+Each card has a few **sizes** (`PRESETS`: columns × blocks, a block being 6 rows, 160 px; e.g. Plans 1 × 1, 1 × 2,
+2 × 2, 2 × 4), and resizing snaps to the nearest one (Shift + arrows step through them); each size is drawn to be
+filled. The clock, date and greeting are free-size between a smallest and a largest (`SIZES`, in CSS pixels). A move
+or resize that would push a card past the bottom is refused: the drop hint says "Doesn't fit" and the card goes back
+on release. A saved layout that breaks these rules is fixed when it loads (`toScreen`): each card at its nearest
+size, its gaps closed if it is too tall, then the biggest cards in the overflowing columns stepped down a size; what
+still doesn't fit goes onto pages after it (`spill`). A layout saved on another grid (another Size, scaling or
+monitor; a file without `grid` is from the old 4-column grid with 64 rows tall or 37 wide) is scaled to this one:
+columns by their count, rows by their height. When the grid changes while Verti runs (the Size setting, Windows
+scaling, the taskbar), the layout is fitted again from the arrangement as loaded or last saved, without saving, so
+going back brings it back. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
+keep their sizes. A card the saved layout doesn't have
+yet (a new card in a new version; only for files from before pages) comes in at its catalog size in the first free
 spot, or waits in the catalog.
 
 With **snapping** on (Settings → Layout, `snapCards`, off by default), cards float up to fill gaps; off, a card stays where it is dropped, and one dropped onto others pushes only those down (`compact`).

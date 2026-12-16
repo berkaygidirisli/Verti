@@ -1,31 +1,52 @@
-// Widget grid. Each card has { id, x, y, w, h, hidden? } in grid units: 4 columns, and a fixed number of rows per
-// orientation (ROWS) that always fills the screen, so a card's size never depends on the other cards.
-// Every widget has a smallest size (and the bare items a largest), in CSS pixels (SIZES), so none gets too small to read.
+// Widget grid, in units that follow the page's text: columns of at least COL_MIN CSS pixels and rows of ROW CSS
+// pixels, as many as fit the screen. Windows scaling and Verti's Size zoom the page, so they zoom the cards with their
+// content: zoomed in, fewer cards fit (the rest go to the next page); zoomed out, more do.
+// Each card has a few sizes (PRESETS, columns × blocks), and resizing snaps between them; each size is drawn to be
+// filled exactly (app.css). The clock, date and greeting are bare items (no card around them), sized freely between
+// SIZES' smallest and largest.
+// Each item is { id, x, y, w, h, hidden? } in grid units.
 // In layout mode (Win + Shift + D): drag a card's header to move it, drag its corner handle to resize it,
-// x takes it off the page, back into the banner's catalog ("Add card"). The clock, date and greeting are bare items
-// (no card around them): dragged anywhere, their text follows their size (app.css); clicking one selects it for the
-// banner's alignment and remove buttons.
+// x takes it off the page, back into the banner's catalog ("Add card"). The clock, date and greeting follow their size
+// (app.css); clicking one selects it for the banner's alignment and remove buttons.
 // Pages: each has its own arrangement. A card is on one page at most (the clock, date and greeting on any). A card
 // added from the catalog goes into free space on the page on screen, or onto a new page when there is none; a page
 // whose last item is removed goes away. Pages change only when the owner turns them (turnPage, showPage).
 // With snapping on (Settings → Layout), cards fall upward to fill gaps; off, they stay where they are dropped, and a
 // card dropped onto others pushes only those down. A move or resize that would push a card past the bottom is refused: the
 // drop hint says so, and the card goes back.
+// A saved layout remembers the grid it was made on ({ grid: { cols, row } }). On another grid (another Size, Windows
+// scaling or monitor) it is fitted to this one, and what doesn't fit goes onto pages after it; the file keeps the
+// arrangement as made until the owner changes it, so going back brings it back.
 
 import { t } from './i18n.js';
 
-const COLS = 4;
+const COL_MIN = 220; // CSS px: a column is at least this wide (4 on a 1080 px wide portrait screen at 100%)
+const ROW = 10; // CSS px per row; a row gap is two rows (app.css), so h rows are (3h - 2) rows tall
+const BLOCK = 6; // rows in a block: a card's height comes in blocks of 160 px (2 blocks: 340 px)
 const BARE = ['clock', 'date', 'greeting'];
 // Their text alignment, set in layout mode with the banner's buttons for the selected one (clicked last). Not set: middle, and left (the greeting: right).
 const ALIGN = ['start', 'center', 'end'];
 const VALIGN = ['top', 'middle', 'bottom'];
-// Smallest width and height, and largest height, in CSS pixels (converted to grid units for the screen at hand).
+// The clock, date and greeting: smallest width and height, and largest height, in CSS pixels.
 const SIZES = {
   clock: { w: 160, h: 60, maxH: 260 }, date: { w: 160, h: 28, maxH: 120 }, greeting: { w: 160, h: 28, maxH: 200 }, // room for the Next line under it
-  calendar: { w: 300, h: 300 }, today: { w: 220, h: 160 }, week: { w: 380, h: 160 }, todo: { w: 220, h: 230 },
-  plans: { w: 220, h: 160 }, music: { w: 400, h: 300 }, photos: { w: 200, h: 160 }, pc: { w: 260, h: 200 },
-  server: { w: 260, h: 200 }, hydration: { w: 260, h: 300 },
-  subscriptions: { w: 260, h: 200 }, finance: { w: 280, h: 260 }, astrology: { w: 260, h: 300 }, diet: { w: 280, h: 320 },
+};
+// Each card's sizes, [columns, blocks], smallest first; `d` is the one it comes in at from the catalog.
+export const PRESETS = {
+  calendar: { sizes: [[1, 2], [2, 2], [2, 3]], d: 1 },
+  today: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
+  week: { sizes: [[2, 1], [4, 1], [4, 2]], d: 1 },
+  todo: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
+  plans: { sizes: [[1, 1], [1, 2], [2, 2], [2, 4]], d: 1 },
+  music: { sizes: [[1, 1], [2, 1], [2, 2], [2, 3]], d: 2 },
+  photos: { sizes: [[1, 1], [2, 1], [2, 2], [2, 3], [4, 2]], d: 1 },
+  pc: { sizes: [[1, 1], [1, 2], [2, 2]], d: 1 },
+  server: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
+  hydration: { sizes: [[1, 1], [1, 2], [2, 2]], d: 1 },
+  subscriptions: { sizes: [[1, 1], [1, 2], [2, 2]], d: 1 },
+  finance: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
+  astrology: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
+  diet: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
 };
 const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
 // The catalog's groups. Categories only sort the catalog: cards are added one at a time.
@@ -44,58 +65,14 @@ export const ABOUT = Object.fromEntries(Object.entries({
 }).map(([k, v]) => [k, t(v)]));
 export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
 
-// Below the clock, date and greeting (HEAD rows). Tall screens: two columns, the greeting level with the date (it
-// stays there because snapping is off by default).
-const below = (list) => list.map((i) => ({ ...i, y: i.y + HEAD }));
-const TALL = [
-  { id: 'clock', x: 0, y: 0, w: 2, h: 5 },
-  { id: 'date', x: 0, y: 5, w: 2, h: 2 },
-  { id: 'greeting', x: 2, y: 5, w: 2, h: 2 },
-  ...below([
-    { id: 'calendar', x: 0, y: 0, w: 2, h: 13 },
-    { id: 'today', x: 2, y: 0, w: 2, h: 13 },
-    { id: 'week', x: 0, y: 13, w: 4, h: 10 },
-    { id: 'todo', x: 0, y: 23, w: 2, h: 11 },
-    { id: 'plans', x: 2, y: 23, w: 2, h: 11 },
-    { id: 'music', x: 0, y: 34, w: 2, h: 12 },
-    { id: 'photos', x: 2, y: 34, w: 2, h: 12 },
-    { id: 'pc', x: 0, y: 46, w: 2, h: 11 },
-    { id: 'server', x: 2, y: 46, w: 2, h: 11 },
-  ]),
-  // Cards new in v2 are only in the catalog at first (hidden), with the size they come in at.
-  { id: 'hydration', x: 0, y: 0, w: 2, h: 12, hidden: true },
-  { id: 'subscriptions', x: 0, y: 0, w: 2, h: 11, hidden: true },
-  { id: 'finance', x: 0, y: 0, w: 2, h: 13, hidden: true },
-  { id: 'astrology', x: 0, y: 0, w: 2, h: 15, hidden: true },
-  { id: 'diet', x: 0, y: 0, w: 2, h: 18, hidden: true },
-];
-// Wide screens: cards side by side, 30 rows (rows shrink a little to fit a 1080p screen).
-const WIDE = [
-  { id: 'clock', x: 0, y: 0, w: 1, h: 5 },
-  { id: 'date', x: 0, y: 5, w: 1, h: 2 },
-  { id: 'plans', x: 1, y: 0, w: 2, h: HEAD }, // the top band, between the clock and the greeting
-  { id: 'greeting', x: 3, y: 0, w: 1, h: HEAD },
-  ...below([
-    { id: 'calendar', x: 0, y: 0, w: 1, h: 13 },
-    { id: 'todo', x: 1, y: 0, w: 1, h: 13 },
-    { id: 'music', x: 2, y: 0, w: 1, h: 13 },
-    { id: 'photos', x: 3, y: 0, w: 1, h: 13 },
-    { id: 'week', x: 0, y: 13, w: 2, h: 7 },
-    { id: 'today', x: 0, y: 20, w: 2, h: 10 }, // a day's events need the height
-    { id: 'pc', x: 2, y: 13, w: 1, h: 17 },
-    { id: 'server', x: 3, y: 13, w: 1, h: 17 },
-  ]),
-  { id: 'hydration', x: 0, y: 0, w: 1, h: 12, hidden: true },
-  { id: 'subscriptions', x: 0, y: 0, w: 1, h: 11, hidden: true },
-  { id: 'finance', x: 0, y: 0, w: 1, h: 13, hidden: true },
-  { id: 'astrology', x: 0, y: 0, w: 1, h: 15, hidden: true },
-  { id: 'diet', x: 0, y: 0, w: 1, h: 18, hidden: true },
-];
-// Each monitor orientation has its own saved layout (host: layouts\<monitor>-<orientation>.json), and its own number
-// of rows: the height of its default layout.
-const defaults = () => (innerWidth > innerHeight ? WIDE : TALL);
-const rowsOf = (list) => Math.max(1, ...list.filter((i) => !i.hidden).map((i) => i.y + i.h));
-const ROWS = () => rowsOf(defaults());
+// The default layouts: the clock, date and greeting across the top (HEAD rows), then these cards packed in order, each
+// at its catalog size unless given one ([columns, blocks]), or its smallest when only that fits; what doesn't fit stays
+// in the catalog. The v2 cards come last, to fill what room is left (more of it on a zoomed-out screen).
+const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
+const TALL = ['calendar', 'today', 'todo', 'week', 'plans', 'pc', ['music', [2, 2]], ['photos', [2, 2]], 'server', ...MORE];
+const WIDE = ['calendar', 'todo', 'music', ['photos', [2, 2]], 'week', 'today', 'pc', 'server', 'plans', ...MORE];
+const ORDER = [...BARE, ...Object.keys(PRESETS)];
+const tallScreen = () => innerHeight >= innerWidth;
 
 const grid = document.querySelector('.grid');
 const cards = new Map([...grid.querySelectorAll('.card')].map((c) => [c.dataset.widget, c]));
@@ -118,83 +95,158 @@ let cancelDrag = null; // set while a card is held
 export function endDrag() { cancelDrag?.(); }
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
-// Grid units for the screen at hand. A row gap is two rows (app.css), so h rows are (3h - 2) rows tall.
-const rowPx = () => (grid.clientHeight > 0 ? grid.clientHeight / (3 * ROWS() - 2) : 10);
-const colPx = () => (grid.clientWidth - 3 * parseFloat(getComputedStyle(grid).columnGap)) / COLS;
+const rowsOf = (list) => Math.max(1, ...list.filter((i) => !i.hidden).map((i) => i.y + i.h));
+const gapPx = () => parseFloat(getComputedStyle(grid).columnGap) || 20;
+
+// The grid on this screen: as many COL_MIN columns and ROW rows as fit. Kept in `dims` once measured, so a resize
+// can tell whether the grid changed (refit).
+let dims = { cols: 0, rows: 0 };
+function measure() {
+  const w = grid.clientWidth;
+  const h = grid.clientHeight;
+  if (!(w > 0 && h > 0)) return { cols: tallScreen() ? 4 : 7, rows: tallScreen() ? 61 : 32 };
+  return { cols: Math.max(1, Math.floor((w + gapPx()) / (COL_MIN + gapPx()))), rows: Math.max(BLOCK, Math.floor((h / ROW + 2) / 3)) };
+}
+const COLS = () => dims.cols || measure().cols;
+const ROWS = () => dims.rows || measure().rows;
+// The rows stretch a little (less than one row in all) so they end at the bottom of the screen.
+const rowPx = () => (grid.clientHeight > 0 ? grid.clientHeight / (3 * ROWS() - 2) : ROW);
+const colPx = () => (grid.clientWidth > 0 ? (grid.clientWidth - (COLS() - 1) * gapPx()) / COLS() : COL_MIN);
 const rowsFor = (px) => Math.ceil((px / rowPx() + 2) / 3 - 0.01);
-const minH = (id) => Math.max(1, rowsFor(SIZES[id].h));
-const maxH = (id) => (SIZES[id].maxH ? Math.max(minH(id), rowsFor(SIZES[id].maxH)) : ROWS());
-const minW = (id) => {
-  const gap = parseFloat(getComputedStyle(grid).columnGap);
-  return clamp(Math.ceil((SIZES[id].w + gap) / (colPx() + gap) - 0.01), 1, COLS);
+
+/** A card's sizes in grid units [w, h], smallest first, none wider than the screen. */
+const sizesOf = (id) => {
+  const seen = new Set();
+  return PRESETS[id].sizes.map(([w, b]) => [Math.min(w, COLS()), b * BLOCK]).filter(([w, h]) => !seen.has(`${w}x${h}`) && seen.add(`${w}x${h}`));
 };
+const defaultSize = (id) => sizesOf(id)[Math.min(PRESETS[id].d, sizesOf(id).length - 1)];
+/** The size of `id` nearest to w × h grid units, no wider than `maxW` columns (else its narrowest). */
+function nearest(id, w, h, maxW = COLS()) {
+  const all = sizesOf(id);
+  const ok = all.filter(([pw]) => pw <= maxW);
+  const dist = ([pw, ph]) => Math.abs(pw - w) * (colPx() + gapPx()) + Math.abs(ph - h) * 3 * rowPx();
+  return (ok.length ? ok : [all.reduce((a, b) => (b[0] < a[0] ? b : a))]).reduce((a, b) => (dist(b) < dist(a) ? b : a));
+}
+const minH = (id) => (BARE.includes(id) ? Math.max(1, rowsFor(SIZES[id].h)) : sizesOf(id)[0][1]);
+const maxH = (id) => (BARE.includes(id) ? Math.max(minH(id), rowsFor(SIZES[id].maxH)) : Math.max(...sizesOf(id).map(([, h]) => h)));
+const minW = (id) => (BARE.includes(id)
+  ? clamp(Math.ceil((SIZES[id].w + gapPx()) / (colPx() + gapPx()) - 0.01), 1, COLS())
+  : Math.min(...sizesOf(id).map(([w]) => w)));
 const fits = (list) => rowsOf(list) <= ROWS();
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** A card takes its nearest size; the clock, date and greeting stay within their limits. Both stay on the screen. */
+function settle(it) {
+  if (BARE.includes(it.id)) {
+    it.w = clamp(it.w, minW(it.id), COLS());
+    it.h = clamp(it.h, minH(it.id), maxH(it.id));
+  } else {
+    [it.w, it.h] = nearest(it.id, it.w, it.h, COLS());
+  }
+  it.x = clamp(it.x, 0, COLS() - it.w);
+  return it;
+}
 
 // Settle the items, top to bottom: with snapping (or `gravity`), each moves up as far as it can go; without, each
 // stays unless it overlaps one above it, and then moves down just below. `pinned` stays where it is.
 function compact(list, pinned, gravity = snap) {
   const placed = pinned ? [pinned] : [];
   for (const it of list.filter((i) => i !== pinned && !i.hidden).sort((a, b) => a.y - b.y || a.x - b.x)) {
-    if (gravity) it.y = 0;
+    if (gravity && !BARE.includes(it.id)) it.y = 0; // the clock, date and greeting stay at the top as put
     while (placed.some((p) => overlaps(it, p))) it.y++;
     placed.push(it);
   }
   return list;
 }
 
+/** Puts `it` (its size set) in the first free spot from the top, among `list`'s shown items; false when none. */
+function spot(list, it) {
+  const others = list.filter((i) => i !== it && !i.hidden);
+  for (let y = 0; y + it.h <= ROWS(); y++) {
+    for (let x = 0; x + it.w <= COLS(); x++) {
+      if (!others.some((o) => overlaps({ ...it, x, y }, o))) return Object.assign(it, { x, y });
+    }
+  }
+  return false;
+}
+
+// The default layout for this screen: the clock, date and greeting across the top, then the screen's cards packed
+// in order (TALL, WIDE). Made again for each grid, so it always fills the screen it is on.
+let made = { key: '', list: [] };
+function defaults() {
+  const key = `${tallScreen()}:${COLS()}:${ROWS()}`;
+  if (made.key === key) return made.list;
+  const cols = COLS();
+  const half = Math.ceil(cols / 2);
+  const list = ORDER.map((id) => ({ id, x: 0, y: 0, w: 1, h: BARE.includes(id) ? 2 : BLOCK, hidden: true }));
+  const get = (id) => list.find((i) => i.id === id);
+  Object.assign(get('clock'), { x: 0, y: 0, w: half, h: 5, hidden: false });
+  Object.assign(get('date'), { x: 0, y: 5, w: half, h: 2, hidden: false });
+  Object.assign(get('greeting'), cols > 1 ? { x: half, y: 5, w: cols - half, h: 2, hidden: false } : { x: 0, y: 7, w: 1, h: 2, hidden: false });
+  for (const entry of tallScreen() ? TALL : WIDE) {
+    const [id, size] = Array.isArray(entry) ? entry : [entry];
+    const it = get(id);
+    [it.w, it.h] = size ? nearest(id, size[0], size[1] * BLOCK) : defaultSize(id);
+    if (!spot(list, it)) [it.w, it.h] = sizesOf(id)[0]; // no room at that size: its smallest, if that fits
+    it.hidden = !spot(list, it);
+  }
+  for (const it of list.filter((i) => i.hidden && !BARE.includes(i.id))) [it.w, it.h] = defaultSize(it.id);
+  made = { key, list };
+  return list;
+}
+
 // Saved layouts come from a file on disk: keep known widgets only, fix bad numbers. In a layout from before pages
-// (`legacy`, one list), a widget it doesn't have yet (new in that version) comes in at its smallest in the first free
-// spot, or stays in the catalog when there is none; a layout saved before the clock, date and greeting were items
-// (v1.0) gets them at the top, as they were then. On a page, a missing widget is simply not on it.
-function sanitize(saved, legacy) {
-  const list = toScreen(read(saved, legacy));
+// (`legacy`, one list), a widget it doesn't have yet (new in that version) comes in at its catalog size in the first
+// free spot, or stays in the catalog when there is none; a layout saved before the clock, date and greeting were
+// items (v1.0) gets them at the top, as they were then. On a page, a missing widget is simply not on it.
+// `from` is the grid it was saved on; its items are scaled to this one.
+function sanitize(saved, legacy, from) {
+  const list = toScreen(read(saved, legacy, from));
   for (const it of list.filter((i) => i.added)) {
     delete it.added;
     if (fits(back(list.map((i) => ({ ...i })), it.id))) back(list, it.id);
   }
   return list;
 }
-function read(saved, legacy) {
+function read(saved, legacy, from) {
   const byId = new Map(saved.map((s) => [s?.id, s]));
   const old = legacy && !byId.has('clock');
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? clamp(v, min, max) : fallback);
+  // To this grid: columns by their count, rows by their height (only when it differs by more than the stretch).
+  const fx = COLS() / from.cols;
+  const fy = Math.abs(from.row / rowPx() - 1) > 0.02 ? from.row / rowPx() : 1;
+  const span = (a, n, f) => {
+    const start = Math.round(a * f);
+    return [start, Math.max(1, Math.round((a + n) * f) - start)];
+  };
   return defaults().map((d) => {
     const s = byId.get(d.id);
     if (!s) return old && BARE.includes(d.id) ? { ...d } : (legacy && !d.hidden ? { ...d, hidden: true, added: true } : { ...d, hidden: true });
-    const w = int(s.w, 1, COLS, d.w);
-    const y = int(s.y, 0, 1000, d.y) + (old ? HEAD : 0);
-    const it = { id: d.id, w, x: int(s.x, 0, COLS - w, d.x), y, h: int(s.h, 1, 1000, d.h), hidden: s.hidden === true };
+    const w0 = int(s.w, 1, from.cols, 1);
+    const [x, w] = span(int(s.x, 0, from.cols - w0, 0), w0, fx);
+    const [y, h] = span(int(s.y, 0, 1000, 0) + (old ? HEAD : 0), int(s.h, 1, 1000, d.h), fy);
+    const it = { id: d.id, x, y, w, h, hidden: s.hidden === true };
     if (ALIGN.includes(s.align)) it.align = s.align;
     if (VALIGN.includes(s.valign)) it.valign = s.valign;
     return it;
   });
 }
 
-// Make a layout obey the sizes and the screen: each card within its limits, and if the whole is taller than the
-// screen (a layout saved before rows were fixed, or another screen size), scaled down to fit, its gaps closed, then
-// the roomiest cards trimmed. When even the smallest sizes don't fit, setLayout moves what is left over (spill).
+// Make a layout obey the sizes and the screen: each card at one of its sizes, and if the whole is taller than the
+// screen, its gaps closed, then the cards in a column that runs past the bottom stepped down a size, biggest first.
+// When even the smallest sizes don't fit, setLayout moves what is left over (spill).
 function toScreen(list) {
-  for (const it of list) {
-    it.w = clamp(it.w, minW(it.id), COLS);
-    it.x = clamp(it.x, 0, COLS - it.w);
-    it.h = clamp(it.h, minH(it.id), maxH(it.id));
-  }
+  for (const it of list) settle(it);
   compact(list);
-  const f = ROWS() / rowsOf(list);
-  if (f < 1) {
-    for (const it of list) Object.assign(it, { y: Math.floor(it.y * f), h: clamp(Math.round(it.h * f), minH(it.id), maxH(it.id)) });
-    compact(list);
-  }
   if (!fits(list)) compact(list, null, true);
   while (!fits(list)) {
-    // Only cards in a column that runs past the bottom: trimming the others would not help.
     const shown = list.filter((i) => !i.hidden);
     const over = (i) => shown.some((o) => o.y + o.h > ROWS() && o.x < i.x + i.w && i.x < o.x + o.w);
-    const roomiest = shown.filter((i) => i.h > minH(i.id) && over(i)).sort((a, b) => (b.h - minH(b.id)) - (a.h - minH(a.id)))[0];
-    if (!roomiest) break;
-    roomiest.h--;
-    compact(list);
+    const smaller = (i) => sizesOf(i.id).filter(([w, h]) => h < i.h && w <= i.w).at(-1);
+    const big = shown.filter((i) => !BARE.includes(i.id) && over(i) && smaller(i)).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    if (!big) break;
+    [big.w, big.h] = smaller(big);
+    compact(list, null, true);
   }
   return list;
 }
@@ -220,11 +272,34 @@ function spill(page) {
   return extra;
 }
 
-/** Row height: ROWS rows fill the grid (row gaps are 2 rows, see app.css). */
+/** The grid's columns and row height (row gaps are 2 rows, see app.css). */
 function fit() {
+  grid.style.setProperty('--cols', COLS());
   grid.style.setProperty('--row', `${Math.floor(rowPx() * 100) / 100}px`);
 }
-new ResizeObserver(() => fit()).observe(grid);
+// Another grid (Size, Windows scaling, the taskbar or the monitor changed): the layout is fitted again from the
+// arrangement as loaded or last saved (`base`), not from the fitted one, so going back brings it back.
+let base = null;
+new ResizeObserver(() => {
+  const m = measure();
+  fitEditing();
+  if (m.cols === dims.cols && m.rows === dims.rows) return fit();
+  dims = m;
+  if (!pages.length) return fit();
+  cancelDrag?.();
+  setLayout(base, true);
+}).observe(grid);
+
+// Layout mode: the banner sits over the top of the screen, so the grid is drawn a little smaller under it (from the
+// bottom up). Its rows and columns stay as they are, so the cards keep the sizes they have on the wallpaper.
+let zoom = 1;
+let bannerH = 0;
+export function fitEditing(bannerHeight = bannerH) {
+  bannerH = bannerHeight;
+  const room = document.body.classList.contains('editing') ? Math.max(112, bannerHeight + 24) - 44 : 0;
+  zoom = grid.clientHeight > 0 && room > 0 ? Math.max(0.5, (grid.clientHeight - room) / grid.clientHeight) : 1;
+  grid.style.scale = zoom === 1 ? '' : String(zoom);
+}
 
 // Cards that change place glide there (FLIP: draw at the new spot, shifted back to the old one, then let go).
 function render(skip) {
@@ -235,7 +310,7 @@ function render(skip) {
     const now = card.getBoundingClientRect();
     if (card.hidden || (Math.abs(was.left - now.left) < 1 && Math.abs(was.top - now.top) < 1)) continue;
     card.classList.add('no-glide');
-    card.style.translate = `${was.left - now.left}px ${was.top - now.top}px`;
+    card.style.translate = `${(was.left - now.left) / zoom}px ${(was.top - now.top) / zoom}px`;
     card.getBoundingClientRect(); // apply the shift before letting go
     card.classList.remove('no-glide');
     card.style.translate = '';
@@ -248,7 +323,7 @@ function draw() {
     const card = cards.get(it.id);
     card.hidden = Boolean(it.hidden);
     place(card, it);
-    card.classList.toggle('by-gear', it.y < 2 && it.x + it.w === COLS); // keep its text and buttons clear of the Settings button
+    card.classList.toggle('by-gear', it.y < 2 && it.x + it.w === COLS()); // keep its text and buttons clear of the Settings button
     if (BARE.includes(it.id)) {
       card.dataset.align = it.align ?? (it.id === 'greeting' ? 'end' : 'start');
       card.dataset.valign = it.valign ?? 'middle';
@@ -268,9 +343,8 @@ function draw() {
     if (!free.length) return null;
     const group = Object.assign(document.createElement('span'), { className: 'catalog-group' });
     group.append(Object.assign(document.createElement('b'), { textContent: t(name) }), ...free.map((id) => {
-      // Its name, then what it is for and how wide it comes in (it comes back at its smallest, see back()).
-      const w = Math.max(defaults().find((i) => i.id === id).w, minW(id));
-      const size = t(w >= COLS ? 'full width' : w * 2 >= COLS ? 'half width' : 'quarter width');
+      // Its name, then what it is for and the size it comes in at (columns × blocks, see back()).
+      const size = BARE.includes(id) ? t('free size') : PRESETS[id].sizes[PRESETS[id].d].join(' × ');
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[id]}` });
       b.append(Object.assign(document.createElement('small'), { textContent: t('{0}, {1}', ABOUT[id], size) }));
       b.dataset.widget = id;
@@ -305,19 +379,14 @@ function drawPages() {
   }));
 }
 
-// A hidden card comes back at its smallest (`full`: at its size in the default layout), in the first free spot from
-// the top; only if there is one.
-const back = (list, id, full = false) => {
+// A hidden card comes back at its catalog size (`small`: its smallest), in the first free spot from the top; only if
+// there is one (else it is left below the bottom, so `fits` says no). The clock, date and greeting at their default size.
+const back = (list, id, small = false) => {
   const it = list.find((i) => i.id === id);
   const d = defaults().find((i) => i.id === id);
-  Object.assign(it, { hidden: false, y: 1000, h: full ? clamp(d.h, minH(id), maxH(id)) : minH(id), w: Math.max(full ? d.w : it.w, minW(id)) });
-  it.x = Math.min(it.x, COLS - it.w);
-  const others = list.filter((i) => i !== it && !i.hidden);
-  free: for (let y = 0; y + it.h <= ROWS(); y++) {
-    for (let x = 0; x + it.w <= COLS; x++) {
-      if (!others.some((o) => overlaps({ ...it, x, y }, o))) { Object.assign(it, { x, y }); break free; }
-    }
-  }
+  const [w, h] = BARE.includes(id) ? [d.w, d.h] : (small ? sizesOf(id)[0] : defaultSize(id));
+  Object.assign(it, { hidden: false, x: 0, y: 1000, w, h });
+  spot(list, it);
   return compact(list);
 };
 const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
@@ -409,13 +478,20 @@ export const turnPage = (dir) => showPage(page + dir);
 
 let shownDefault = null; // the default layout on screen, while no saved one is
 /** `saved`: { page, pages: [{ items }] }, or one list of items (a layout from before pages, becomes page 1). */
-export function setLayout(saved) {
+export function setLayout(saved, refit = false) {
+  if (!refit) base = saved;
+  dims = measure();
+  fit();
   const legacy = Array.isArray(saved) && saved.length > 0;
+  // The grid it was made on. Files from before had 4 columns and rows that were a share of the screen (64 tall, 37 wide).
+  const g = saved?.grid;
+  const from = Number.isInteger(g?.cols) && g.cols > 0 && g?.row > 0 ? { cols: g.cols, row: g.row }
+    : { cols: 4, row: grid.clientHeight > 0 ? grid.clientHeight / (3 * (tallScreen() ? 64 : 37) - 2) : ROW };
   const lists = legacy ? [saved] : (Array.isArray(saved?.pages) ? saved.pages : []).map((p) => (Array.isArray(p?.items) ? p.items : []));
   const placed = new Set(); // cards already on an earlier page
   let start = null; // the page that was on screen (or, if it is empty, the next): spilled and dropped pages move the others
   pages = lists.flatMap((list, n) => {
-    const p = sanitize(list.filter((i) => i && typeof i === 'object'), legacy);
+    const p = sanitize(list.filter((i) => i && typeof i === 'object'), legacy, from);
     for (const it of p.filter((i) => !i.hidden && !BARE.includes(i.id))) {
       if (placed.has(it.id)) it.hidden = true;
       placed.add(it.id);
@@ -429,8 +505,6 @@ export function setLayout(saved) {
   items = pages[page];
   render();
 }
-// A new monitor's layout can arrive before the window has its new size: swap the default when the orientation flips.
-addEventListener('resize', () => { if (shownDefault && shownDefault !== defaults()) setLayout(null); });
 
 /** Snapping on or off (a setting). Turning it on packs the cards up now. */
 export function setSnap(on) {
@@ -448,16 +522,16 @@ export function setSnap(on) {
  * its smallest when only that fits), or on a new page after the last.
  */
 function putCard(id, from) {
-  const tryOn = (list, full) => {
+  const tryOn = (list, small) => {
     const copy = list.map((i) => ({ ...i }));
-    return fits(back(copy, id, full)) ? copy : null;
+    return fits(back(copy, id, small)) ? copy : null;
   };
   for (let n = from; n < pages.length; n++) {
-    const here = tryOn(pages[n], true) ?? tryOn(pages[n], false);
+    const here = tryOn(pages[n], false) ?? tryOn(pages[n], true);
     if (here) return void (pages[n] = here);
   }
   const last = pages.at(-1);
-  pages.push(tryOn(newPage(last, id), true) ?? tryOn(newPage(last, id), false));
+  pages.push(tryOn(newPage(last, id), false) ?? tryOn(newPage(last, id), true));
 }
 
 function shown(n) {
@@ -509,7 +583,10 @@ export function resetLayout() {
 
 /** `onSave` gets { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }: each page's items on it. */
 export function initLayout(onSave) {
-  save = () => onSave({ page, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) });
+  save = () => {
+    base = { page, grid: { cols: COLS(), row: Math.round(rowPx() * 100) / 100 }, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) };
+    onSave(base);
+  };
   const ICONS = {
     top: 'M4 4h16M9 9h6M9 13h6', middle: 'M9 8h6M4 12h16M9 16h6', bottom: 'M9 11h6M9 15h6M4 20h16',
     start: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', end: 'M4 6h16M10 10h10M4 14h16M10 18h10',
@@ -562,8 +639,14 @@ grid.addEventListener('keydown', (e) => {
   const it = items.find((i) => i.id === card.dataset.widget);
   const before = items.map((i) => [i, i.x, i.y, i.w, i.h]);
   const [dx, dy] = step;
-  if (e.shiftKey) Object.assign(it, { w: clamp(it.w + dx, minW(it.id), COLS - it.x), h: clamp(it.h + dy, minH(it.id), maxH(it.id)) });
-  else Object.assign(it, { x: clamp(it.x + dx, 0, COLS - it.w), y: Math.max(0, it.y + dy) });
+  if (e.shiftKey && BARE.includes(it.id)) Object.assign(it, { w: clamp(it.w + dx, minW(it.id), COLS() - it.x), h: clamp(it.h + dy, minH(it.id), maxH(it.id)) });
+  else if (e.shiftKey) {
+    // A card steps to its next size up (right, down) or down (left, up), skipping sizes too wide for where it is.
+    const all = sizesOf(it.id).filter(([w]) => w <= COLS() - it.x);
+    const now = all.findIndex(([w, h]) => w === it.w && h === it.h);
+    const next = all[clamp((now < 0 ? 0 : now) + (dx + dy > 0 ? 1 : -1), 0, all.length - 1)];
+    if (next) [it.w, it.h] = next;
+  } else Object.assign(it, { x: clamp(it.x + dx, 0, COLS() - it.w), y: Math.max(0, it.y + dy) });
   compact(items, it);
   if (!fits(items)) {
     for (const [i, x, y, w, h] of before) Object.assign(i, { x, y, w, h });
@@ -586,17 +669,18 @@ grid.addEventListener('pointerdown', (e) => {
 
   const it = items.find((i) => i.id === card.dataset.widget);
   const start = { ...it, px: e.clientX, py: e.clientY, width: card.offsetWidth, height: card.offsetHeight };
+  const bare = BARE.includes(it.id);
   // Each move re-packs from the layout as it was when the drag began, so other cards don't drift.
   const before = items.map((i) => [i, i.x, i.y]);
   const limits = { minW: minW(it.id), minH: minH(it.id), maxH: maxH(it.id) };
   const cs = getComputedStyle(grid);
   const colGap = parseFloat(cs.columnGap);
-  const colStep = (grid.clientWidth - colGap * (COLS - 1)) / COLS + colGap;
+  const colStep = (grid.clientWidth - colGap * (COLS() - 1)) / COLS() + colGap;
   const rowStep = parseFloat(cs.gridAutoRows) + parseFloat(cs.rowGap);
   // While resizing, the card itself stops at its limits (not only the snapped spot).
   const span = (n, step, gap) => n * step - gap;
   const sizePx = {
-    minW: span(limits.minW, colStep, colGap), maxW: span(COLS - start.x, colStep, colGap),
+    minW: span(limits.minW, colStep, colGap), maxW: span(COLS() - start.x, colStep, colGap),
     minH: span(limits.minH, rowStep, parseFloat(cs.rowGap)), maxH: span(limits.maxH, rowStep, parseFloat(cs.rowGap)),
   };
 
@@ -606,13 +690,17 @@ grid.addEventListener('pointerdown', (e) => {
   place(hint, it);
 
   const move = (ev) => {
-    const dx = ev.clientX - start.px;
-    const dy = ev.clientY - start.py;
-    if (resizing) {
-      it.w = clamp(start.w + Math.round(dx / colStep), limits.minW, COLS - start.x);
+    // In layout mode the grid is drawn smaller (fitEditing): the pointer moves in screen pixels, the cards in the grid's.
+    const dx = (ev.clientX - start.px) / zoom;
+    const dy = (ev.clientY - start.py) / zoom;
+    if (resizing && bare) {
+      it.w = clamp(start.w + Math.round(dx / colStep), limits.minW, COLS() - start.x);
       it.h = clamp(start.h + Math.round(dy / rowStep), limits.minH, limits.maxH);
+    } else if (resizing) {
+      // A card snaps to the size nearest the pointer.
+      [it.w, it.h] = nearest(it.id, (start.width + dx + colGap) / colStep, (start.height + dy + parseFloat(cs.rowGap)) / rowStep, COLS() - start.x);
     } else {
-      it.x = clamp(start.x + Math.round(dx / colStep), 0, COLS - start.w);
+      it.x = clamp(start.x + Math.round(dx / colStep), 0, COLS() - start.w);
       it.y = Math.max(0, start.y + Math.round(dy / rowStep));
     }
     for (const [i, x, y] of before) if (i !== it) Object.assign(i, { x, y });
@@ -650,7 +738,7 @@ grid.addEventListener('pointerdown', (e) => {
     render();
     const now = card.getBoundingClientRect();
     card.classList.add('no-glide');
-    card.style.translate = `${was.left - now.left}px ${was.top - now.top}px`;
+    card.style.translate = `${(was.left - now.left) / zoom}px ${(was.top - now.top) / zoom}px`;
     card.getBoundingClientRect();
     card.classList.remove('no-glide');
     card.style.translate = '';

@@ -48,8 +48,9 @@ window.vertiTests = (async () => {
   for (const file of ['layout', 'cards', 'general', 'pickers', 'random']) await import(`./${file}.test.js`);
 
   const results = [];
+  const grep = query.get('grep')?.toLowerCase(); // only the tests whose name has this (run.mjs: VERTI_TESTS)
   for (const t of tests) {
-    if (!t.when()) continue;
+    if (!t.when() || (grep && !t.name.toLowerCase().includes(grep))) continue;
     try {
       await t.fn();
       results.push({ name: t.name, ok: true });

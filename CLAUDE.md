@@ -97,7 +97,7 @@ Every message is `{ "type": string, "data": object }`.
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
 - `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
 - `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
-- `saveLayout { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }`: each page lists the cards on it; `page` is the one on screen (Verti starts there). `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `saveLayout { page, grid: { cols, row }, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }`: each page lists the cards on it; `page` is the one on screen (Verti starts there). `grid` is the grid it was made on (columns, row height in CSS px); on another grid the page scales it (`js/layout.js`). `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
 - `saveEvent { id?, title, date, start?, end?, note?, early? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. `early`: days before to remind too, any of 1, 2, 7, 14, 30 (local only, not synced). The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
@@ -211,7 +211,7 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
     - ✅ **Layout and devices:** hotkey, monitor picker, server address
     - ✅ **General:** start with Windows, language (English / Türkçe)
 11. ✅ **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
-12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens, and a fixed number of rows per orientation, with each card's smallest (and the clock, date and greeting's largest) size enforced; a move that doesn't fit is refused (`js/layout.js`).
+12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens; a move that doesn't fit is refused (`js/layout.js`). Since 2026-12-16 the grid follows the page's text (columns ≥ 220 CSS px, rows of 10 px, as many as fit), and each card has fixed sizes (`PRESETS`, columns × blocks), each drawn to be filled, so cards look right at any Windows scaling and Size.
 
 ### v2.0 (agreed with the owner, 2026-12-06): easy to hard
 
