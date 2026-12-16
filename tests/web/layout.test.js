@@ -290,6 +290,20 @@ test('Resizing snaps to the card sizes; the clock stops at its largest', () => {
   editing(false);
 }, once);
 
+test('Layout mode shows a tile per column and block, only while arranging', () => {
+  load(null);
+  const tiles = grid.querySelector('.grid-tiles');
+  eq(getComputedStyle(tiles).display, 'none', 'tiles outside layout mode');
+  editing(true);
+  eq(tiles.children.length, COLS() * Math.floor(ROWS() / BLOCK), 'tiles');
+  const t = tiles.children[0].getBoundingClientRect(), c = card('calendar').getBoundingClientRect();
+  ok(Math.abs(t.width - grid.querySelector('.grid-tiles > span').offsetWidth * zoom()) < 1 && t.width > 0, 'tile width');
+  const cs = getComputedStyle(tiles.children[0]);
+  ok(cs.borderTopLeftRadius === '22px', `tile corners ${cs.borderTopLeftRadius}`);
+  ok(c.width > 0, 'calendar');
+  editing(false);
+}, once);
+
 test('A size change glides and shows the new size; not without animations', () => {
   load(saved({ clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, plans: { x: 0, y: 7, w: 1, h: 12 } }));
   editing(true);

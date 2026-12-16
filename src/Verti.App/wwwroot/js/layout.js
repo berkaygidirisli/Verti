@@ -329,9 +329,15 @@ function spill(page) {
 }
 
 /** The grid's columns and row height (row gaps are 2 rows, see app.css). */
+const tiles = Object.assign(document.createElement('div'), { className: 'grid-tiles' });
+tiles.setAttribute('aria-hidden', 'true');
+grid.prepend(tiles);
 function fit() {
   grid.style.setProperty('--cols', COLS());
   grid.style.setProperty('--row', `${Math.floor(rowPx() * 100) / 100}px`);
+  // Layout mode's tiles: one per column and whole block.
+  const n = COLS() * Math.floor(ROWS() / BLOCK);
+  if (tiles.childElementCount !== n) tiles.replaceChildren(...Array.from({ length: n }, () => document.createElement('span')));
 }
 // Another grid (Size, Windows scaling, the taskbar or the monitor changed): the layout is fitted again from the
 // arrangement as loaded or last saved (`base`), not from the fitted one, so going back brings it back.
