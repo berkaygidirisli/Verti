@@ -382,7 +382,7 @@ test('A page turn slides: the dots change at once, the cards after the old page 
   eq(getComputedStyle(card('music')).animationName, 'none', "music's load animation played again");
 }, () => once() && tall());
 
-test('This PC at its smallest is its meters with no empty space below, and shows its processes once they fit', async () => {
+test('This PC at its smallest is its meters with no empty space below, and shows its processes at 2 × 2', async () => {
   host('stats', {
     machine: 'TEST', cpu: 4, cpuTemp: null, gpu: { name: 'GPU', load: 0, temp: 41 }, ram: { usedGb: 11.7, totalGb: 31.7 },
     disks: [{ name: 'C:', usedGb: 386, totalGb: 954 }], processes: [{ name: 'a', cpu: 3 }, { name: 'b', cpu: 2 }, { name: 'c', cpu: 1 }],
@@ -396,7 +396,10 @@ test('This PC at its smallest is its meters with no empty space below, and shows
   ok(meters.scrollHeight <= meters.clientHeight + 1, 'the meters are cut off at the smallest size');
   ok(empty() <= 40, `${Math.round(empty())}px under the last meter at the smallest size`);
   eq(getComputedStyle(list).display, 'none', 'the process list shown in a short card');
-  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'pc', x: 0, y: 7, w: 1, h: 12 }] }] }); // 1 × 2
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'pc', x: 0, y: 7, w: 1, h: 12 }] }] }); // 1 × 2: the drives under each other
+  await wait(50);
+  ok(meters.scrollHeight <= meters.clientHeight + 1, 'the meters are cut off at 1 × 2');
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'pc', x: 0, y: 7, w: 2, h: 12 }] }] }); // 2 × 2
   await wait(50);
   ok(getComputedStyle(list).display !== 'none', `no process list at ${size('pc').height}px`);
   ok(meters.scrollHeight <= meters.clientHeight + 1, 'the process list overflows when it shows');

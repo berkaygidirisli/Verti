@@ -51,7 +51,7 @@ function randomLayout(rnd) {
 }
 
 /** Every card with something in it, as the host would fill them. */
-function fill() {
+export function fill() {
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
   const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const ev = (n, title, start, end) => ({ id: `${n}${title}`, title, date: key(day(n)), start, end, note: '', early: [] });
@@ -89,6 +89,25 @@ function fill() {
     { id: 's2', name: 'Gemini Pro', price: 799.99, currency: 'TRY', period: 'month', start: key(day(2)) },
     { id: 's3', name: 'Domain', price: 20, currency: 'USD', period: 'year', start: key(day(40)) },
   ] });
+  const at = `${key(day(0))}T14:05`;
+  host('finance', { items: [
+    { id: 'currency:USD', kind: 'currency', code: 'USD', name: 'USD · US Dollar', price: 50, change: 1, date: key(day(0)), at },
+    { id: 'gold:gram-altin', kind: 'gold', code: 'gram-altin', name: 'Gram gold', price: 6000, change: -0.5, date: key(day(0)), at },
+    { id: 'crypto:bitcoin', kind: 'crypto', code: 'bitcoin', name: 'Bitcoin', price: 3900000, change: 2.4, date: key(day(0)), at },
+  ], holdings: [
+    { id: 'h1', item: 'gold:gram-altin', amount: 10, cost: 50000, date: '2026-01-02' },
+    { id: 'h2', item: 'currency:USD', amount: 100, cost: 4000, date: '2026-03-04' },
+  ], error: null });
+  const today = (new Date().getDay() + 6) % 7;
+  const bread = { id: 'bread', name: 'Bread', unit: 'g', kcal: 250, protein: 9, carbs: 49, fat: 3.2, portion: 30 };
+  host('diet', {
+    goal: { kcal: 2000, protein: 100, carbs: 250, fat: 70 }, date: key(day(0)), weekStart: key(monday),
+    week: [0, 1, 2, 3, 4, 5, 6].map((i) => (i < today ? 1800 + i * 100 : i === today ? 1220 : 0)), foods: [bread],
+    entries: [
+      { id: 'e1', date: key(day(0)), meal: 'breakfast', food: 'bread', name: 'Bread', amount: 60, unit: 'g', kcal: 150, protein: 5.4, carbs: 29.4, fat: 1.9 },
+      { id: 'e2', date: key(day(0)), meal: 'lunch', food: 'bread', name: 'Chicken with rice and a long name', amount: 1, unit: 'portion', kcal: 1070, protein: 60, carbs: 90, fat: 30 },
+    ],
+  });
 }
 
 /** Where `el` is still seen: its box cut by the scrolling or clipping boxes between it and its card. */

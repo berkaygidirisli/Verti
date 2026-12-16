@@ -402,11 +402,12 @@ button, input { font: inherit; color: inherit; }
 .tab { padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--card); color: var(--text); }
 .music-panel { flex: 1 1 0; min-height: 0; container-type: size; }
-/* Both tabs share one shape: a square (album art or YouTube's player) with the details beside it. The square fills
-   the card's height, up to half its width, and is never under 200 x 200: YouTube's player must stay that big.
-   Height the width cap leaves over goes above and below. */
-.music, .yt { --square: max(200px, min(100cqh, 50cqw - 8px)); height: 100%; display: flex; gap: 16px; align-items: center; }
+/* Every tab has one shape: a square (album art or YouTube's player) with the details beside it. The square fills
+   the card's height, up to half its width; YouTube's is never under 200 x 200 (its player must stay that big, so the
+   tab is offered only from 2 blocks up). A tall card puts the square above the details (Card sizes, below). */
+.music, .yt { --square: min(100cqh, 50cqw - 8px); height: 100%; display: flex; gap: 16px; align-items: center; }
 .music-art, .yt-player { width: var(--square); height: var(--square); }
+.yt { --square: max(200px, min(100cqh, 50cqw - 8px)); }
 .yt-player { flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
 .yt-player iframe { display: block; width: 100%; height: 100%; border: 0; }
 .yt-playlist { width: 100%; padding: 6px 10px; font-size: 13px; margin-bottom: 4px; }
@@ -491,18 +492,6 @@ body.no-anim .marquee > span { display: inline; }
 /* ---------- Meters ---------- */
 
 .meters { display: flex; flex-direction: column; gap: 8px; }
-/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. Container sizes are
-   the card's content box (no padding). This PC shows its three processes as soon as they fit; the server's app list
-   is longer. */
-.card:has(> .meters) { container-type: size; }
-@container (max-height: 380px) { #serverStats .item-list { display: none; } }
-@container (max-height: 310px) { #pcStats .item-list { display: none; } }
-/* At its smallest a device card closes up its spacing, so the meters fill it with nothing left empty below. */
-@container (max-height: 190px) {
-  .card-head:has(+ .meters) { margin-bottom: 8px; }
-  .meters { gap: 4px; }
-  .meters .meter-row { margin-bottom: 2px; }
-}
 /* The drives share one row, so the card keeps its height as GPU joins. */
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
 .meter-grid .meter-row { font-size: 13px; gap: 6px; }
@@ -914,3 +903,87 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
   body.follow-rm .marquee { text-overflow: ellipsis; }
   body.follow-rm .marquee > span { display: inline; }
 }
+
+/* ---------- Card sizes ----------
+   Each card comes in a few sizes (js/layout.js PRESETS): data-cols (1, 2 or 4 columns, each 220 to 440 CSS px wide)
+   and data-blocks (1 block = 160 px tall, 2 = 340, 3 = 520, 4 = 700). Each size is drawn to fill the card: what
+   doesn't fit at a size is left out rather than cut or squeezed (a 1-block card shows the information, not the forms),
+   and what grows (lists, bars, the month, the album art) takes the room that is left. */
+.card-head { gap: 10px; }
+.card-head h2 { flex: none; white-space: nowrap; }
+.card-head > * { white-space: nowrap; }
+.card-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the machine's name, the date range */
+.card[data-blocks="1"] { padding: 16px 18px; }
+.card[data-blocks="1"] > .card-head { margin-bottom: 8px; }
+.card[data-cols="1"] > .card-head { gap: 8px; }
+.card[data-cols="1"] > .card-head h2 { font-size: 18px; }
+.card[data-widget="calendar"][data-cols="1"] > .card-head h2 { white-space: normal; flex: 1; }
+.card[data-cols="1"] #plansCount { display: none; }
+
+/* This week: 1 block, one line per event. */
+.card[data-blocks="1"] .week .event-chip .event-time { display: none; }
+.card[data-blocks="1"] .week { gap: 6px; }
+
+/* The month: its weeks share the height. */
+.card > .cal-grid { grid-auto-rows: minmax(0, 1fr); }
+
+/* To-do: 1 block shows the list only; a narrow card keeps the text its width (the × shows on hover). */
+.card[data-widget="todo"][data-blocks="1"] .todo-form { display: none; }
+.card[data-cols="1"] .todo-item, .card[data-cols="1"] .todo-item label { gap: 8px; align-items: flex-start; }
+.card[data-cols="1"] .todo-item input[type="checkbox"] { margin-top: 2px; }
+.card[data-cols="1"] .todo-bell { width: 24px; height: 24px; }
+.card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-remove:not(:focus-visible, [data-armed]) { display: none; }
+
+/* Plans: 1 block, each plan's title and progress. */
+.card[data-widget="plans"][data-blocks="1"] .plan-next { display: none; }
+
+/* Music: 1 block shows the song and its buttons (no art in one column, no volume, no YouTube: its player needs
+   200 x 200); a tall card puts the art above the song. */
+.card[data-widget="music"][data-blocks="1"] #tabYoutube { display: none; }
+.card[data-widget="music"][data-cols="1"] > .card-head h2 { display: none; }
+.card[data-widget="music"][data-cols="1"] .tab { padding-inline: 7px; }
+.card[data-widget="music"][data-blocks="1"] .music-source:not(:has(.local-browse)),
+.card[data-widget="music"][data-blocks="1"] .music-volume { display: none; }
+.card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
+.card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
+.card[data-widget="music"][data-blocks="1"] .music-controls { margin: 4px 0 0; }
+.card[data-widget="music"][data-blocks="1"] .music-btn { width: 34px; height: 34px; }
+.card[data-widget="music"][data-cols="1"] .music-art { display: none; }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music {
+  --square: min(100cqw, 100cqh - 190px); flex-direction: column; align-items: stretch; justify-content: center;
+}
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-art { align-self: center; }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-info { height: auto; flex: none; }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-controls { margin: 8px 0; }
+
+/* Hydration: 1 block, today and the quick buttons; one column puts "to go" under the amount. */
+.card[data-widget="hydration"][data-blocks="1"] :is(.hydration-week, .hydration-total, #hydrationUndo) { display: none; }
+.card[data-widget="hydration"][data-blocks="1"] .hydration-add { margin: 8px 0 0; flex-wrap: nowrap; }
+.card[data-cols="1"] .hydration-today .meter-row { flex-wrap: wrap; column-gap: 8px; }
+
+/* Subscriptions: 1 block, the monthly total; one column puts the price under the name. */
+.card[data-widget="subscriptions"][data-blocks="1"] .subs { display: none; }
+.card[data-cols="1"] .sub-open { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+
+/* This PC and the home server: 1 block, the meters without drives or lists, closer together; one column puts the
+   drives under each other. This PC lists its processes from 2 blocks, the server its apps from 2 blocks and 2 columns. */
+.card[data-blocks="1"] .meters { gap: 4px; overflow: hidden; }
+.card[data-blocks="1"] .meters .meter-row { margin-bottom: 2px; }
+.card[data-blocks="1"] .meters :is(.meter-grid, .item-list) { display: none; }
+.card[data-cols="1"] .meters .meter-grid, .card[data-cols="1"] #serverStats .meter-grid { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.card[data-cols="1"] .meter-grid .meter-row { flex-wrap: wrap; }
+.card:is([data-widget="server"], [data-widget="pc"])[data-cols="1"][data-blocks="2"] .item-list { display: none; }
+.card[data-blocks="2"] .meters { gap: 6px; }
+.card[data-blocks="2"] .item-list .meter-row { margin-bottom: 3px; }
+
+/* Finance: 1 block, what is owned and its gain. Diet: 1 block, today's calories; one column puts the macros under
+   each other. */
+.card[data-widget="finance"][data-blocks="1"] :is(.fin-main > .subs, .fin-source) { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet > :not(.diet-today), .card[data-widget="diet"][data-blocks="1"] .diet-macros { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet { overflow: hidden; }
+.card[data-cols="1"] .diet-macros { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.card[data-cols="1"] :is(.diet-today, .hydration-today) > .meter-row { flex-wrap: wrap; column-gap: 8px; }
+
+/* Astrology: 1 block, the moon (or the birth date question). */
+.card[data-widget="astrology"][data-blocks="1"] .astro > :not(.astro-moon, #astroSetup) { display: none; }
+.card[data-widget="astrology"][data-blocks="1"] .astro:has(> #astroSetup:not([hidden])) > .astro-moon { display: none; }

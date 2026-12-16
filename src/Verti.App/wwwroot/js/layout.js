@@ -324,6 +324,8 @@ function draw() {
     card.hidden = Boolean(it.hidden);
     place(card, it);
     card.classList.toggle('by-gear', it.y < 2 && it.x + it.w === COLS()); // keep its text and buttons clear of the Settings button
+    // Its size, for app.css to draw each one to fill it (columns, and blocks of BLOCK rows).
+    if (!BARE.includes(it.id)) Object.assign(card.dataset, { cols: Math.min(it.w, 4), blocks: Math.max(1, Math.round(it.h / BLOCK)) });
     if (BARE.includes(it.id)) {
       card.dataset.align = it.align ?? (it.id === 'greeting' ? 'end' : 'start');
       card.dataset.valign = it.valign ?? 'middle';
