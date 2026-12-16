@@ -36,7 +36,7 @@ export const PRESETS = {
   calendar: { sizes: [[1, 2], [2, 2], [2, 3]], d: 1 },
   today: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
   week: { sizes: [[2, 1], [4, 1], [4, 2]], d: 1 },
-  todo: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
+  todo: { sizes: [[1, 2], [2, 2], [2, 3]], d: 0 }, // no 1 × 1: too few tasks to go through (owner, 2026-12-16)
   plans: { sizes: [[1, 1], [1, 2], [2, 2], [2, 4]], d: 1 },
   music: { sizes: [[1, 1], [2, 1], [2, 2], [2, 3]], d: 2 },
   photos: { sizes: [[1, 1], [2, 1], [2, 2], [2, 3], [4, 2]], d: 1 },

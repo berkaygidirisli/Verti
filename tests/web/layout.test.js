@@ -391,6 +391,21 @@ test('The wheel turns pages over empty space and scrolls cards; one gesture turn
   await wait(350);
 }, () => once() && tall());
 
+test('The to-do card has no 1 × 1; at its smallest the wheel goes through the list', async () => {
+  eq(PRESETS.todo.sizes[0], [1, 2], 'smallest to-do size');
+  load(saved({ clock: TALL.clock, todo: { x: 0, y: 7, w: 1, h: 6 } })); // a layout saved with the old 1 × 1
+  eq([placed().todo.w, placed().todo.h], [1, 12], 'old 1 × 1 to-do');
+  host('todos', { items: Array.from({ length: 15 }, (_, i) => ({ id: `w${i}`, text: `Task ${i}`, done: false })) });
+  const list = $('todoList');
+  ok(list.scrollHeight > list.clientHeight, 'list too short to test');
+  list.scrollTop = 0;
+  const r = list.children[1].getBoundingClientRect();
+  wheel(r.left + 30, r.top + r.height / 2, -120);
+  await wait(400);
+  ok(list.scrollTop > 0, 'the wheel did not scroll the list');
+  host('todos', { items: [] });
+}, () => once() && tall());
+
 test('Edge buttons turn the page', () => {
   still();
   twoPages();

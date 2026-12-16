@@ -758,6 +758,14 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 .drop-hint.blocked::after { content: attr(data-label); padding: 4px 10px; border-radius: 8px; background: var(--card); }
 .drop-hint[hidden] { display: none; }
 .grid:has(.drop-hint.blocked:not([hidden])) .card.dragging { opacity: .5; }
+/* Arranging: the room cards have shows. A dashed frame marks the screen's edges (nothing can go past its bottom) and
+   faint lanes the columns, so a spot that fits can be told from one that doesn't before the drop. */
+body.editing .grid {
+  outline: 2px dashed var(--muted); outline-offset: 6px;
+  background-image: linear-gradient(to right, var(--soft) calc(100% - var(--gap)), transparent 0);
+  background-size: calc((100% + var(--gap)) / var(--cols, 4)) 100%;
+  background-repeat: repeat-x;
+}
 
 /* ---------- Pages ---------- */
 
@@ -933,8 +941,7 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 /* The month: its weeks share the height. */
 .card > .cal-grid { grid-auto-rows: minmax(0, 1fr); }
 
-/* To-do: 1 block shows the list only; a narrow card keeps the text its width (the × shows on hover). */
-.card[data-widget="todo"][data-blocks="1"] .todo-form { display: none; }
+/* To-do: a narrow card keeps the text its width (the × shows on hover). */
 .card[data-cols="1"] .todo-item, .card[data-cols="1"] .todo-item label { gap: 8px; align-items: flex-start; }
 .card[data-cols="1"] .todo-item input[type="checkbox"] { margin-top: 2px; }
 .card[data-cols="1"] .todo-bell { width: 24px; height: 24px; }
