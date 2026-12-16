@@ -1,13 +1,13 @@
 // Random layouts: cards at random sizes and places, over several pages, filled with real-looking data. Every page
 // is checked for cards off the screen or on top of each other, content cut off at a card's edge, a crowded card
 // header, and (portrait) text under 14px. The seed is fixed, so a failure can be reproduced.
-import { test, host, eq, tall, english, $ } from './harness.js';
+import { test, host, eq, tall, english, matrix, $ } from './harness.js';
 import { PRESETS } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
 const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
 const ROWS = () => Math.floor((grid.clientHeight / 10 + 2) / 3);
-const G = () => ({ cols: COLS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 });
+const G = () => ({ cols: COLS(), rows: ROWS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 });
 const CARDS = ['calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
 const BARE = ['clock', 'date', 'greeting'];
 
@@ -167,7 +167,7 @@ test('Random layouts: nothing off the screen, overlapping, cut off or too small'
   fill();
   const rnd = random(tall() ? 7 : 11);
   const found = [];
-  for (let n = 0; n < 25; n++) {
+  for (let n = 0; n < (matrix() ? 8 : 25); n++) { // the screen matrix has 40 screens
     const pages = randomLayout(rnd);
     for (let p = 0; p < pages.length; p++) {
       host('layout', { saved: { page: p, grid: G(), pages } });

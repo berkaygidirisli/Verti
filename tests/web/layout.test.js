@@ -1,6 +1,6 @@
 // Layout (js/layout.js): loading saved layouts, card sizes, the grid, snapping, the catalog, pages, dragging, resizing.
 import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
-import { PRESETS } from '/js/layout.js';
+import { PRESETS, bestScale } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
 const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
@@ -11,7 +11,7 @@ const BLOCK = 6; // rows in a block
 // The grid: columns of at least 220 CSS px, rows of 10 (a row gap is 2 rows), as many as fit.
 const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
 const ROWS = () => Math.floor((grid.clientHeight / 10 + 2) / 3);
-const G = () => ({ cols: COLS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 }); // as saveLayout has it
+const G = () => ({ cols: COLS(), rows: ROWS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 }); // as saveLayout has it
 const once = () => english(); // layout doesn't depend on the language: skip the Turkish run
 
 // The default portrait layout on a 1080 × 1920 screen at 100% (4 columns, 61 rows).
@@ -96,7 +96,10 @@ test('Default layout: every card on screen at one of its sizes, none overlapping
   const p = placed();
   checkFits(p);
   const bottom = Math.max(...Object.values(p).filter((i) => !i.hidden).map((i) => i.y + i.h));
-  ok(ROWS() - bottom < BLOCK, `${ROWS() - bottom} empty rows at the bottom`);
+  // Room left over only on a screen bigger than every card at its largest.
+  const largest = (id, i) => { const [w, b] = PRESETS[id].sizes.at(-1); return i.w === Math.min(w, COLS()) && i.h === b * BLOCK; };
+  const all = Object.entries(p).every(([id, i]) => BARE.includes(id) || (!i.hidden && largest(id, i)));
+  ok(ROWS() - bottom < BLOCK || all, `${ROWS() - bottom} empty rows at the bottom`);
 }, once);
 
 test('Default portrait layout', () => {
@@ -176,6 +179,41 @@ test('Another grid (Size, scaling, monitor) refits the layout without saving; go
   eq(placed(), TALL, 'layout after going back');
   eq(saves(from).length, 0, 'layouts saved');
 }, () => once() && tall());
+
+test('A layout per screen setup: arranged on another grid, each grid gets its own back', async () => {
+  try {
+  load(saved(TALL));
+  grid.style.maxWidth = '700px'; // 3 columns: another Size or scaling
+  await wait(100);
+  editing(true);
+  card('server').querySelector('.card-hide').click(); // arranged here: saved for this grid
+  const onScreen = () => Object.fromEntries(Object.entries(placed()).filter(([, i]) => !i.hidden));
+  const narrow = onScreen();
+  const s = lastSent('saveLayout');
+  eq([s.grid.cols, s.others.length, s.others[0].grid.cols], [3, 1, 4], 'saved');
+  editing(false);
+  await wait(100);
+  eq(onScreen(), narrow, 'the 3-column arrangement after layout mode');
+  grid.style.maxWidth = '';
+  await wait(100);
+  eq(placed(), TALL, 'the 4-column arrangement after going back');
+  load(s); // as at start, on the 4-column grid
+  eq(placed(), TALL, 'the 4-column arrangement from the file');
+  grid.style.maxWidth = '700px';
+  await wait(100);
+  eq(onScreen(), narrow, 'the 3-column arrangement');
+  } finally {
+    grid.style.maxWidth = '';
+    await wait(100);
+  }
+}, () => once() && tall());
+
+test('A new install gets a Size that fits the screen', () => {
+  const options = [0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  eq(bestScale(1, options), 1, 'this screen at 100%');
+  eq(bestScale(0.5, options), 0.7, 'a screen half as big: the smallest');
+  eq(bestScale(2.5, options), 1.5, 'a screen 2.5 times as big (4K at 100%): bigger text');
+}, once);
 
 test('Snapping off: a card stays where it was put; turning snapping on packs the cards without saving', () => {
   const few = { clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, calendar: { ...TALL.calendar, y: 9 } };

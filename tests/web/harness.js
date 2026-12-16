@@ -23,6 +23,10 @@ export const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms)
 export const $ = (id) => document.getElementById(id);
 export const tall = () => innerHeight > innerWidth;
 export const english = () => document.documentElement.lang !== 'tr';
+/** A run of the screen matrix (run.mjs, VERTI_SCREENS=1): another resolution, Windows scaling and Size. */
+export const matrix = () => query.has('matrix');
+// What the screen matrix runs: the tests that hold on any screen.
+const MATRIX = ['Default layout:', 'Random layouts:', 'Layout mode draws the grid smaller'];
 
 const tests = [];
 /** A test; `when` says on which run it applies (portrait, landscape, Turkish). */
@@ -51,6 +55,7 @@ window.vertiTests = (async () => {
   const grep = query.get('grep')?.toLowerCase(); // only the tests whose name has this (run.mjs: VERTI_TESTS)
   for (const t of tests) {
     if (!t.when() || (grep && !t.name.toLowerCase().includes(grep))) continue;
+    if (matrix() && !MATRIX.some((m) => t.name.startsWith(m))) continue;
     try {
       await t.fn();
       results.push({ name: t.name, ok: true });

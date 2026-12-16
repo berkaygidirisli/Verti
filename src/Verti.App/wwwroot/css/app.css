@@ -959,6 +959,11 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
 /* Hydration: 1 block, today and the quick buttons; one column puts "to go" under the amount. */
 .card[data-widget="hydration"][data-blocks="1"] :is(.hydration-week, .hydration-total, #hydrationUndo) { display: none; }
 .card[data-widget="hydration"][data-blocks="1"] .hydration-add { margin: 8px 0 0; flex-wrap: nowrap; }
+.card[data-widget="hydration"][data-blocks="1"][data-cols="1"] #hydrationLeft { display: none; } /* the bar shows it */
+.card[data-cols="1"] .hydration-week { min-height: 0; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-total { display: none; } /* one column: the bars without the week's sum */
+.card[data-widget="hydration"][data-cols="1"] .hydration-add .btn:not(#hydrationUndo) { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+.card[data-cols="1"] :is(.hydration-today, .diet-today) > .meter-row .meter-value { font-size: 17px; white-space: nowrap; }
 .card[data-cols="1"] .hydration-today .meter-row { flex-wrap: wrap; column-gap: 8px; }
 
 /* Subscriptions: 1 block, the monthly total; one column puts the price under the name. */

@@ -101,9 +101,7 @@ const gapPx = () => parseFloat(getComputedStyle(grid).columnGap) || 20;
 // The grid on this screen: as many COL_MIN columns and ROW rows as fit. Kept in `dims` once measured, so a resize
 // can tell whether the grid changed (refit).
 let dims = { cols: 0, rows: 0 };
-function measure() {
-  const w = grid.clientWidth;
-  const h = grid.clientHeight;
+function measure(w = grid.clientWidth, h = grid.clientHeight) {
   if (!(w > 0 && h > 0)) return { cols: tallScreen() ? 4 : 7, rows: tallScreen() ? 61 : 32 };
   return { cols: Math.max(1, Math.floor((w + gapPx()) / (COL_MIN + gapPx()))), rows: Math.max(BLOCK, Math.floor((h / ROW + 2) / 3)) };
 }
@@ -171,11 +169,43 @@ function spot(list, it) {
 }
 
 // The default layout for this screen: the clock, date and greeting across the top, then the screen's cards packed
-// in order (TALL, WIDE). Made again for each grid, so it always fills the screen it is on.
+// in order (TALL, WIDE). Made again for each grid, so it always fills the screen it is on: when every card fits with
+// a block or more to spare, the cards step up a size (all of them, up to 4 times) while they all still fit.
 let made = { key: '', list: [] };
 function defaults() {
   const key = `${tallScreen()}:${COLS()}:${ROWS()}`;
   if (made.key === key) return made.list;
+  const on = (l) => l.filter((i) => !i.hidden).length;
+  const ups = {};
+  let list = layoutAt(ups);
+  const want = on(list);
+  const room = (l) => ROWS() - rowsOf(l) >= BLOCK;
+  // All up a size while they all fit, then one at a time (the last packed first) while a block is left.
+  for (let n = 1; n <= 4 && room(list); n++) {
+    const bigger = layoutAt(Object.fromEntries(ORDER.map((id) => [id, n])));
+    if (on(bigger) < want) break;
+    Object.assign(ups, Object.fromEntries(ORDER.map((id) => [id, n])));
+    list = bigger;
+  }
+  const ids = (tallScreen() ? TALL : WIDE).map((e) => (Array.isArray(e) ? e[0] : e)).reverse();
+  for (let grew = true; grew && room(list);) {
+    grew = false;
+    for (const id of ids) {
+      const next = { ...ups, [id]: (ups[id] ?? 0) + 1 };
+      if ((ups[id] ?? 0) + 1 >= sizesOf(id).length) continue;
+      const bigger = layoutAt(next);
+      if (on(bigger) < want) continue;
+      Object.assign(ups, next);
+      list = bigger;
+      grew = true;
+      break;
+    }
+  }
+  made = { key, list };
+  return list;
+}
+/** The default layout with each card `ups[id]` sizes above the one it comes in at. */
+function layoutAt(ups) {
   const cols = COLS();
   const half = Math.ceil(cols / 2);
   const list = ORDER.map((id) => ({ id, x: 0, y: 0, w: 1, h: BARE.includes(id) ? 2 : BLOCK, hidden: true }));
@@ -186,13 +216,39 @@ function defaults() {
   for (const entry of tallScreen() ? TALL : WIDE) {
     const [id, size] = Array.isArray(entry) ? entry : [entry];
     const it = get(id);
-    [it.w, it.h] = size ? nearest(id, size[0], size[1] * BLOCK) : defaultSize(id);
-    if (!spot(list, it)) [it.w, it.h] = sizesOf(id)[0]; // no room at that size: its smallest, if that fits
+    const all = sizesOf(id);
+    const start = size ? nearest(id, size[0], size[1] * BLOCK) : defaultSize(id);
+    const at = all.findIndex(([w, h]) => w === start[0] && h === start[1]);
+    [it.w, it.h] = all[Math.min(all.length - 1, Math.max(0, at) + (ups[id] ?? 0))];
+    if (!spot(list, it)) [it.w, it.h] = all[0]; // no room at that size: its smallest, if that fits
     it.hidden = !spot(list, it);
   }
   for (const it of list.filter((i) => i.hidden && !BARE.includes(i.id))) [it.w, it.h] = defaultSize(it.id);
-  made = { key, list };
   return list;
+}
+
+/**
+ * A new install's Size (Settings → Appearance → Size, the zoom on top of Windows scaling): the largest of `options`
+ * at which the default layout's cards (TALL or WIDE, without the v2 cards) all fit on one page, up to about the text
+ * size of a 1080p screen at 100% (so a 4K screen at 100% Windows scaling gets a bigger Size); else the smallest.
+ * `now` is the Size the page is drawn at now.
+ */
+export function bestScale(now, options) {
+  const w = grid.clientWidth;
+  const h = grid.clientHeight;
+  if (!(w > 0 && h > 0) || !options.length) return now;
+  const up = clamp(Math.floor((Math.min(w, h) * now) / 1200 * 10) / 10, 1, 2); // CSS px of the short side at Size 100%
+  const want = (tallScreen() ? TALL : WIDE).filter((e) => !MORE.includes(e)).map((e) => (Array.isArray(e) ? e[0] : e));
+  const keep = dims;
+  try {
+    for (const scale of [...options].sort((a, b) => b - a).filter((o) => o <= up)) {
+      dims = measure((w * now) / scale, (h * now) / scale);
+      if (want.every((id) => !defaults().find((i) => i.id === id).hidden)) return scale;
+    }
+    return Math.min(...options);
+  } finally {
+    dims = keep;
+  }
 }
 
 // Saved layouts come from a file on disk: keep known widgets only, fix bad numbers. In a layout from before pages
@@ -479,11 +535,21 @@ function slide(dir) {
 export const turnPage = (dir) => showPage(page + dir);
 
 let shownDefault = null; // the default layout on screen, while no saved one is
+
+// A layout per screen setup: the file keeps the arrangement saved last and, in `others`, those made on other grids
+// (another Size, Windows scaling or monitor resolution; up to 5). The one made on this grid (same columns, rows within
+// 2, for a taskbar that changes) comes back; on a grid without one, the last saved is fitted to it.
+const sameGrid = (g, cols = COLS(), rows = ROWS()) => g?.cols === cols && Number.isInteger(g?.rows) && Math.abs(g.rows - rows) <= 2;
+function forThisGrid(file) {
+  if (!file || Array.isArray(file) || typeof file !== 'object' || sameGrid(file.grid)) return file;
+  return (Array.isArray(file.others) ? file.others : []).find((o) => o && typeof o === 'object' && sameGrid(o.grid)) ?? file;
+}
 /** `saved`: { page, pages: [{ items }] }, or one list of items (a layout from before pages, becomes page 1). */
-export function setLayout(saved, refit = false) {
-  if (!refit) base = saved;
+export function setLayout(file, refit = false) {
+  if (!refit) base = file;
   dims = measure();
   fit();
+  const saved = forThisGrid(file);
   const legacy = Array.isArray(saved) && saved.length > 0;
   // The grid it was made on. Files from before had 4 columns and rows that were a share of the screen (64 tall, 37 wide).
   const g = saved?.grid;
@@ -586,7 +652,10 @@ export function resetLayout() {
 /** `onSave` gets { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }: each page's items on it. */
 export function initLayout(onSave) {
   save = () => {
-    base = { page, grid: { cols: COLS(), row: Math.round(rowPx() * 100) / 100 }, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) };
+    const now = { page, grid: { cols: COLS(), rows: ROWS(), row: Math.round(rowPx() * 100) / 100 }, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) };
+    // The arrangements of other grids stay (forThisGrid); this grid's is replaced.
+    const was = base && typeof base === 'object' && !Array.isArray(base) ? [{ page: base.page, grid: base.grid, pages: base.pages }, ...(Array.isArray(base.others) ? base.others : [])] : [];
+    base = { ...now, others: was.filter((o) => o && Array.isArray(o.pages) && Number.isInteger(o.grid?.rows) && !sameGrid(o.grid, now.grid.cols, now.grid.rows)).slice(0, 5) };
     onSave(base);
   };
   const ICONS = {
