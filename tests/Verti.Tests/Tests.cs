@@ -734,6 +734,27 @@ public sealed class DeviceSyncTests : IDisposable
     }
 
     [Fact]
+    public void ALaptopJoiningKeepsItsOwnThemesAndThePcGetsThem()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        var colors = new[] { "bg", "card", "line", "text", "muted", "accent", "on-accent", "track", "soft", "clock" }.ToDictionary(k => k, _ => "#202020");
+        laptop.Settings.CustomThemes.Add(new() { Id = "windows-dark", Name = "Windows Dark", Colors = colors });
+        pc.Sync(1000);
+
+        laptop.Sync(2000, pc);
+        Assert.Equal(["windows-dark"], laptop.Settings.CustomThemes.Select(t => t.Id));
+        pc.Sync(3000, laptop);
+        Assert.Equal(["windows-dark"], pc.Settings.CustomThemes.Select(t => t.Id));
+
+        // A theme deleted later still goes away on the other device.
+        pc.Settings.CustomThemes.Clear();
+        pc.Sync(4000, laptop);
+        laptop.Sync(5000, pc);
+        Assert.Empty(laptop.Settings.CustomThemes);
+    }
+
+    [Fact]
     public void ALaptopJoiningGetsThePcsDataAndKeepsItsOwn()
     {
         using var pc = new Device("a", _pc);
