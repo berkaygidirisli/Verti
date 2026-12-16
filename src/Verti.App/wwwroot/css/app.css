@@ -758,6 +758,14 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 .drop-hint.blocked::after { content: attr(data-label); padding: 4px 10px; border-radius: 8px; background: var(--card); }
 .drop-hint[hidden] { display: none; }
 .grid:has(.drop-hint.blocked:not([hidden])) .card.dragging { opacity: .5; }
+/* A card's size, shown for a moment when it changes (layout.js, resized). */
+.size-label {
+  position: absolute; top: 10px; right: 56px; z-index: 2; padding: 5px 8px; border-radius: 6px; pointer-events: none;
+  background: var(--accent); color: var(--on-accent); font: 600 12px/1 var(--font-body); font-variant-numeric: tabular-nums;
+  opacity: 0; transform: translateY(4px); transition: opacity .15s ease, transform .15s ease;
+}
+.size-label.on { opacity: 1; transform: none; }
+body:not(.editing) .size-label { display: none; }
 /* Arranging: the room cards have shows. A dashed frame marks the screen's edges (nothing can go past its bottom) and
    faint lanes the columns, so a spot that fits can be told from one that doesn't before the drop. */
 body.editing .grid {

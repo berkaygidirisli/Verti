@@ -290,6 +290,25 @@ test('Resizing snaps to the card sizes; the clock stops at its largest', () => {
   editing(false);
 }, once);
 
+test('A size change glides and shows the new size; not without animations', () => {
+  load(saved({ clock: TALL.clock, date: TALL.date, greeting: TALL.greeting, plans: { x: 0, y: 7, w: 1, h: 12 } }));
+  editing(true);
+  const glides = () => card('plans').getAnimations().filter((a) => a.id === 'resize').length;
+  drag(card('plans').querySelector('.resize-handle'), colStep(), 0, { release: false }); // to 2 × 2
+  eq([placed().plans.w, placed().plans.h], [2, 12], 'plans while held');
+  eq(glides(), 1, 'size glides');
+  const label = card('plans').querySelector('.size-label');
+  ok(label.classList.contains('on'), 'size label not shown');
+  eq(label.textContent, '2×2', 'size label');
+  card('plans').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, button: 0, buttons: 0 }));
+  host('settings', { animations: false });
+  for (const a of card('plans').getAnimations()) if (a.id === 'resize') a.cancel();
+  drag(card('plans').querySelector('.resize-handle'), -colStep(), 0);
+  eq([placed().plans.w, glides()], [1, 0], 'without animations');
+  host('settings', { animations: true });
+  editing(false);
+}, once);
+
 test('Layout mode draws the grid smaller under the banner; the cards keep their size', async () => {
   load(saved(TALL));
   const was = [card('calendar').offsetWidth, card('calendar').offsetHeight];

@@ -357,19 +357,54 @@ export function fitEditing(bannerHeight = bannerH) {
   grid.style.scale = zoom === 1 ? '' : String(zoom);
 }
 
-// Cards that change place glide there (FLIP: draw at the new spot, shifted back to the old one, then let go).
+// Without animations: body.no-anim, or reduce motion when followed.
+const still = () => document.body.classList.contains('no-anim')
+  || (document.body.classList.contains('follow-rm') && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+// Cards that change place glide there (FLIP: draw at the new spot, shifted back to the old one, then let go). A card
+// that changes size grows or shrinks into it (180 ms, transform only) while its contents fade into the new size's
+// arrangement, and a label shows the size for a moment (agreed with the owner, 2026-12-17).
+const labelTimers = new Map();
 function render(skip) {
   const before = new Map([...cards.values()].filter((c) => !c.hidden && c !== skip).map((c) => [c, c.getBoundingClientRect()]));
   draw();
   if (!document.body.classList.contains('editing')) return;
   for (const [card, was] of before) {
+    // A glide still running starts again from where the card is on screen now (`was`).
+    for (const a of card.getAnimations()) if (a.id === 'resize') a.cancel();
     const now = card.getBoundingClientRect();
-    if (card.hidden || (Math.abs(was.left - now.left) < 1 && Math.abs(was.top - now.top) < 1)) continue;
+    if (card.hidden) continue;
+    if (!card.classList.contains('bare') && (Math.abs(was.width - now.width) >= 1 || Math.abs(was.height - now.height) >= 1)) {
+      resized(card, was, now);
+      continue;
+    }
+    if (Math.abs(was.left - now.left) < 1 && Math.abs(was.top - now.top) < 1) continue;
     card.classList.add('no-glide');
     card.style.translate = `${(was.left - now.left) / zoom}px ${(was.top - now.top) / zoom}px`;
     card.getBoundingClientRect(); // apply the shift before letting go
     card.classList.remove('no-glide');
     card.style.translate = '';
+  }
+}
+
+function resized(card, was, now) {
+  const it = items.find((i) => i.id === card.dataset.widget);
+  const label = card.querySelector('.size-label');
+  if (label && it) {
+    label.textContent = `${Math.min(it.w, 4)}×${Math.max(1, Math.round(it.h / BLOCK))}`;
+    label.classList.add('on');
+    clearTimeout(labelTimers.get(card));
+    labelTimers.set(card, setTimeout(() => label.classList.remove('on'), 800));
+  }
+  if (still()) return;
+  card.style.translate = '';
+  card.animate([
+    { transformOrigin: '0 0', translate: `${(was.left - now.left) / zoom}px ${(was.top - now.top) / zoom}px`, scale: `${was.width / now.width} ${was.height / now.height}` },
+    { transformOrigin: '0 0', translate: '0 0', scale: '1 1' },
+  ], { id: 'resize', duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  for (const child of card.children) {
+    if (child.matches('.resize-handle, .grip, .card-hide, .size-label')) continue;
+    child.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
   }
 }
 
@@ -535,9 +570,7 @@ let turn = null;
 function slide(dir) {
   turn?.cancel();
   drawPages();
-  const still = document.body.classList.contains('no-anim')
-    || (document.body.classList.contains('follow-rm') && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  if (still) return draw();
+  if (still()) return draw();
   const shift = (x) => `translateX(${x}px)`;
   turn = grid.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: shift(-dir * 48) }], { duration: 150, easing: 'ease-in' });
   turn.onfinish = () => {
@@ -685,6 +718,7 @@ export function initLayout(onSave) {
   // (like a spreadsheet's) and hide button sit in the banner, for the selected one.
   for (const card of cards.values()) {
     card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div>' + (card.classList.contains('bare') ? ''
+      : '<span class="size-label" aria-hidden="true"></span>') + (card.classList.contains('bare') ? ''
       : `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`));
   }
   hint.dataset.label = t("Doesn't fit");
@@ -786,7 +820,7 @@ grid.addEventListener('pointerdown', (e) => {
     }
     for (const [i, x, y] of before) if (i !== it) Object.assign(i, { x, y });
     compact(items, it);
-    render(card);
+    render(resizing ? undefined : card); // a moved card follows the pointer; a resized one glides to its new size
     place(hint, it);
     hint.classList.toggle('blocked', !fits(items));
     // A moved card follows the pointer and the hint shows its snapped spot; a resized one jumps from size to size.
@@ -812,6 +846,10 @@ grid.addEventListener('pointerdown', (e) => {
       Object.assign(it, { w: start.w, h: start.h });
     }
     render();
+    if (resizing) { // render glides it to the size it keeps
+      if (keep) save();
+      return;
+    }
     const now = card.getBoundingClientRect();
     card.classList.add('no-glide');
     card.style.translate = `${(was.left - now.left) / zoom}px ${(was.top - now.top) / zoom}px`;
