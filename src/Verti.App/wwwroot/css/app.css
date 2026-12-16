@@ -490,9 +490,18 @@ body.no-anim .marquee > span { display: inline; }
 /* ---------- Meters ---------- */
 
 .meters { display: flex; flex-direction: column; gap: 8px; }
-/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. */
+/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. Container sizes are
+   the card's content box (no padding). This PC shows its three processes as soon as they fit; the server's app list
+   is longer. */
 .card:has(> .meters) { container-type: size; }
-@container (max-height: 380px) { .meters .item-list { display: none; } }
+@container (max-height: 380px) { #serverStats .item-list { display: none; } }
+@container (max-height: 310px) { #pcStats .item-list { display: none; } }
+/* At its smallest a device card closes up its spacing, so the meters fill it with nothing left empty below. */
+@container (max-height: 190px) {
+  .card-head:has(+ .meters) { margin-bottom: 8px; }
+  .meters { gap: 4px; }
+  .meters .meter-row { margin-bottom: 2px; }
+}
 /* The drives share one row, so the card keeps its height as GPU joins. */
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
 .meter-grid .meter-row { font-size: 13px; gap: 6px; }
