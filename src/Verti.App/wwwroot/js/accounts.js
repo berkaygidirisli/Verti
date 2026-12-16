@@ -22,7 +22,7 @@ export function renderGoogle(s) {
   $('googleStatus').textContent =
     s.busy ? (active ? t('Syncing…') : s.status || t('Signing in…')) :
     s.status ? s.status :
-    !s.configured ? t('Not set up yet: google-client.json is missing from %AppData%\\Verti.') :
+    !s.configured ? t('Not set up in this build: it was built without google-client.json.') :
     !active ? t('Not connected. Calendar and to-dos stay on this PC.') :
     t('Calendar and Tasks syncing · last sync {0}', s.lastSync ? ago(s.lastSync) : t('pending'));
 
@@ -45,6 +45,26 @@ export function renderGoogle(s) {
   if (!others.length) showOthers(false);
 }
 
+// Sync between devices (DeviceSync.cs): the switch, and Drive's permission when it's missing.
+let sync = null;
+export function renderDeviceSync(s) {
+  sync = s;
+  const toggle = $('deviceSyncToggle');
+  toggle.checked = s.on;
+  toggle.disabled = !s.account;
+  const connect = $('deviceSyncConnect');
+  connect.hidden = !s.on || !s.account || (s.connected && !s.connecting);
+  connect.textContent = s.connecting ? t('Cancel') : t('Allow Google Drive');
+  $('deviceSyncStatus').textContent =
+    !s.account ? t('Add a Google account above to carry your settings and card data to your other PCs.') :
+    !s.on ? t('Settings, plans, subscriptions, water, diet and finance stay on this PC. Layouts always stay with each screen.') :
+    s.connecting ? t('Waiting for Google in your browser…') :
+    !s.connected ? t('Verti needs your permission to keep its sync file in your Google Drive (a hidden folder only Verti can see).') :
+    s.busy ? t('Syncing…') :
+    s.error ? s.error :
+    t('Syncing through {0} · {1} devices · last sync {2}', s.account, s.devices || 1, s.lastSync ? ago(s.lastSync) : t('pending'));
+}
+
 function showOthers(show) {
   $('googleOthers').hidden = !show;
   $('googleSwitch').setAttribute('aria-expanded', String(show));
@@ -53,6 +73,7 @@ function showOthers(show) {
 export function initAccounts() {
   // Google sign-in needs the host.
   $('accountsGroup').hidden = !bridge.isHosted;
+  $('deviceSyncGroup').hidden = !bridge.isHosted;
   if (!bridge.isHosted) return;
 
   bridge.on('google', renderGoogle);
@@ -71,6 +92,14 @@ export function initAccounts() {
     bridge.send('googleSignOut', { key: state.active });
   });
 
+  bridge.on('deviceSync', renderDeviceSync);
+  $('deviceSyncToggle').addEventListener('change', (e) => bridge.send('setDeviceSync', { on: e.target.checked }));
+  $('deviceSyncConnect').addEventListener('click', () => bridge.send(sync?.connecting ? 'deviceSyncCancelConnect' : 'deviceSyncConnect'));
+
   // Keeps "last sync N min ago" current.
-  setInterval(() => state && !$('settings').hidden && renderGoogle(state), 30000);
+  setInterval(() => {
+    if ($('settings').hidden) return;
+    if (state) renderGoogle(state);
+    if (sync) renderDeviceSync(sync);
+  }, 30000);
 }

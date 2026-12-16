@@ -268,7 +268,8 @@ card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which t
 and fades (150 ms), the new one slides in from the side it is on (220 ms); the dots change at once. With animations
 off it just swaps. The YouTube player pauses
 when its card isn't on screen (YouTube's player must stay visible). My music keeps playing: its `<audio>` element
-lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart.
+lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart. Its library is a playlist by default (every song in one list, newest added first; also by title, artist,
+album or year), or grouped by artist, album, genre or folder; the host reads genre and year with the other tags.
 
 The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
 stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
@@ -315,6 +316,7 @@ All under `src/Verti.App/`.
 | `FinanceService.cs` | Fetches prices in TRY: Truncgil (currencies, gold), CoinGecko (crypto prices, a coin's past year, coin search). |
 | `GoogleAuth.cs` | Google sign-in in your browser (OAuth), tokens encrypted with DPAPI. |
 | `GoogleSync.cs` | Two-way sync: push local changes (`dirty` > 0), then pull Google's copy. A local edit not pushed yet wins. |
+| `DeviceSync.cs`, `DeviceSyncData.cs` | Sync between devices: each device's settings and card data as records in its own file in Google Drive's hidden app folder; the newest change of each record wins. Layouts stay with each screen. |
 | `YouTubeLibrary.cs` | Your YouTube playlists for the music card's YouTube tab, and the video ids of the one you pick (the embedded player can't open private playlists itself). |
 | `MediaService.cs` | Now playing from the Windows media session; play/pause/next/shuffle/repeat. |
 | `AppVolume.cs` | The playing app's volume in the Windows mixer (Core Audio COM interfaces). |
@@ -378,7 +380,8 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `verti.db` | SQLite: `events`, `todos`, `plans`, `milestones`. |
 | `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation. |
 | `google\` | Google tokens, encrypted for your Windows user. |
-| `google-client.json` | Your Google Cloud OAuth client. You download it once; it's never committed. |
+| `google-client.json` | Optional: a Google OAuth client that overrides the one built into Verti. |
+| `device-sync.json` | Sync between devices: this device's id and its copy of the synced records. Delete it to start over (the other devices' data comes back on the next sync). |
 | `glances.pwd` | The Glances password, encrypted. |
 | `WebView2\` | WebView2's own cache and `localStorage`. |
 | `error.log` | Unexpected errors, if any. Look here first if Verti misbehaves. |
@@ -394,6 +397,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | 5 s | Home server → `server` (if an address is set, and not paused) | `_serverTimer` → `PollServer` |
 | 3 s | Media volume check (the mixer raises no event) | `MediaService` |
 | 5 min (and 3 s after an edit) | Google sync | `GoogleSync` |
+| 5 min (and 5 s after an edit) | Sync between devices (when on) | `DeviceSync` |
 | 1 min | Clock text; at midnight the calendar moves on | `js/widgets/clock.js` |
 | 30 s | Next photo (shown whole over a blurred copy when filling the card would crop more than a quarter) | `js/widgets/photos.js` |
 
@@ -473,8 +477,9 @@ or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwro
 2. `git clone https://github.com/berkaygidirisli/Verti.git` (sign in to GitHub when asked; the repo is private).
 3. In the `Verti` folder: `dotnet test` (and `node tests/web/run.mjs` if Node.js is installed), then the release build below.
 
-Your settings, to-dos and Google sign-in are per PC (`%AppData%\Verti`); to sync with Google there, copy
-`google-client.json` into that PC's `%AppData%\Verti` and add the account in Settings.
+Your settings, to-dos and Google sign-in are per PC (`%AppData%\Verti`). The Google client is built into Verti,
+but git doesn't carry it: before building on a new PC, put `google-client.json` in `src\Verti.App\` (the build
+says "Google client built in from …"), then add the account in Settings.
 
 **Make a release build**
 

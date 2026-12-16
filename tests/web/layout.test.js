@@ -309,6 +309,28 @@ test('A page turn slides: the dots change at once, the cards after the old page 
   eq(getComputedStyle(card('music')).animationName, 'none', "music's load animation played again");
 }, () => once() && tall());
 
+test('This PC at its smallest is its meters with no empty space below, and shows its processes once they fit', async () => {
+  host('stats', {
+    machine: 'TEST', cpu: 4, cpuTemp: null, gpu: { name: 'GPU', load: 0, temp: 41 }, ram: { usedGb: 11.7, totalGb: 31.7 },
+    disks: [{ name: 'C:', usedGb: 386, totalGb: 954 }], processes: [{ name: 'a', cpu: 3 }, { name: 'b', cpu: 2 }, { name: 'c', cpu: 1 }],
+  });
+  const pc = card('pc');
+  const meters = pc.querySelector('.meters');
+  const list = pc.querySelector('.item-list');
+  const empty = () => pc.getBoundingClientRect().bottom - Math.max(...[...pc.querySelectorAll('.meter')].map((m) => m.getBoundingClientRect().bottom));
+  load([{ id: 'pc', x: 0, y: 7, w: 2, h: 1 }]); // grows to its smallest
+  await wait(50);
+  ok(size('pc').height <= 230, `This PC's smallest height is ${size('pc').height}px`);
+  ok(meters.scrollHeight <= meters.clientHeight + 1, 'the meters are cut off at the smallest size');
+  ok(empty() <= 40, `${Math.round(empty())}px under the last meter at the smallest size`);
+  eq(getComputedStyle(list).display, 'none', 'the process list shown in a short card');
+  load([{ id: 'pc', x: 0, y: 7, w: 2, h: tall() ? 15 : 22 }]); // about 380px
+  await wait(50);
+  ok(getComputedStyle(list).display !== 'none', `no process list at ${size('pc').height}px`);
+  ok(meters.scrollHeight <= meters.clientHeight + 1, 'the process list overflows when it shows');
+  host('layout', { saved: null });
+}, once);
+
 test('The month fits the calendar card, the device lists scroll, and a card under the Settings button keeps clear of it', () => {
   host('layout', { saved: null });
   const cal = card('calendar');
@@ -352,6 +374,17 @@ test('The keyboard: arrows move a focused card, Shift + arrows resize it, a step
   editing(false);
   eq(c.tabIndex, -1, 'card out of the tab order on the wallpaper');
 }, () => once() && tall());
+
+test('The open catalog covers no card: the cards keep below the banner', async () => {
+  editing(true);
+  $('addCard').click();
+  await wait(100); // the banner's ResizeObserver, then the grid's
+  const bottom = $('editBanner').getBoundingClientRect().bottom;
+  const top = Math.min(...[...grid.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect().top));
+  ok(top >= bottom, `a card at ${top}px is under the banner (to ${bottom}px)`);
+  $('addCard').click();
+  editing(false);
+});
 
 test('The catalog says what each card is for and how wide it comes in', () => {
   twoPages(1);

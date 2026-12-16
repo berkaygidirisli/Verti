@@ -473,7 +473,9 @@ body.no-anim .marquee > span { display: inline; }
 .local-bar { display: flex; align-items: center; gap: 6px; }
 .local-bar .text-input { flex: 1; min-width: 0; padding: 6px 10px; }
 .local-where { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; font-size: 13px; color: var(--muted); }
-.local-where > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-where > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-where > .btn { flex: none; }
+.local-select { flex: none; width: auto; max-width: 40%; padding: 4px 8px; font-size: 13px; }
 .local-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .local-row {
   width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 6px;
@@ -488,9 +490,18 @@ body.no-anim .marquee > span { display: inline; }
 /* ---------- Meters ---------- */
 
 .meters { display: flex; flex-direction: column; gap: 8px; }
-/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. */
+/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. Container sizes are
+   the card's content box (no padding). This PC shows its three processes as soon as they fit; the server's app list
+   is longer. */
 .card:has(> .meters) { container-type: size; }
-@container (max-height: 380px) { .meters .item-list { display: none; } }
+@container (max-height: 380px) { #serverStats .item-list { display: none; } }
+@container (max-height: 310px) { #pcStats .item-list { display: none; } }
+/* At its smallest a device card closes up its spacing, so the meters fill it with nothing left empty below. */
+@container (max-height: 190px) {
+  .card-head:has(+ .meters) { margin-bottom: 8px; }
+  .meters { gap: 4px; }
+  .meters .meter-row { margin-bottom: 2px; }
+}
 /* The drives share one row, so the card keeps its height as GPU joins. */
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
 .meter-grid .meter-row { font-size: 13px; gap: 6px; }
@@ -513,7 +524,7 @@ body.no-anim .marquee > span { display: inline; }
   .subs-total { font-size: 20px; }
   /* Nothing on a card below 14px: it is read from a step away. */
   .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab, .fin-row .fin-change, .fin-source, .pill-group .pill,
-  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail,
+  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail, .local-select,
   .astro-retro, .astro-reading .muted, .diet-foot, .diet-macro .meter-row { font-size: 14px; }
 }
 .meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
@@ -568,16 +579,36 @@ body.no-anim .marquee > span { display: inline; }
 .theme-name { flex: 1; }
 #deleteTheme[data-armed] { color: var(--accent); font-weight: 600; }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
-.swatch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.swatch input[type="color"] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+.swatch {
+  display: flex; align-items: center; gap: 8px; padding: 4px; margin: -4px; border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.swatch:hover, .swatch.hovered, .swatch[aria-expanded="true"] { background: var(--soft); }
+/* The swatch shows the colour being edited: a value, not a theme colour. */
+.swatch-color { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--swatch); flex: none; }
+/* Colour picker (js/color-picker.js). Its gradients draw the colours on offer, so they are plain black, white and hues. */
+.color-picker { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.color-picker[hidden] { display: none; }
+.cp-sv, .cp-hue { position: relative; border-radius: 8px; cursor: pointer; touch-action: none; }
+.cp-sv { height: 160px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); }
+.cp-hue { height: 14px; margin: 0 7px; border-radius: 7px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cp-knob {
+  position: absolute; left: var(--x); top: var(--y, 50%); width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none;
+}
+.cp-sv:focus-visible, .cp-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-row { display: flex; align-items: center; gap: 12px; }
+.cp-preview { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; flex: none; }
+.cp-hex-label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.cp-hex { width: 11ch; padding: 6px 10px; font-family: var(--font-display); text-transform: uppercase; }
 .hotkey-editor summary { cursor: pointer; font-size: 14px; color: var(--muted); }
 .hotkey-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; font-size: 14px; }
 .hotkey-keys label { display: flex; align-items: center; gap: 6px; }
 .hotkey-keys input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
-.hotkey-keys select { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
+.hotkey-keys :is(select, .vp-trigger) { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
 kbd { font: inherit; }
 .setting-row kbd { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 13px; }
-.setting-row select { width: auto; font: inherit; color: inherit; }
+.setting-row :is(select, .vp-trigger) { width: auto; font: inherit; color: inherit; }
 #backgroundPick .btn { flex: none; white-space: nowrap; }
 /* Background image (Settings): the picture behind everything, cards slightly see-through over it. */
 /* Background transparency: how much of the picture shows through the theme color; card transparency: through cards. */
@@ -679,8 +710,9 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 /* Arranging: the card's own × is the only one, so a × inside it (a to-do, an event) can't be mistaken for it. */
 body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
-/* The cards move down while arranging, so the banner covers no clock or card header. */
-body.editing .dashboard { padding-top: calc(112px + var(--inset-top, 0px)); }
+/* The cards move down while arranging, below the banner however tall it grows (the catalog, the alignment row, a
+   note), so it covers no card: --banner-h is its height, kept by app.js. The rows shrink to fit (layout.js). */
+body.editing .dashboard { padding-top: calc(max(112px, var(--banner-h, 0px) + 24px) + var(--inset-top, 0px)); }
 .banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
 .banner-note { font-weight: 600; opacity: 1; }
 .banner-note[hidden] { display: none; }
@@ -780,6 +812,97 @@ input[type="checkbox"]:checked::before { transform: scale(1); }
   transition: opacity .25s ease, transform .25s ease;
 }
 .page-dots button[aria-current="page"]::after { background: var(--accent); opacity: 1; transform: scale(1.25); }
+
+/* ---------- Dropdowns, date and time pickers (js/pickers.js) ---------- */
+/* The native control stays for its value and events, out of sight; a button shows the value and opens a popup in the
+   page's top layer (Chromium's own popups open in a window that sits behind the desktop icons on the wallpaper). */
+.vp-native { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+.vp-trigger {
+  display: inline-flex; align-items: center; gap: 10px; text-align: left; cursor: pointer;
+  font: inherit; color: var(--text); line-height: 1.25;
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.vp-trigger:is(:hover, .hovered):not(:disabled) { border-color: var(--accent); }
+.vp-trigger.vp-open { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.vp-trigger:disabled { cursor: default; opacity: .55; }
+.vp-trigger .vp-icon { flex: none; color: var(--accent); }
+.vp-value { flex: 1; min-width: 0; display: grid; }
+.vp-value > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-value > span:not(.on) { visibility: hidden; height: 0; }
+.vp-empty { color: var(--muted); }
+.vp-chev { flex: none; color: var(--muted); transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+.vp-trigger.vp-open .vp-chev { transform: rotate(180deg); color: var(--accent); }
+
+.vp-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 1000;
+  box-sizing: border-box; max-width: calc(100vw - 16px); overflow: auto; overscroll-behavior: contain;
+  padding: 6px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--text); font-family: var(--font-body); font-size: 15px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .14);
+  opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top center;
+  transition: opacity .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+.vp-pop.up { transform: translateY(6px) scale(.97); transform-origin: bottom center; }
+.vp-pop.open { opacity: 1; transform: none; }
+.vp-pop::backdrop { display: none; }
+
+.vp-list { display: flex; flex-direction: column; gap: 2px; }
+.vp-group { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.vp-opt {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s ease, color .12s ease;
+}
+.vp-pop.open .vp-list .vp-opt { animation: vp-in .22s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 14ms); }
+@keyframes vp-in { from { opacity: 0; transform: translateY(-4px); } }
+.vp-opt-text { flex: 1; }
+.vp-check { flex: none; color: var(--accent); opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .2s ease; }
+.vp-opt[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+.vp-opt[aria-selected="true"] .vp-check { opacity: 1; transform: none; }
+.vp-opt:is(:hover, .hovered, :focus-visible), .vp-cell:is(:hover, .hovered, :focus-visible):not(.disabled, .picked) { background: var(--soft); outline: none; }
+.vp-opt[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* Date */
+.vp-pop-date { width: 300px; padding: 12px; }
+.vp-cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.vp-cal-title {
+  flex: 1; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  font: 600 16px var(--font-display); color: var(--text); text-transform: capitalize;
+}
+.vp-cal-title:disabled { cursor: default; }
+.vp-nav { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+:is(.vp-nav, .vp-cal-title:not(:disabled)):is(:hover, .hovered) { background: var(--soft); color: var(--text); }
+.vp-cal-body { overflow: hidden; }
+.vp-cal-grid { display: grid; gap: 2px; text-align: center; }
+.vp-cal-grid.vp-days { grid-template-columns: repeat(7, 1fr); }
+.vp-cal-grid:is(.vp-months, .vp-years) { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.vp-cal-grid.from-right { animation: vp-from-right .24s cubic-bezier(.2, .8, .2, 1); }
+.vp-cal-grid.from-left { animation: vp-from-left .24s cubic-bezier(.2, .8, .2, 1); }
+.vp-cal-grid.zoom { animation: vp-zoom .2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes vp-from-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes vp-from-left { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes vp-zoom { from { opacity: 0; transform: scale(.96); } }
+.vp-dow { padding: 4px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.vp-cell {
+  display: grid; place-items: center; height: 36px; border-radius: 10px; cursor: pointer;
+  font-family: var(--font-display); font-variant-numeric: tabular-nums;
+  transition: background-color .12s ease, color .12s ease, transform .12s ease;
+}
+.vp-cal-grid:is(.vp-months, .vp-years) .vp-cell { height: 44px; font-family: var(--font-body); text-transform: capitalize; }
+.vp-cell.out { color: var(--muted); }
+.vp-cell.today { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 600; }
+.vp-cell.picked { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+.vp-cell:active:not(.disabled) { transform: scale(.94); }
+.vp-cell.disabled { opacity: .35; cursor: default; }
+.vp-cal-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.vp-cal-foot .btn:only-child, .vp-cal-foot .btn[hidden] + .btn { margin-left: auto; }
+
+/* Time */
+.vp-pop-time { padding: 10px; }
+.vp-cols { display: flex; align-items: stretch; gap: 4px; }
+.vp-col { height: 228px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 2px; padding: 2px; }
+.vp-colon { align-self: center; font: 600 18px var(--font-display); color: var(--muted); }
+.vp-opt.vp-num { justify-content: center; min-width: 64px; padding: 8px 14px; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.vp-opt.vp-num[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* ---------- Motion switches ---------- */
 

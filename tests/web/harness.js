@@ -45,7 +45,7 @@ window.vertiTests = (async () => {
   for (const script of page.querySelectorAll('script')) script.remove();
   document.body.replaceWith(document.adoptNode(page.body));
   await import('/js/app.js');
-  for (const file of ['layout', 'cards', 'general', 'random']) await import(`./${file}.test.js`);
+  for (const file of ['layout', 'cards', 'general', 'pickers', 'random']) await import(`./${file}.test.js`);
 
   const results = [];
   for (const t of tests) {
