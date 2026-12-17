@@ -426,8 +426,21 @@ bridge.on('wheel', ({ x, y, delta, horizontal }) => {
   if (canTurn(el, horizontal)) return wheelPages((horizontal ? delta : -delta) / 120);
   if (horizontal) return;
   while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-  el?.scrollBy({ top: -delta / 120 * 100, behavior: document.body.classList.contains('no-anim') ? 'instant' : 'smooth' });
+  if (el) scrollFor(el, -delta / 120 * 100, Math.abs(delta) < 120);
 });
+// Where each scrolled element is heading. A touchpad sends many small deltas (a few pixels each, rounded away at
+// Windows scaling) and a new smooth scroll cuts the last one short, so the deltas add up here: small ones jump there
+// at once, a mouse wheel's notches glide.
+const heading = new WeakMap();
+function scrollFor(el, dy, small) {
+  const now = performance.now();
+  const last = heading.get(el);
+  const from = last && now - last.at < 500 && Math.abs(last.top - el.scrollTop) < el.clientHeight ? last.top : el.scrollTop;
+  const top = Math.min(Math.max(0, from + dy), el.scrollHeight - el.clientHeight);
+  heading.set(el, { top, at: now });
+  const glide = !small && !document.body.classList.contains('no-anim');
+  el.scrollTo({ top, behavior: glide ? 'smooth' : 'instant' });
+}
 
 $('doneEditing').addEventListener('click', () => {
   if (bridge.isHosted) bridge.send('setEditMode', { edit: false });

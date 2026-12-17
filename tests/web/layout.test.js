@@ -473,6 +473,23 @@ test('The wheel turns pages over empty space and scrolls cards; one gesture turn
   eq(current(), 1, 'page after a sideways swipe');
   await wait(350);
 }, () => once() && tall());
+test('A touchpad scrolls on the wallpaper: its small wheel steps add up, notches glide', async () => {
+  load(saved({ clock: TALL.clock, todo: { x: 0, y: 12, w: 1, h: 12 } }));
+  host('todos', { items: Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, text: `Task ${i}`, done: false })) });
+  const list = $('todoList');
+  ok(list.scrollHeight - list.clientHeight > 120, 'list too short to test');
+  list.scrollTop = 0;
+  const r = list.children[1].getBoundingClientRect();
+  for (let i = 0; i < 40; i++) {
+    wheel(r.left + 30, r.top + r.height / 2, -3); // 2.5 px each, as a precision touchpad sends them
+    await wait(8);
+  }
+  ok(Math.abs(list.scrollTop - 100) <= 2, `scrolled ${list.scrollTop} px, not 100`);
+  wheel(r.left + 30, r.top + r.height / 2, 120); // a mouse wheel notch back up
+  await wait(600);
+  ok(list.scrollTop <= 2, `at ${list.scrollTop} px after a notch up`);
+  host('todos', { items: [] });
+}, () => once() && tall());
 
 test('The to-do card has no 1 × 1; at its smallest the wheel goes through the list', async () => {
   eq(PRESETS.todo.sizes[0], [1, 2], 'smallest to-do size');
