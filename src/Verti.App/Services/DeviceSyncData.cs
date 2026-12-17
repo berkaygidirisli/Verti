@@ -138,11 +138,28 @@ public static class DeviceSyncData
                 if (index.TryGetValue(key, out var mine) && (mine.At > e.At || (mine.At == e.At && string.CompareOrdinal(owner[key], other) >= 0)))
                     continue;
                 if (mine is null && e.D is null) { index[key] = e; owner[key] = other; continue; } // a deletion of something never here
+                // A joining device keeps its own themes: their list is one record, so it would otherwise lose them to the others'.
+                if (key == "settings/" + nameof(AppSettings.CustomThemes) && mine is { At: <= 1 } && UnionThemes(mine.D, e.D) is { } both)
+                {
+                    if (!Same(mine.D, both)) changes[key] = both.DeepClone();
+                    index[key] = new(e.At + 1, both); // newer than theirs, so they take the joined list
+                    continue;
+                }
                 if (!Same(mine?.D, e.D)) changes[key] = e.D?.DeepClone();
                 index[key] = e;
                 owner[key] = other;
             }
         return changes;
+    }
+
+    /// <summary>Their themes plus mine that they lack (up to 50), as a settings record; null when they lack none of mine.</summary>
+    private static JsonObject? UnionThemes(JsonNode? mine, JsonNode? theirs)
+    {
+        if (mine?["v"] is not JsonArray own || theirs?["v"] is not JsonArray other) return null;
+        var ids = other.Select(t => t?["id"]?.ToString()).ToHashSet();
+        var extra = own.Where(t => !ids.Contains(t?["id"]?.ToString())).ToList();
+        if (extra.Count == 0) return null;
+        return new JsonObject { ["v"] = new JsonArray(other.Concat(extra).Take(50).Select(t => t?.DeepClone()).ToArray()) };
     }
 
     /// <summary>Drops deletions older than `before`, so the file doesn't grow forever.</summary>

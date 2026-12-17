@@ -254,14 +254,19 @@ The hotkey (Win + Shift + D, changeable in Settings) arrives as `WM_HOTKEY` in `
 normal topmost window, so it gets the mouse directly. The page gets `mode { edit: true }` and shows the banner,
 drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again re-attaches it.
 
-`js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h }` in grid units. The cards
-are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock, date and
-greeting can be on any. The pages go to the host as `saveLayout { page, pages }`, which stores them **per monitor
+`js/layout.js` keeps the cards on a grid whose units follow the page's text: columns at least **220 CSS px** wide and
+rows of **10 CSS px** (a row gap is two rows), as many as fit the screen. Windows scaling and Verti's Size zoom the
+page, so they zoom the cards with their content: zoomed in, fewer cards fit; zoomed out, more do. Each card is
+`{ id, x, y, w, h }` in grid units. The rows come in whole blocks (6 rows), stretched a little (less than a block in
+all) so the last block ends at the bottom of the screen: the cards and layout mode's tiles fill it. The cards
+are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock can be on
+any. The pages go to the host as `saveLayout { page, grid, pages }` (`grid` is `{ cols, row }`, the
+grid it was made on), which stores them **per monitor
 and orientation**. If no saved layout exists, a default is used (one page): `TALL` for portrait, `WIDE` for
-landscape. A file from before pages (one list) becomes page 1.
+landscape, each packed for the grid at hand (cards that don't fit wait in the catalog). A file from before pages (one list) becomes page 1.
 
 × takes a card off its page, back into the **catalog** (the banner's "Add card", grouped by category). A card added
-from the catalog goes into free space on the page on screen, at its smallest; with no room, a new page is made for
+from the catalog goes into free space on the page on screen, at the size it comes in at; with no room, a new page is made for
 it. A page whose last item is removed goes away. Pages turn only when the owner turns them: the edge buttons (they
 fade in near the screen's sides), the dots at the bottom, the wheel over empty space (over a card it scrolls the
 card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which the host forwards as `wheel` with
@@ -272,19 +277,27 @@ when its card isn't on screen (YouTube's player must stay visible). My music kee
 lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart. Its library is a playlist by default (every song in one list, newest added first; also by title, artist,
 album or year), or grouped by artist, album, genre or folder; the host reads genre and year with the other tags.
 
-The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
-stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
-clock, date and greeting a largest (`SIZES`, in CSS pixels, turned into columns and rows for the screen at hand), so
-no card gets too small to read; while resizing, the card itself stops at them. A move or resize that would push a card past the bottom is refused: the drop hint
-says "Doesn't fit" and the card goes back on release. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
-loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, its gaps closed if it
-still doesn't fit, then the roomiest cards in the overflowing columns trimmed. A card the saved layout doesn't have
-yet (a new card in a new version; only for files from before pages) comes in at its smallest in the first free
+Each card has a few **sizes** (`PRESETS`: columns × blocks, a block being 6 rows, 160 px; e.g. Plans 1 × 1, 1 × 2,
+2 × 2, 2 × 4), and resizing snaps to the nearest one (Shift + arrows step through them); each size is drawn to be
+filled. The clock is a card like the others (since 2026-12-17; before, the clock, date and greeting were free-size
+items, and a saved page's three become one clock card over the room they took): 1 × 1 the time, 2 × 1 the time with
+the weekday and date beside it, 2 × 2 the time, date, greeting and the Next line. A move
+or resize that would push a card past the bottom is refused: the drop hint says "Doesn't fit" and the card goes back
+on release. A saved layout that breaks these rules is fixed when it loads (`toScreen`): each card at its nearest
+size, its gaps closed if it is too tall, then the biggest cards in the overflowing columns stepped down a size; what
+still doesn't fit goes onto pages after it (`spill`). A layout saved on another grid (another Size, scaling or
+monitor; a file without `grid` is from the old 4-column grid with 64 rows tall or 37 wide) is scaled to this one:
+columns by their count, rows by their height. When the grid changes while Verti runs (the Size setting, Windows
+scaling, the taskbar), the layout is fitted again from the arrangement as loaded or last saved, without saving, so
+going back brings it back. A layout arranged on another grid is saved for that grid, next to the others (`others` in the file, up to 5), so the laptop at Size 70% and at 100% each keep their own. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
+keep their sizes. A card the saved layout doesn't have
+yet (a new card in a new version; only for files from before pages) comes in at its catalog size in the first free
 spot, or waits in the catalog.
 
 With **snapping** on (Settings → Layout, `snapCards`, off by default), cards float up to fill gaps; off, a card stays where it is dropped, and one dropped onto others pushes only those down (`compact`).
 
-A card is dragged by its header or the grip bar at its top (shown in layout mode). While a card is dragged the
+A card is dragged by its header or the grip bar at its top (shown in layout mode); the clock, which has no header,
+anywhere on it. While a card is dragged the
 other cards glide out of its way (each move is animated from the old spot to the new one, a FLIP); on drop the
 dragged card glides into its slot. Leaving layout mode while a card is held (`endDrag`, called from `setMode`) puts it back where and how it was.
 
@@ -355,12 +368,12 @@ All under `src/Verti.App/wwwroot/`.
 
 | File | Job |
 |---|---|
-| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">` (the clock, date and greeting are bare items in it), the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, Assistant, General), the dialogs. |
+| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">`, the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, Assistant, General), the dialogs. |
 | `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
 | `js/themes.js` | Cream, Ember and Vice colors, plus the owner's own themes by id (`setCustomThemes`); `applyTheme` sets them as CSS variables. `theme-editor.js` edits the colors of the own theme on screen. |
-| `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
+| `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. Each card's size goes to `app.css` as `data-cols` and `data-blocks`, so each size can be drawn to fill it; the clock card's digits grow with it (CSS container units `cqh`/`cqw`), and it leaves out its Next line when the Agenda card is on the same page (`next-elsewhere`). A card in the top-right corner keeps its text clear of the Settings button. |
 | `js/sky.js` + `js/vendor/astronomy.js` | The astrology card's sky: signs of the Sun, Moon and planets, the Moon's phase, retrogrades, the coming new and full moons and eclipses, and a birth date's sun sign. The maths is Astronomy Engine (MIT, its license at the top of the file), copied in as is. |
 | `js/tools.js` | The assistant's actions: `defineTools(card, [...])` (each widget file declares its own), `toolSpecs()` (their JSON Schema for the model), `runTool` (checks the arguments, then runs the action), `findOne` (finds an item by id or by words, Turkish letters folded). |
 | `js/markdown.js` | A small Markdown reader for the assistant's replies (lists, bold, code); it builds elements, never HTML. |
@@ -368,7 +381,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
-| `js/setup.js` | The first-run setup: one question a screen (language, name, theme, interests, cards, place and birth date, folders and accounts; the last only when a card picked needs one), then a screen that says what was made or changed, how to turn pages and the layout hotkey. It opens by itself while the host's `setupDone` is false (a new install), in layout mode's window (above other windows, its banner and card handles hidden), with the default layout's interests ticked; and from Settings → General ("Run setup again"), with the cards on the pages now ticked; its last screen lists the cards it will add and take off, and "Update my pages" does only that (`layout.js`'s `updateCards`: unticked cards go back to the catalog, an emptied page goes away, the rest keep their places, new cards go in as below, from page 1). However it closes, a new install's counts as done (`setupDone: true`). Its progress is kept in localStorage (`verti.setup`), so the reload a new language causes carries on. A new install's Finish builds the pages with `layout.js`'s `buildLayout`: the clock, date and greeting where the default has them, then each card picked, in catalog order, at its default size in the first free spot (at its smallest if only that fits), a new page when one is full. |
+| `js/setup.js` | The first-run setup: one question a screen (language, name, theme, interests, cards, place and birth date, folders and accounts; the last only when a card picked needs one), then a screen that says what was made or changed, how to turn pages and the layout hotkey. It opens by itself while the host's `setupDone` is false (a new install), in layout mode's window (above other windows, its banner and card handles hidden), with the default layout's interests ticked; and from Settings → General ("Run setup again"), with the cards on the pages now ticked; its last screen lists the cards it will add and take off, and "Update my pages" does only that (`layout.js`'s `updateCards`: unticked cards go back to the catalog, an emptied page goes away, the rest keep their places, new cards go in as below, from page 1). However it closes, a new install's counts as done (`setupDone: true`). Its progress is kept in localStorage (`verti.setup`), so the reload a new language causes carries on. A new install's Finish builds the pages with `layout.js`'s `buildLayout`: the clock where the default has it, then each card picked, in catalog order, at its default size in the first free spot (at its smallest if only that fits), a new page when one is full. |
 | `js/places.js` | The city search (Open-Meteo, only the typed text is sent) of the astrology card and the setup. |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
@@ -484,8 +497,11 @@ Edge and choose the Verti page. You get the console, the element inspector and b
 
 1. `index.html`: a new `<article class="card" data-widget="mything">` inside the grid.
 2. `js/widgets/mything.js` with an `initMything()`; call it from `app.js`.
-3. `js/layout.js`: add it to `NAMES`, `TALL` and `WIDE`.
-4. Styles in `css/app.css`, colors only from the theme variables.
+3. `js/layout.js`: add it to `PRESETS` (its sizes, columns × blocks, and the one it comes in at), `CATALOG`, `ABOUT`,
+   `NAMES`, `TALL` and `WIDE`; in `app.css`, draw each size to fill it (`data-cols`, `data-blocks`).
+4. A host store in `verti.db` and its messages, if it keeps data; Turkish texts in `i18n/tr.json`; page tests in
+   `tests/web`.
+5. Styles in `css/app.css`, colors only from the theme variables.
 
 **Give a card an action for the assistant**
 

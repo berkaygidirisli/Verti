@@ -18,10 +18,11 @@ import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
-import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from './layout.js';
+import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage, fitEditing } from './layout.js';
 import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
 import { initAssistant, setAssistantSettings } from './assistant.js';
+import { initPickers, closePickers, pickerOpen } from './pickers.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
@@ -36,6 +37,7 @@ const FITS = { cover: 'cover', contain: 'contain', stretch: '100% 100%', center:
 const $ = (id) => document.getElementById(id);
 let tickClock = null;
 translatePage(); // before any widget draws
+initPickers(); // in-page dropdowns, date and time pickers in place of the native ones
 
 // ---------- Settings ----------
 
@@ -345,10 +347,9 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 
 // ---------- Edit mode ----------
 
-// The banner grows with the catalog, the alignment row and notes; the cards keep below it (app.css: --banner-h).
-new ResizeObserver(() => {
-  document.body.style.setProperty('--banner-h', `${Math.ceil($('editBanner').getBoundingClientRect().height)}px`);
-}).observe($('editBanner'));
+// The banner grows with the catalog, the alignment row and notes; the grid is drawn smaller to stay below it.
+const fitBanner = () => fitEditing(Math.ceil($('editBanner').getBoundingClientRect().height));
+new ResizeObserver(fitBanner).observe($('editBanner'));
 
 function setMode({ edit, attach }) {
   // Back to wallpaper (or into layout mode): a field left focused would not ask for the keys again when clicked.
@@ -358,6 +359,7 @@ function setMode({ edit, attach }) {
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
+  fitBanner();
   for (const card of document.querySelectorAll('main .card')) card.tabIndex = edit ? 0 : -1; // arrow keys move a focused card (layout.js)
 }
 bridge.on('mode', setMode);
@@ -371,7 +373,7 @@ document.addEventListener('focusin', (e) => {
 document.addEventListener('focusout', (e) => {
   if (e.target.matches(TYPING)) bridge.send('keyboard', { active: false });
 });
-bridge.on('blurField', () => document.activeElement?.blur()); // a click outside Verti ends the typing
+bridge.on('blurField', () => { closePickers(); document.activeElement?.blur(); }); // a click outside Verti ends the typing
 bridge.on('keyCommand', ({ name, text }) => {
   const el = document.activeElement;
   if (!el?.matches(TYPING)) return;
@@ -396,7 +398,7 @@ bridge.on('pointer', (p) => {
 // A press on Verti as wallpaper reaches the page only on something it can use; anywhere else the desktop keeps it,
 // so a held press can draw Explorer's selection box. The host asks here first (window pixels, as `pointer`).
 window.vertiClickable = (x, y) => {
-  if (!$('settings').hidden || document.querySelector('dialog[open]')) return true; // a click outside closes them
+  if (!$('settings').hidden || document.querySelector('dialog[open]') || pickerOpen()) return true; // a click outside closes them
   const el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
   return Boolean(el && (getComputedStyle(el).cursor === 'pointer' || el.closest('button, a, label, summary, input, select, textarea, iframe')));
 };
@@ -414,7 +416,7 @@ function wheelPages(notches) { // + = next page
   turnPage(Math.sign(swept));
 }
 const canTurn = (el, sideways) => $('settings').hidden && !document.querySelector('dialog[open]')
-  && !el?.closest(sideways ? '.edit-banner' : '.card:not(.bare), .edit-banner');
+  && !el?.closest(sideways ? '.edit-banner, .vp-pop' : '.card:not(.clock-card), .edit-banner, .vp-pop');
 // Layout mode and a plain browser get the wheel themselves.
 addEventListener('wheel', (e) => {
   const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
@@ -427,8 +429,21 @@ bridge.on('wheel', ({ x, y, delta, horizontal }) => {
   if (canTurn(el, horizontal)) return wheelPages((horizontal ? delta : -delta) / 120);
   if (horizontal) return;
   while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-  el?.scrollBy({ top: -delta / 120 * 100, behavior: document.body.classList.contains('no-anim') ? 'instant' : 'smooth' });
+  if (el) scrollFor(el, -delta / 120 * 100, Math.abs(delta) < 120);
 });
+// Where each scrolled element is heading. A touchpad sends many small deltas (a few pixels each, rounded away at
+// Windows scaling) and a new smooth scroll cuts the last one short, so the deltas add up here: small ones jump there
+// at once, a mouse wheel's notches glide.
+const heading = new WeakMap();
+function scrollFor(el, dy, small) {
+  const now = performance.now();
+  const last = heading.get(el);
+  const from = last && now - last.at < 500 && Math.abs(last.top - el.scrollTop) < el.clientHeight ? last.top : el.scrollTop;
+  const top = Math.min(Math.max(0, from + dy), el.scrollHeight - el.clientHeight);
+  heading.set(el, { top, at: now });
+  const glide = !small && !document.body.classList.contains('no-anim');
+  el.scrollTo({ top, behavior: glide ? 'smooth' : 'instant' });
+}
 
 $('doneEditing').addEventListener('click', () => {
   if (bridge.isHosted) bridge.send('setEditMode', { edit: false });

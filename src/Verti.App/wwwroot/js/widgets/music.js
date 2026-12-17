@@ -109,13 +109,17 @@ export function initMusic() {
     volumeTouchedAt = Date.now(); // don't let a report from the host snap the slider back mid-drag
     bridge.send('mediaVolume', { level: Number(e.target.value) / 100 });
   });
-  new ResizeObserver(() => document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee))
-    .observe(document.querySelector('[data-widget="music"]'));
+  const card = document.querySelector('[data-widget="music"]');
+  const youtubeFits = () => card.dataset.blocks !== '1'; // its player needs 200 x 200: no YouTube tab at 1 block (app.css)
+  new ResizeObserver(() => {
+    if (!youtubeFits() && $('tabYoutube').getAttribute('aria-selected') === 'true') selectTab('browser');
+    document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee);
+  }).observe(card);
   for (const [key, [tab]] of Object.entries(TABS)) $(tab).addEventListener('click', () => selectTab(key));
   // Arrow keys move between the tabs, as for any tab list.
   document.querySelector('[data-widget="music"] .tabs').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const keys = Object.keys(TABS);
+    const keys = Object.keys(TABS).filter((k) => k !== 'youtube' || youtubeFits());
     const at = keys.findIndex((k) => $(TABS[k][0]).getAttribute('aria-selected') === 'true');
     const to = keys[(at + (e.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length];
     selectTab(to);

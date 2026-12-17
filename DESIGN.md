@@ -141,12 +141,12 @@ components:
 
 Verti is a window you glance through. The desktop picture, the Windows wallpaper or the user's photos show around and even through the cards, which float over them as soft, quiet panes. The interface recedes; the day's facts (the time, what's next, what's left) come forward. It is read from across the desk most of the time and touched in passing, so it stays calm, legible and unhurried all day.
 
-Density is low. A card holds one subject, a large heading and a short list; the clock and date sit bare on the background with no frame at all. Color is spent sparingly: one accent per theme, used for what is happening now (today, playing, due, the current page). Everything else is a quiet ladder of near-neutrals taken from the same hue as the background.
+Density is low. A card holds one subject, a large heading and a short list; the clock card holds little more than the time itself, as large as its card allows. Color is spent sparingly: one accent per theme, used for what is happening now (today, playing, due, the current page). Everything else is a quiet ladder of near-neutrals taken from the same hue as the background.
 
 Every color is a theme token, and the user can make their own themes, so the system is defined by roles, not by one palette. Cream, Ember and Vice are three readings of the same roles: daylight paper, a dark room with an ember glow, and a neon night.
 
 **Key Characteristics:**
-- Bare clock, date and greeting that sit on the background; everything else in soft rounded cards
+- Soft rounded cards on one grid of blocks that fills the screen, the clock among them
 - One accent per theme, reserved for "now" and the main action
 - Flat: no shadows; depth comes from tonal layers and see-through cards over a picture
 - Space Grotesk for numbers and headings, Inter for reading
@@ -185,7 +185,7 @@ Each theme is ten role tokens; the hex values live in the frontmatter (`cream-*`
 **Character:** Space Grotesk's slightly mechanical figures make numbers (time, percentages, prices, ml) feel like a calm instrument; Inter carries everything that is read as sentences. Both are bundled (weights 400–600) and the user can swap the heading, body, clock and date fonts in Settings.
 
 ### Hierarchy
-- **Display** (500, sized by its box: `min(90cqh, 26cqw)`, line-height 1, -0.03em): the clock. The date (`min(60cqh, 6cqw)`, Inter 400, muted) and greeting (`min(55cqh, 4.5cqw)`, 500) scale with their boxes the same way.
+- **Display** (500, sized by its card in container units, line-height 1, -0.03em): the clock's time, as large as fits "21:00" (or "9:00" with a small AM / PM, 0.3em, muted) at each of its sizes. The date beside or under it is 15–17px Inter, muted; the greeting 17px, 500.
 - **Headline** (600, 32px): the Settings drawer title; dialog titles at 24px.
 - **Title** (600, 22px): every card heading.
 - **Numeric** (600, 17–20px, Space Grotesk): figures that matter on a card: today's water, the subscriptions total, the track title (18px). Smaller figures (meter values, event times, prices) stay at body size in Space Grotesk, muted.
@@ -197,7 +197,7 @@ Each theme is ten role tokens; the hex values live in the frontmatter (`cream-*`
 
 ## Layout
 
-A full-height column: the bare clock, date and greeting, then a grid of cards. The page padding is 44px plus the taskbar's inset on that edge, so nothing sits under the taskbar. The grid has 4 equal columns with a 20px gap; rows are 10px units (shrunk when the layout would overflow) with row gaps of two units. Cards are placed by `js/layout.js` in those units and fill their cell exactly; their content never pushes the grid. Long lists scroll inside the card while heading and inputs keep their size.
+A full-height grid of cards. The page padding is 44px plus the taskbar's inset on that edge, so nothing sits under the taskbar. The grid has columns of at least 220px (4 on a portrait 1080px screen) with a 20px gap; rows are 10px units with row gaps of two units, in blocks of 6 (160px), stretched a little so the last block ends at the bottom of the screen. Cards are placed by `js/layout.js` in those units and fill their cell exactly; their content never pushes the grid. Long lists scroll inside the card while heading and inputs keep their size.
 
 Portrait (1080 × 1920) comes first; landscape uses a wide default layout and a fixed row count per orientation. Layouts are saved per monitor and orientation, across pages. Pages turn only on the user's action: edge buttons that fade in near the pointer (36 × 72px), page dots at the bottom (8px dots in 20px targets), the wheel over empty space, or a sideways swipe.
 
@@ -241,7 +241,7 @@ Quiet until they matter.
 - **Shadow Strategy:** none (see Elevation & Depth).
 - **Border:** 1px line.
 - **Internal Padding:** 24px; heading row with a 22px title and an optional muted aside or small controls on the right.
-- **Bare variant:** clock, date and greeting have no background, border or padding beyond 24px sides; their text scales to their box.
+- **Clock card:** no heading. 1 × 1 the time alone; 2 × 1 the time, then a 1px line and the weekday (17px, 500) over the date; 2 × 2 the time and date centered, and at the foot, over a 1px line, the greeting and the Next line (a soft row in the accent, 15px Space Grotesk 600). With the Agenda card on the same page, Next shows there instead (a soft row with a 1px accent border at the top of the list), and the clock's time grows into the room.
 
 ### Inputs / Fields
 - **Style:** background-token fill (one step down from the card), 1px line border, 12px corners, 11 × 14px padding. Checkboxes, ranges and radios take the accent through `accent-color`.
@@ -263,7 +263,7 @@ Quiet until they matter.
 - **To-dos:** a checkbox, text and actions that appear on hover (remove, reminder bell). Done items go muted with a strike-through; a due reminder shows its time in the accent.
 
 ### Edit Mode (signature)
-The layout hotkey lifts Verti above the windows. Cards get a 2px dashed line outline 4px out, a grip bar at the top center, a resize corner and a × to send them to the catalog. An accent banner hangs from the top edge (bottom corners 14px) with Add card, the catalog and the alignment tools. Drop targets are dashed accent boxes on a soft fill; a spot that doesn't fit is a muted dashed box labeled why.
+The layout hotkey lifts Verti above the windows. Cards get a 2px dashed line outline 4px out, a grip bar at the top center, a resize corner and a × to send them to the catalog. An accent banner hangs from the top edge (bottom corners 14px) with Add card and the catalog. Layout mode's tiles (one per column and block, see-through, 22px corners) fill the grid. Drop targets are dashed accent boxes on a soft fill; a spot that doesn't fit is a muted dashed box labeled why.
 
 ## Do's and Don'ts
 

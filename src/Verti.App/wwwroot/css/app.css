@@ -47,6 +47,9 @@ button, input { font: inherit; color: inherit; }
 .muted { color: var(--muted); font-size: 13px; }
 .empty { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .agenda-next { margin-top: 6px; color: var(--text); }
+/* The Agenda's Next line (next.js), highlighted: on today only, in place of the empty day's own "Next:". */
+.agenda-now { flex: none; margin: 0 0 8px; border: 1px solid var(--accent); }
+.card.other-day .agenda-now, .card:not(.other-day):has(.agenda-now:not([hidden])) .agenda-next { display: none; }
 
 /* ---------- Layout ---------- */
 
@@ -59,32 +62,49 @@ button, input { font: inherit; color: inherit; }
   gap: var(--gap);
 }
 
-/* Clock, date and greeting: bare grid items (no card around them). Their text grows with the item's size. */
-.card.bare {
-  background: none; border: 0; padding: 0 24px; overflow: visible; /* text lines up with the cards' content */
-  container-type: size; justify-content: flex-end; white-space: nowrap;
+/* The clock card (owner, 2026-12-17). 1 × 1: the time alone; 2 × 1: the time, then the weekday and date beside it;
+   2 × 2: the time and date, and at the foot the greeting and the Next line. The digits grow with the card (cq units
+   are its content box) and are sized for "21:00" or, at 12 hours, "9:00" with a small AM / PM. */
+.clock-card { container-type: size; white-space: nowrap; }
+.clock-face { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.clock { display: flex; align-items: baseline; gap: .12em; font: 500 min(70cqh, 36cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
+.clock-ampm { font-size: .3em; letter-spacing: 0; color: var(--muted); }
+.clock-day, .date { font-family: var(--date-font, var(--font-body)); color: var(--muted); }
+.clock-day { display: none; flex-direction: column; gap: 2px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--line); }
+.clock-weekday { font-size: 17px; font-weight: 500; color: var(--text); }
+.clock-date { font-size: 15px; }
+.date { display: none; font-size: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.clock-foot { display: none; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.greeting { font-size: 17px; font-weight: 500; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.clock-card .next, .agenda-now { /* .next alone would also catch the next-page edge (.page-edge.next) */
+  overflow: hidden; text-overflow: ellipsis; padding: 8px 12px; border-radius: 12px; background: var(--soft);
+  font: 600 15px / 1.3 var(--font-display); color: var(--accent);
 }
-.card.bare[data-align="start"] { align-items: flex-start; }
-.card.bare[data-align="center"] { align-items: center; }
-.card.bare[data-align="end"] { align-items: flex-end; }
-.card.bare[data-valign="top"] { justify-content: flex-start; }
-.card.bare[data-valign="middle"] { justify-content: center; }
-.card.bare[data-align="center"] > * { text-align: center; }
-.card.bare[data-align="end"] > * { text-align: right; }
-.clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
-.date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
-.greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
-/* With the Next line, the two share the item's height; Next is the bigger one, in the accent ("now"). */
-.has-next .greeting { font-size: min(28cqh, 4.5cqw); color: var(--muted); }
-.next { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 min(52cqh, 7cqw) / 1.15 var(--font-display); color: var(--accent); }
+/* 1 × 1 at 12 hours: AM / PM under the time. */
+.clock-card[data-cols="1"][data-blocks="1"].h12 .clock { flex-direction: column; align-items: center; gap: 0; font-size: min(60cqh, 36cqw); }
+/* 2 × 1 */
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock-face { flex-direction: row; gap: 16px; }
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock { font-size: min(78cqh, 21cqw); }
+.clock-card[data-blocks="1"]:not([data-cols="1"]).h12 .clock { font-size: min(78cqh, 17cqw); }
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock-day { display: flex; }
+/* 2 × 2: with the Next line the time makes room for it; without it (nothing next, or the Agenda on this page shows
+   it) the time grows. */
+.clock-card:not([data-blocks="1"]) .date { display: block; }
+.clock-card:not([data-blocks="1"]) .clock-foot { display: flex; }
+.clock-card:not([data-blocks="1"]) .clock { font-size: min(36cqh, 26cqw); }
+.clock-card:not([data-blocks="1"]):is(.next-elsewhere, :has(.next[hidden])) .clock { font-size: min(44cqh, 30cqw); }
+.clock-card:not([data-blocks="1"]).h12 .clock { font-size: min(36cqh, 26cqw); }
+.clock-card:not([data-blocks="1"]).h12:is(.next-elsewhere, :has(.next[hidden])) .clock { font-size: min(44cqh, 27cqw); }
+.clock-card.next-elsewhere .next { display: none; }
+.clock-card.by-gear { padding-right: 56px; } /* keeps the time clear of the Settings button */
 
 .grid {
   flex: 1;
   min-height: 0;
   display: grid;
   /* Cards are placed by js/layout.js in these units. */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  /* --row is set by js/layout.js: 10px, or less when the layout is taller than the screen, so every card fits. */
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  /* --cols and --row are set by js/layout.js: columns of at least 220px, rows of about 10px, as many as fit. */
   grid-auto-rows: var(--row, 10px);
   column-gap: var(--gap);
   row-gap: calc(var(--row, 10px) * 2);
@@ -92,6 +112,7 @@ button, input { font: inherit; color: inherit; }
   overflow: clip;
   overflow-clip-margin: 8px;
   position: relative;
+  transform-origin: 50% 100%; /* layout mode draws it smaller, below the banner (layout.js, fitEditing) */
 }
 
 .card {
@@ -401,11 +422,12 @@ button, input { font: inherit; color: inherit; }
 .tab { padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--card); color: var(--text); }
 .music-panel { flex: 1 1 0; min-height: 0; container-type: size; }
-/* Both tabs share one shape: a square (album art or YouTube's player) with the details beside it. The square fills
-   the card's height, up to half its width, and is never under 200 x 200: YouTube's player must stay that big.
-   Height the width cap leaves over goes above and below. */
-.music, .yt { --square: max(200px, min(100cqh, 50cqw - 8px)); height: 100%; display: flex; gap: 16px; align-items: center; }
+/* Every tab has one shape: a square (album art or YouTube's player) with the details beside it. The square fills
+   the card's height, up to half its width; YouTube's is never under 200 x 200 (its player must stay that big, so the
+   tab is offered only from 2 blocks up). A tall card puts the square above the details (Card sizes, below). */
+.music, .yt { --square: min(100cqh, 50cqw - 8px); height: 100%; display: flex; gap: 16px; align-items: center; }
 .music-art, .yt-player { width: var(--square); height: var(--square); }
+.yt { --square: max(200px, min(100cqh, 50cqw - 8px)); }
 .yt-player { flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
 .yt-player iframe { display: block; width: 100%; height: 100%; border: 0; }
 .yt-playlist { width: 100%; padding: 6px 10px; font-size: 13px; margin-bottom: 4px; }
@@ -490,9 +512,6 @@ body.no-anim .marquee > span { display: inline; }
 /* ---------- Meters ---------- */
 
 .meters { display: flex; flex-direction: column; gap: 8px; }
-/* The device cards: a short card drops its list (top processes, apps) rather than cut the meters. */
-.card:has(> .meters) { container-type: size; }
-@container (max-height: 380px) { .meters .item-list { display: none; } }
 /* The drives share one row, so the card keeps its height as GPU joins. */
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
 .meter-grid .meter-row { font-size: 13px; gap: 6px; }
@@ -596,10 +615,10 @@ body.no-anim .marquee > span { display: inline; }
 .hotkey-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; font-size: 14px; }
 .hotkey-keys label { display: flex; align-items: center; gap: 6px; }
 .hotkey-keys input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
-.hotkey-keys select { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
+.hotkey-keys :is(select, .vp-trigger) { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
 kbd { font: inherit; }
 .setting-row kbd { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 13px; }
-.setting-row select { width: auto; font: inherit; color: inherit; }
+.setting-row :is(select, .vp-trigger) { width: auto; font: inherit; color: inherit; }
 #backgroundPick .btn { flex: none; white-space: nowrap; }
 /* Background image (Settings): the picture behind everything, cards slightly see-through over it. */
 /* Background transparency: how much of the picture shows through the theme color; card transparency: through cards. */
@@ -607,7 +626,7 @@ body.has-bg {
   --veil: color-mix(in srgb, var(--bg) calc(100% - var(--bg-t, 100%)), transparent);
   background: linear-gradient(var(--veil), var(--veil)), var(--bg-image) center / var(--bg-size, cover) var(--bg-repeat, no-repeat), var(--bg);
 }
-body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
+body.has-bg .card { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
 
 /* ---------- Dialog ---------- */
 
@@ -701,9 +720,8 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 /* Arranging: the card's own × is the only one, so a × inside it (a to-do, an event) can't be mistaken for it. */
 body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
-/* The cards move down while arranging, below the banner however tall it grows (the catalog, the alignment row, a
-   note), so it covers no card: --banner-h is its height, kept by app.js. The rows shrink to fit (layout.js). */
-body.editing .dashboard { padding-top: calc(max(112px, var(--banner-h, 0px) + 24px) + var(--inset-top, 0px)); }
+/* While arranging, the grid is drawn smaller so it ends below the banner however tall it grows (the catalog, the
+   a note): layout.js's fitEditing. Its rows stay as they are, so cards keep their real sizes. */
 .banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
 .banner-note { font-weight: 600; opacity: 1; }
 .banner-note[hidden] { display: none; }
@@ -712,25 +730,20 @@ body.editing .dashboard { padding-top: calc(max(112px, var(--banner-h, 0px) + 24
 .catalog[hidden] { display: none; }
 .catalog-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .catalog button small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
+/* Each card: its button (added at its usual size), then its sizes, columns × blocks, to add it at one of them. */
+.catalog-card { display: inline-flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.catalog-sizes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; font-size: 12px; opacity: .85; }
+.edit-banner .catalog-size { padding: 2px 8px; font-size: 12px; font-weight: 600; background: transparent; color: var(--on-accent); box-shadow: inset 0 0 0 1px var(--on-accent); font-variant-numeric: tabular-nums; }
+.edit-banner .catalog-size.usual { background: var(--on-accent); color: var(--accent); }
+.edit-banner .catalog-size.hovered, .edit-banner .catalog-size:hover { background: var(--on-accent); color: var(--accent); opacity: .85; }
 .card.dragging { z-index: 3; transition: none; cursor: grabbing; opacity: .92; }
-/* Bare text has no frame of its own; while it moves, one shows what is moving, apart from the drop hint. */
-body.editing .card.bare.dragging { background: var(--card); border-radius: var(--radius); outline: 2px solid var(--accent); }
+
 /* Arranging: cards glide to their new spot (layout.js sets a shift back to the old one, then removes it). */
 body.editing .card { transition: translate .25s ease, background-color .4s ease, border-color .4s ease; }
 body.editing .card.no-glide { transition: none; }
-/* Clock, date and greeting: click one to select it; the banner's second row aligns or hides it. */
-body.editing .card.bare { cursor: grab; }
-body.editing .card.bare.selected { outline: 2px solid var(--accent); }
+body.editing .clock-card { cursor: grab; } /* no header: held anywhere */
 body.editing .card:focus-visible { outline: 2px solid var(--accent); } /* the card the arrow keys move */
-.align-tools { display: flex; align-items: center; gap: 2px; flex-basis: 100%; justify-content: center; }
-.align-tools[hidden] { display: none; }
-.align-name { margin-right: 8px; }
-.edit-banner .align-tools button[data-align], .edit-banner .align-tools button[data-valign] {
-  width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
-  background: transparent; color: var(--on-accent);
-}
-.edit-banner .align-tools button[aria-pressed="true"] { background: var(--on-accent); color: var(--accent); }
-.align-tools span { width: 1px; height: 18px; background: var(--on-accent); opacity: .4; margin: 0 6px; }
+
 /* The grip shows where to hold a card; it lights up with the header, which is a handle too. */
 .grip { display: none; }
 body.editing .grip {
@@ -742,9 +755,8 @@ body.editing .grip::after {
   background: var(--muted); opacity: .6; transition: background-color .2s ease, opacity .2s ease;
 }
 body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::after { background: var(--accent); opacity: 1; }
-.card.bare.by-gear { padding-right: 48px; }
-.card.by-gear:not(.bare) .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
-.drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: var(--soft); }
+.card.by-gear .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
+.drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* A spot that would push a card off the screen: dropping there puts the card back. */
 .drop-hint.blocked {
   border-color: var(--muted); background: transparent;
@@ -754,6 +766,33 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 .drop-hint.blocked::after { content: attr(data-label); padding: 4px 10px; border-radius: 8px; background: var(--card); }
 .drop-hint[hidden] { display: none; }
 .grid:has(.drop-hint.blocked:not([hidden])) .card.dragging { opacity: .5; }
+/* A card's size, shown for a moment when it changes (layout.js, resized). */
+.size-label {
+  position: absolute; top: 10px; right: 56px; z-index: 2; padding: 5px 8px; border-radius: 6px; pointer-events: none;
+  background: var(--accent); color: var(--on-accent); font: 600 12px/1 var(--font-body); font-variant-numeric: tabular-nums;
+  opacity: 0; transform: translateY(4px); transition: opacity .15s ease, transform .15s ease;
+}
+.size-label.on { opacity: 1; transform: none; }
+body:not(.editing) .size-label { display: none; }
+/* A card that got smaller: a frame of its old size closes in on it (layout.js, resized). */
+.resize-ghost {
+  position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; transform-origin: 0 0;
+  border: 2px solid var(--accent); border-radius: var(--radius);
+}
+/* Arranging: the room cards have shows. A dashed frame marks the screen's edges (nothing can go past its bottom) and
+   see-through rounded tiles, one per column × block (the step cards grow by), mark the spots, with the wallpaper
+   showing through (layout.js, fit; agreed with the owner, 2026-12-17). */
+body.editing .grid { outline: 2px dashed var(--muted); outline-offset: 6px; }
+.grid-tiles {
+  position: absolute; inset: 0; pointer-events: none; display: none;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: calc(var(--row, 10px) * 16);
+  column-gap: var(--gap); row-gap: calc(var(--row, 10px) * 2);
+}
+body.editing .grid-tiles { display: grid; }
+.grid-tiles > span {
+  border-radius: 22px; background: color-mix(in srgb, var(--text) 3.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
 
 /* ---------- Pages ---------- */
 
@@ -803,6 +842,97 @@ input[type="checkbox"]:checked::before { transform: scale(1); }
   transition: opacity .25s ease, transform .25s ease;
 }
 .page-dots button[aria-current="page"]::after { background: var(--accent); opacity: 1; transform: scale(1.25); }
+
+/* ---------- Dropdowns, date and time pickers (js/pickers.js) ---------- */
+/* The native control stays for its value and events, out of sight; a button shows the value and opens a popup in the
+   page's top layer (Chromium's own popups open in a window that sits behind the desktop icons on the wallpaper). */
+.vp-native { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+.vp-trigger {
+  display: inline-flex; align-items: center; gap: 10px; text-align: left; cursor: pointer;
+  font: inherit; color: var(--text); line-height: 1.25;
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.vp-trigger:is(:hover, .hovered):not(:disabled) { border-color: var(--accent); }
+.vp-trigger.vp-open { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.vp-trigger:disabled { cursor: default; opacity: .55; }
+.vp-trigger .vp-icon { flex: none; color: var(--accent); }
+.vp-value { flex: 1; min-width: 0; display: grid; }
+.vp-value > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-value > span:not(.on) { visibility: hidden; height: 0; }
+.vp-empty { color: var(--muted); }
+.vp-chev { flex: none; color: var(--muted); transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+.vp-trigger.vp-open .vp-chev { transform: rotate(180deg); color: var(--accent); }
+
+.vp-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 1000;
+  box-sizing: border-box; max-width: calc(100vw - 16px); overflow: auto; overscroll-behavior: contain;
+  padding: 6px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--text); font-family: var(--font-body); font-size: 15px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .14);
+  opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top center;
+  transition: opacity .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+.vp-pop.up { transform: translateY(6px) scale(.97); transform-origin: bottom center; }
+.vp-pop.open { opacity: 1; transform: none; }
+.vp-pop::backdrop { display: none; }
+
+.vp-list { display: flex; flex-direction: column; gap: 2px; }
+.vp-group { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.vp-opt {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s ease, color .12s ease;
+}
+.vp-pop.open .vp-list .vp-opt { animation: vp-in .22s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 14ms); }
+@keyframes vp-in { from { opacity: 0; transform: translateY(-4px); } }
+.vp-opt-text { flex: 1; }
+.vp-check { flex: none; color: var(--accent); opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .2s ease; }
+.vp-opt[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+.vp-opt[aria-selected="true"] .vp-check { opacity: 1; transform: none; }
+.vp-opt:is(:hover, .hovered, :focus-visible), .vp-cell:is(:hover, .hovered, :focus-visible):not(.disabled, .picked) { background: var(--soft); outline: none; }
+.vp-opt[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* Date */
+.vp-pop-date { width: 300px; padding: 12px; }
+.vp-cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.vp-cal-title {
+  flex: 1; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  font: 600 16px var(--font-display); color: var(--text); text-transform: capitalize;
+}
+.vp-cal-title:disabled { cursor: default; }
+.vp-nav { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+:is(.vp-nav, .vp-cal-title:not(:disabled)):is(:hover, .hovered) { background: var(--soft); color: var(--text); }
+.vp-cal-body { overflow: hidden; }
+.vp-cal-grid { display: grid; gap: 2px; text-align: center; }
+.vp-cal-grid.vp-days { grid-template-columns: repeat(7, 1fr); }
+.vp-cal-grid:is(.vp-months, .vp-years) { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.vp-cal-grid.from-right { animation: vp-from-right .24s cubic-bezier(.2, .8, .2, 1); }
+.vp-cal-grid.from-left { animation: vp-from-left .24s cubic-bezier(.2, .8, .2, 1); }
+.vp-cal-grid.zoom { animation: vp-zoom .2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes vp-from-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes vp-from-left { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes vp-zoom { from { opacity: 0; transform: scale(.96); } }
+.vp-dow { padding: 4px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.vp-cell {
+  display: grid; place-items: center; height: 36px; border-radius: 10px; cursor: pointer;
+  font-family: var(--font-display); font-variant-numeric: tabular-nums;
+  transition: background-color .12s ease, color .12s ease, transform .12s ease;
+}
+.vp-cal-grid:is(.vp-months, .vp-years) .vp-cell { height: 44px; font-family: var(--font-body); text-transform: capitalize; }
+.vp-cell.out { color: var(--muted); }
+.vp-cell.today { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 600; }
+.vp-cell.picked { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+.vp-cell:active:not(.disabled) { transform: scale(.94); }
+.vp-cell.disabled { opacity: .35; cursor: default; }
+.vp-cal-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.vp-cal-foot .btn:only-child, .vp-cal-foot .btn[hidden] + .btn { margin-left: auto; }
+
+/* Time */
+.vp-pop-time { padding: 10px; }
+.vp-cols { display: flex; align-items: stretch; gap: 4px; }
+.vp-col { height: 228px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 2px; padding: 2px; }
+.vp-colon { align-self: center; font: 600 18px var(--font-display); color: var(--muted); }
+.vp-opt.vp-num { justify-content: center; min-width: 64px; padding: 8px 14px; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.vp-opt.vp-num[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* ---------- Motion switches ---------- */
 
@@ -882,3 +1012,90 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .assistant-models { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .assistant-model { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
 .assistant-model-state { display: flex; align-items: center; gap: 8px; }
+/* ---------- Card sizes ----------
+   Each card comes in a few sizes (js/layout.js PRESETS): data-cols (1, 2 or 4 columns, each 220 to 440 CSS px wide)
+   and data-blocks (1 block = 160 px tall, 2 = 340, 3 = 520, 4 = 700). Each size is drawn to fill the card: what
+   doesn't fit at a size is left out rather than cut or squeezed (a 1-block card shows the information, not the forms),
+   and what grows (lists, bars, the month, the album art) takes the room that is left. */
+.card-head { gap: 10px; }
+.card-head h2 { flex: none; white-space: nowrap; }
+.card-head > * { white-space: nowrap; }
+.card-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the machine's name, the date range */
+.card[data-blocks="1"] { padding: 16px 18px; }
+.card[data-blocks="1"] > .card-head { margin-bottom: 8px; }
+.card[data-cols="1"] > .card-head { gap: 8px; }
+.card[data-cols="1"] > .card-head h2 { font-size: 18px; }
+.card[data-widget="calendar"][data-cols="1"] > .card-head h2 { white-space: normal; flex: 1; }
+.card[data-cols="1"] #plansCount { display: none; }
+
+/* This week: 1 block, one line per event. */
+.card[data-blocks="1"] .week .event-chip .event-time { display: none; }
+.card[data-blocks="1"] .week { gap: 6px; }
+
+/* The month: its weeks share the height. */
+.card > .cal-grid { grid-auto-rows: minmax(0, 1fr); }
+
+/* To-do: a narrow card keeps the text its width (the × shows on hover). */
+.card[data-cols="1"] .todo-item, .card[data-cols="1"] .todo-item label { gap: 8px; align-items: flex-start; }
+.card[data-cols="1"] .todo-item input[type="checkbox"] { margin-top: 2px; }
+.card[data-cols="1"] .todo-bell { width: 24px; height: 24px; }
+.card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-remove:not(:focus-visible, [data-armed]) { display: none; }
+
+/* Plans: 1 block, each plan's title and progress. */
+.card[data-widget="plans"][data-blocks="1"] .plan-next { display: none; }
+
+/* Music: 1 block shows the song and its buttons (no art in one column, no volume, no YouTube: its player needs
+   200 x 200); a tall card puts the art above the song. */
+.card[data-widget="music"][data-blocks="1"] #tabYoutube { display: none; }
+.card[data-widget="music"][data-cols="1"] > .card-head h2 { display: none; }
+.card[data-widget="music"][data-cols="1"] .tab { padding-inline: 7px; }
+.card[data-widget="music"][data-blocks="1"] .music-source:not(:has(.local-browse)),
+.card[data-widget="music"][data-blocks="1"] .music-volume { display: none; }
+.card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
+.card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
+.card[data-widget="music"][data-blocks="1"] .music-controls { margin: 4px 0 0; }
+.card[data-widget="music"][data-blocks="1"] .music-btn { width: 34px; height: 34px; }
+.card[data-widget="music"][data-cols="1"] .music-art { display: none; }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music {
+  --square: min(100cqw, 100cqh - 190px); flex-direction: column; align-items: stretch; justify-content: center;
+}
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-art { align-self: center; }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-info { height: auto; flex: none; }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-controls { margin: 8px 0; }
+
+/* Hydration: 1 block, today and the quick buttons; one column puts "to go" under the amount. */
+.card[data-widget="hydration"][data-blocks="1"] :is(.hydration-week, .hydration-total, #hydrationUndo) { display: none; }
+.card[data-widget="hydration"][data-blocks="1"] .hydration-add { margin: 8px 0 0; flex-wrap: nowrap; }
+.card[data-widget="hydration"][data-blocks="1"][data-cols="1"] #hydrationLeft { display: none; } /* the bar shows it */
+.card[data-cols="1"] .hydration-week { min-height: 0; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-total { display: none; } /* one column: the bars without the week's sum */
+.card[data-widget="hydration"][data-cols="1"] .hydration-add .btn:not(#hydrationUndo) { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+.card[data-cols="1"] :is(.hydration-today, .diet-today) > .meter-row .meter-value { font-size: 17px; white-space: nowrap; }
+.card[data-cols="1"] .hydration-today .meter-row { flex-wrap: wrap; column-gap: 8px; }
+
+/* Subscriptions: 1 block, the monthly total; one column puts the price under the name. */
+.card[data-widget="subscriptions"][data-blocks="1"] .subs { display: none; }
+.card[data-cols="1"] .sub-open { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+
+/* This PC and the home server: 1 block, the meters without drives or lists, closer together; one column puts the
+   drives under each other. This PC lists its processes from 2 blocks, the server its apps from 2 blocks and 2 columns. */
+.card[data-blocks="1"] .meters { gap: 4px; overflow: hidden; }
+.card[data-blocks="1"] .meters .meter-row { margin-bottom: 2px; }
+.card[data-blocks="1"] .meters :is(.meter-grid, .item-list) { display: none; }
+.card[data-cols="1"] .meters .meter-grid, .card[data-cols="1"] #serverStats .meter-grid { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.card[data-cols="1"] .meter-grid .meter-row { flex-wrap: wrap; }
+.card:is([data-widget="server"], [data-widget="pc"])[data-cols="1"][data-blocks="2"] .item-list { display: none; }
+.card[data-blocks="2"] .meters { gap: 6px; }
+.card[data-blocks="2"] .item-list .meter-row { margin-bottom: 3px; }
+
+/* Finance: 1 block, what is owned and its gain. Diet: 1 block, today's calories; one column puts the macros under
+   each other. */
+.card[data-widget="finance"][data-blocks="1"] :is(.fin-main > .subs, .fin-source) { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet > :not(.diet-today), .card[data-widget="diet"][data-blocks="1"] .diet-macros { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet { overflow: hidden; }
+.card[data-cols="1"] .diet-macros { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.card[data-cols="1"] :is(.diet-today, .hydration-today) > .meter-row { flex-wrap: wrap; column-gap: 8px; }
+
+/* Astrology: 1 block, the moon (or the birth date question). */
+.card[data-widget="astrology"][data-blocks="1"] .astro > :not(.astro-moon, #astroSetup) { display: none; }
+.card[data-widget="astrology"][data-blocks="1"] .astro:has(> #astroSetup:not([hidden])) > .astro-moon { display: none; }

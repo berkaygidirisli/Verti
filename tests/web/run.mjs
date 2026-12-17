@@ -1,7 +1,8 @@
 // Runs the page tests in headless Edge (or Chrome): node tests/web/run.mjs
 // Nothing to install: Node's own web server and WebSocket, and the Edge every Windows PC has. It serves the page
 // (src/Verti.App/wwwroot) and the tests (tests/web), opens tests/web/index.html once per screen and language, and
-// prints what failed. Exit code 1 when anything did.
+// prints what failed. Exit code 1 when anything did. VERTI_TESTS=<text> runs only the tests whose name has it,
+// VERTI_RUNS=portrait,landscape only those runs.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -15,11 +16,19 @@ const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
 };
-const RUNS = [
+const ALL_RUNS = [
   { name: 'portrait', width: 1080, height: 1920, query: '' },
   { name: 'landscape', width: 1920, height: 1080, query: '' },
   { name: 'Turkish', width: 1080, height: 1920, query: '?lang=tr' },
 ];
+// The screen matrix (VERTI_SCREENS=1, slow): each resolution at Windows scaling 100–175% × Verti's Size 70% and 100%,
+// the page at the CSS size and pixel ratio Verti's window would have (a landscape screen less a 48 px taskbar).
+const SCREENS = [[1920, 1080], [2560, 1440], [3840, 2160], [3440, 1440], [1080, 1920]].flatMap(([w, h]) => [1, 1.25, 1.5, 1.75].flatMap((win) => [0.7, 1].map((size) => {
+  const ratio = win * size;
+  return { name: `${w}×${h} at ${win * 100}% × Size ${size * 100}%`, width: Math.round(w / ratio), height: Math.round((h - (w > h ? 48 * win : 0)) / ratio), ratio, query: '?matrix=1' };
+})));
+const RUNS = (process.env.VERTI_SCREENS ? SCREENS : ALL_RUNS).filter((r) => !process.env.VERTI_RUNS || process.env.VERTI_RUNS.split(',').includes(r.name));
+const grep = process.env.VERTI_TESTS ? `grep=${encodeURIComponent(process.env.VERTI_TESTS)}` : '';
 
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -47,11 +56,11 @@ if (!browser) throw new Error('Neither Edge nor Chrome was found.');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Opens the tests in a fresh browser (fresh profile, so no localStorage) at this size; returns results and page errors. */
-async function run({ width, height, query }) {
+async function run({ width, height, query, ratio = 1 }) {
   const profile = mkdtempSync(join(tmpdir(), 'verti-web-test-'));
   const child = spawn(browser, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
-    '--force-device-scale-factor=1', '--lang=en-US', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+    `--force-device-scale-factor=${ratio}`, '--lang=en-US', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
     '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio', 'about:blank',
   ], { stdio: 'ignore' });
   try {
@@ -93,9 +102,9 @@ async function run({ width, height, query }) {
     await call('Runtime.enable');
     await call('Page.enable');
     // The page gets exactly the monitor's size, as Verti's window does (the headless window's frame takes some).
-    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: ratio, mobile: false });
     const loaded = new Promise((done) => waiting.set('Page.loadEventFired', done));
-    await call('Page.navigate', { url: `${origin}/tests/${query}` });
+    await call('Page.navigate', { url: `${origin}/tests/${query}${grep ? (query ? '&' : '?') + grep : ''}` });
     await loaded;
     const result = await Promise.race([
       call('Runtime.evaluate', { expression: 'window.vertiTests', awaitPromise: true, returnByValue: true }),

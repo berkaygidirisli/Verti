@@ -36,7 +36,7 @@ Verti turns a spare monitor, portrait or landscape, into a live-wallpaper dashbo
 
 ## Capabilities and Constraints
 
-- Cards: clock, date, greeting, calendar, agenda, week, to-do (with reminders), plans, hydration, subscriptions, music (Windows media session plus YouTube playlists), photos, This PC, home server (Glances).
+- Cards: clock (with the date, a greeting and what comes next), calendar, agenda, week, to-do (with reminders), plans, hydration, subscriptions, music (Windows media session plus YouTube playlists), photos, This PC, home server (Glances).
 - Planned (v2.0 roadmap in CLAUDE.md): local music, finance tracker, astrology, diet tracker, first-run setup, voice assistant, AI-filled card templates. How each of these will look is not decided yet.
 - Works offline; Google sync is optional.
 - Runs without admin rights, so some temperature sensors stay unread.
