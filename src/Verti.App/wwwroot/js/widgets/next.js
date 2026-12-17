@@ -1,5 +1,5 @@
-// The "Next" line under the greeting, readable from the desk: a to-do reminder that is due, else the event on now,
-// else the next one. Events are the ones the calendar has loaded (the month on screen, a few days either side).
+// The "Next" line on the clock and the Agenda card, readable from the desk: a to-do reminder that is due, else the
+// event on now, else the next one. Events are the ones the calendar has loaded (the month on screen, a few days either side).
 import { t, locale, time } from '../i18n.js';
 import { dayKey } from './calendar.js';
 import { isDue } from './todo.js';
@@ -36,12 +36,15 @@ export function nextLine(now, events, todos) {
 let events = [];
 let todos = [];
 
+// Shown twice: at the foot of the 2 × 2 clock, and at the top of the Agenda card while it shows today (calendar.js).
+// The clock leaves it out when the Agenda is on the same page (layout.js), so the page shows it once.
 function render() {
-  const el = document.getElementById('next');
   const line = nextLine(new Date(), events, todos);
-  el.textContent = line ?? '';
-  el.hidden = !line;
-  el.parentElement.classList.toggle('has-next', Boolean(line));
+  for (const id of ['next', 'agendaNow']) {
+    const el = document.getElementById(id);
+    el.textContent = line ?? '';
+    el.hidden = !line;
+  }
 }
 
 export function setNextEvents(items) { events = items; render(); }

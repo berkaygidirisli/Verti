@@ -2,13 +2,12 @@
 // pixels, as many as fit the screen. Windows scaling and Verti's Size zoom the page, so they zoom the cards with their
 // content: zoomed in, fewer cards fit (the rest go to the next page); zoomed out, more do.
 // Each card has a few sizes (PRESETS, columns × blocks), and resizing snaps between them; each size is drawn to be
-// filled exactly (app.css). The clock, date and greeting are bare items (no card around them), sized freely between
-// SIZES' smallest and largest.
+// filled exactly (app.css). The rows come in whole blocks, stretched a little so the last one ends at the bottom of
+// the screen, so the cards and layout mode's tiles fill it (owner, 2026-12-17).
 // Each item is { id, x, y, w, h, hidden? } in grid units.
-// In layout mode (Win + Shift + D): drag a card's header to move it, drag its corner handle to resize it,
-// x takes it off the page, back into the banner's catalog ("Add card"). The clock, date and greeting follow their size
-// (app.css); clicking one selects it for the banner's alignment and remove buttons.
-// Pages: each has its own arrangement. A card is on one page at most (the clock, date and greeting on any). A card
+// In layout mode (Win + Shift + D): drag a card's header to move it (the clock: anywhere on it), drag its corner
+// handle to resize it, x takes it off the page, back into the banner's catalog ("Add card").
+// Pages: each has its own arrangement. A card is on one page at most (the clock on any). A card
 // added from the catalog goes into free space on the page on screen, or onto a new page when there is none; a page
 // whose last item is removed goes away. Pages change only when the owner turns them (turnPage, showPage).
 // With snapping on (Settings → Layout), cards fall upward to fill gaps; off, they stay where they are dropped, and a
@@ -23,16 +22,14 @@ import { t } from './i18n.js';
 const COL_MIN = 220; // CSS px: a column is at least this wide (4 on a 1080 px wide portrait screen at 100%)
 const ROW = 10; // CSS px per row; a row gap is two rows (app.css), so h rows are (3h - 2) rows tall
 const BLOCK = 6; // rows in a block: a card's height comes in blocks of 160 px (2 blocks: 340 px)
-const BARE = ['clock', 'date', 'greeting'];
-// Their text alignment, set in layout mode with the banner's buttons for the selected one (clicked last). Not set: middle, and left (the greeting: right).
-const ALIGN = ['start', 'center', 'end'];
-const VALIGN = ['top', 'middle', 'bottom'];
-// The clock, date and greeting: smallest width and height, and largest height, in CSS pixels.
-const SIZES = {
-  clock: { w: 160, h: 60, maxH: 260 }, date: { w: 160, h: 28, maxH: 120 }, greeting: { w: 160, h: 28, maxH: 200 }, // room for the Next line under it
-};
+// Cards that can be on every page (each on its own arrangement there); the others are on one page at most. Alone,
+// they don't keep a page.
+const ANY = ['clock'];
 // Each card's sizes, [columns, blocks], smallest first; `d` is the one it comes in at from the catalog.
+// The clock holds the date and greeting since 2026-12-17 (owner): 1 × 1 the time, 2 × 1 the time and date, 2 × 2
+// the time, date, greeting and the Next line.
 export const PRESETS = {
+  clock: { sizes: [[1, 1], [2, 1], [2, 2]], d: 1 },
   calendar: { sizes: [[1, 2], [2, 2], [2, 3]], d: 1 },
   today: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
   week: { sizes: [[2, 1], [4, 1], [4, 2]], d: 1 },
@@ -48,30 +45,29 @@ export const PRESETS = {
   astrology: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
   diet: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
 };
-const HEAD = 7; // rows the clock, date and greeting take at the top of the default layouts
 // The catalog's groups. Categories only sort the catalog: cards are added one at a time.
 export const CATALOG = {
-  Basics: BARE, Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration', 'diet'],
+  Basics: ['clock'], Planning: ['calendar', 'today', 'week', 'todo', 'plans'], Health: ['hydration', 'diet'],
   Money: ['subscriptions', 'finance'], Media: ['music', 'photos'],
   Devices: ['pc', 'server'], Personal: ['astrology'],
 };
 // What each card is for, shown in the catalog under its name.
 export const ABOUT = Object.fromEntries(Object.entries({
-  clock: 'The time', date: "Today's date", greeting: 'Hello, and what comes next', calendar: 'The month at a glance',
+  clock: 'The time and date', calendar: 'The month at a glance',
   today: "A day's events", week: "This week's events", todo: 'Tasks and reminders', plans: 'Goals with milestones',
   music: 'What is playing, YouTube playlists and your own songs', photos: 'A slideshow from your folders', pc: 'CPU, GPU, memory and drives',
   server: 'Your home server, through Glances', hydration: 'Water today against a goal', subscriptions: 'What renews when, the monthly total',
   finance: 'Currencies, gold, crypto and funds, and what you own', astrology: "Your sign, today's sky and the moon calendar", diet: 'Calories and protein, carbs and fat by meal',
 }).map(([k, v]) => [k, t(v)]));
-export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', date: 'Date', greeting: 'Greeting', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
+export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
 
-// The default layouts: the clock, date and greeting across the top (HEAD rows), then these cards packed in order, each
-// at its catalog size unless given one ([columns, blocks]), or its smallest when only that fits; what doesn't fit stays
-// in the catalog. The v2 cards come last, to fill what room is left (more of it on a zoomed-out screen).
+// The default layouts: these cards packed in order, each at its catalog size unless given one ([columns, blocks]), or
+// its smallest when only that fits; what doesn't fit stays in the catalog. The clock comes first, top left. The v2
+// cards come last, to fill what room is left (more of it on a zoomed-out screen).
 const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
-const TALL = ['calendar', 'today', 'todo', 'week', 'plans', 'pc', ['music', [2, 2]], ['photos', [2, 2]], 'server', ...MORE];
-const WIDE = ['calendar', 'todo', 'music', ['photos', [2, 2]], 'week', 'today', 'pc', 'server', 'plans', ...MORE];
-const ORDER = [...BARE, ...Object.keys(PRESETS)];
+const TALL = [['clock', [2, 2]], 'calendar', 'today', 'todo', 'week', 'plans', 'pc', ['music', [2, 2]], ['photos', [2, 2]], 'server', ...MORE];
+const WIDE = [['clock', [2, 2]], 'calendar', 'todo', 'music', ['photos', [2, 2]], 'week', 'today', 'pc', 'server', 'plans', ...MORE];
+const ORDER = Object.keys(PRESETS);
 const tallScreen = () => innerHeight >= innerWidth;
 
 const grid = document.querySelector('.grid');
@@ -81,8 +77,6 @@ grid.append(hint);
 const catalog = document.getElementById('catalog');
 const edges = [...document.querySelectorAll('.page-edge')];
 const dots = document.getElementById('pageDots');
-const tools = document.getElementById('alignTools');
-let selected = null; // the bare item the banner's alignment buttons act on
 
 // Every page lists every card: `hidden` = not on this page. `items` is the page on screen.
 let pages = [];
@@ -98,19 +92,20 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const rowsOf = (list) => Math.max(1, ...list.filter((i) => !i.hidden).map((i) => i.y + i.h));
 const gapPx = () => parseFloat(getComputedStyle(grid).columnGap) || 20;
 
-// The grid on this screen: as many COL_MIN columns and ROW rows as fit. Kept in `dims` once measured, so a resize
-// can tell whether the grid changed (refit).
+// The grid on this screen: as many COL_MIN columns and whole blocks of ROW rows as fit. Kept in `dims` once measured,
+// so a resize can tell whether the grid changed (refit).
 let dims = { cols: 0, rows: 0 };
 function measure(w = grid.clientWidth, h = grid.clientHeight) {
-  if (!(w > 0 && h > 0)) return { cols: tallScreen() ? 4 : 7, rows: tallScreen() ? 61 : 32 };
-  return { cols: Math.max(1, Math.floor((w + gapPx()) / (COL_MIN + gapPx()))), rows: Math.max(BLOCK, Math.floor((h / ROW + 2) / 3)) };
+  if (!(w > 0 && h > 0)) return { cols: tallScreen() ? 4 : 7, rows: tallScreen() ? 60 : 30 };
+  const rows = Math.floor((h / ROW + 2) / 3);
+  return { cols: Math.max(1, Math.floor((w + gapPx()) / (COL_MIN + gapPx()))), rows: Math.max(BLOCK, rows - (rows % BLOCK)) };
 }
 const COLS = () => dims.cols || measure().cols;
 const ROWS = () => dims.rows || measure().rows;
-// The rows stretch a little (less than one row in all) so they end at the bottom of the screen.
+// The rows stretch a little (less than a block in all) so the last block ends at the bottom of the screen.
 const rowPx = () => (grid.clientHeight > 0 ? grid.clientHeight / (3 * ROWS() - 2) : ROW);
 const colPx = () => (grid.clientWidth > 0 ? (grid.clientWidth - (COLS() - 1) * gapPx()) / COLS() : COL_MIN);
-const rowsFor = (px) => Math.ceil((px / rowPx() + 2) / 3 - 0.01);
+
 
 /** A card's sizes in grid units [w, h], smallest first, none wider than the screen. */
 const sizesOf = (id) => {
@@ -125,43 +120,28 @@ function nearest(id, w, h, maxW = COLS()) {
   const dist = ([pw, ph]) => Math.abs(pw - w) * (colPx() + gapPx()) + Math.abs(ph - h) * 3 * rowPx();
   return (ok.length ? ok : [all.reduce((a, b) => (b[0] < a[0] ? b : a))]).reduce((a, b) => (dist(b) < dist(a) ? b : a));
 }
-const minH = (id) => (BARE.includes(id) ? Math.max(1, rowsFor(SIZES[id].h)) : sizesOf(id)[0][1]);
-const maxH = (id) => (BARE.includes(id) ? Math.max(minH(id), rowsFor(SIZES[id].maxH)) : Math.max(...sizesOf(id).map(([, h]) => h)));
-const minW = (id) => (BARE.includes(id)
-  ? clamp(Math.ceil((SIZES[id].w + gapPx()) / (colPx() + gapPx()) - 0.01), 1, COLS())
-  : Math.min(...sizesOf(id).map(([w]) => w)));
 const fits = (list) => rowsOf(list) <= ROWS();
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** A card takes its nearest size; the clock, date and greeting stay within their limits. Both stay on the screen. */
+/** A card takes its nearest size and stays on the screen. */
 function settle(it) {
-  if (BARE.includes(it.id)) {
-    it.w = clamp(it.w, minW(it.id), COLS());
-    it.h = clamp(it.h, minH(it.id), maxH(it.id));
-  } else {
-    [it.w, it.h] = nearest(it.id, it.w, it.h, COLS());
-  }
+  [it.w, it.h] = nearest(it.id, it.w, it.h, COLS());
   it.x = clamp(it.x, 0, COLS() - it.w);
   return it;
 }
 
-// Cards (not the clock, date and greeting) start on whole blocks, so they line up with layout mode's tiles (one per
-// column and block). The blocks are counted from `origin` rows down: where the clock, date and greeting end, within a
-// block (owner, 2026-12-17: the tiles and the cards must match).
-const origin = (list) => Math.max(0, ...list.filter((i) => BARE.includes(i.id) && !i.hidden).map((i) => i.y + i.h)) % BLOCK;
-/** The block start nearest row `y`, from origin `o`. */
-const onBlock = (y, o) => o + Math.max(0, Math.round((y - o) / BLOCK)) * BLOCK;
-const nextBlock = (y, o) => o + Math.max(0, Math.floor((y - o) / BLOCK) + 1) * BLOCK;
+// Cards start on whole blocks, so they line up with layout mode's tiles (one per column and block).
+/** The block start nearest row `y`. */
+const onBlock = (y) => Math.max(0, Math.round(y / BLOCK)) * BLOCK;
+const nextBlock = (y) => Math.max(0, Math.floor(y / BLOCK) + 1) * BLOCK;
 
 // Settle the items, top to bottom: with snapping (or `gravity`), each moves up as far as it can go; without, each
 // stays unless it overlaps one above it, and then moves down just below. `pinned` stays where it is.
 function compact(list, pinned, gravity = snap) {
-  const o = origin(list);
   const placed = pinned ? [pinned] : [];
   for (const it of list.filter((i) => i !== pinned && !i.hidden).sort((a, b) => a.y - b.y || a.x - b.x)) {
-    const bare = BARE.includes(it.id); // the clock, date and greeting stay as put, row by row
-    if (!bare) it.y = gravity ? o : onBlock(it.y, o);
-    while (placed.some((p) => overlaps(it, p))) it.y = bare ? it.y + 1 : nextBlock(it.y, o);
+    it.y = gravity ? 0 : onBlock(it.y);
+    while (placed.some((p) => overlaps(it, p))) it.y = nextBlock(it.y);
     placed.push(it);
   }
   return list;
@@ -170,8 +150,7 @@ function compact(list, pinned, gravity = snap) {
 /** Puts `it` (its size set) in the first free spot from the top, among `list`'s shown items; false when none. */
 function spot(list, it) {
   const others = list.filter((i) => i !== it && !i.hidden);
-  const bare = BARE.includes(it.id);
-  for (let y = bare ? 0 : origin(list); y + it.h <= ROWS(); y += bare ? 1 : BLOCK) {
+  for (let y = 0; y + it.h <= ROWS(); y += BLOCK) {
     for (let x = 0; x + it.w <= COLS(); x++) {
       if (!others.some((o) => overlaps({ ...it, x, y }, o))) return Object.assign(it, { x, y });
     }
@@ -179,51 +158,51 @@ function spot(list, it) {
   return false;
 }
 
-// The default layout for this screen: the clock, date and greeting across the top, then the screen's cards packed
-// in order (TALL, WIDE). Made again for each grid, so it always fills the screen it is on: when every card fits with
-// a block or more to spare, the cards step up a size (all of them, up to 4 times) while they all still fit.
+// The default layout for this screen: its cards packed in order (TALL, WIDE). Made again for each grid, so it always
+// fills the screen it is on: when every card fits with a block or more to spare, the cards step up a size (all of
+// them, up to 4 times) while they all still fit.
 let made = { key: '', list: [] };
 function defaults() {
   const key = `${tallScreen()}:${COLS()}:${ROWS()}`;
   if (made.key === key) return made.list;
   const on = (l) => l.filter((i) => !i.hidden).length;
-  const ups = {};
-  let list = layoutAt(ups);
-  const want = on(list);
+  const want = on(layoutAt({}));
   const room = (l) => ROWS() - rowsOf(l) >= BLOCK;
-  // All up a size while they all fit, then one at a time (the last packed first) while a block is left.
-  for (let n = 1; n <= 4 && room(list); n++) {
-    const bigger = layoutAt(Object.fromEntries(ORDER.map((id) => [id, n])));
-    if (on(bigger) < want) break;
-    Object.assign(ups, Object.fromEntries(ORDER.map((id) => [id, n])));
-    list = bigger;
-  }
+  // When no one card can grow with all still fitting, two at once (one may need the room the other leaves).
   const ids = (tallScreen() ? TALL : WIDE).map((e) => (Array.isArray(e) ? e[0] : e)).reverse();
-  for (let grew = true; grew && room(list);) {
-    grew = false;
-    for (const id of ids) {
-      const next = { ...ups, [id]: (ups[id] ?? 0) + 1 };
-      if ((ups[id] ?? 0) + 1 >= sizesOf(id).length) continue;
-      const bigger = layoutAt(next);
-      if (on(bigger) < want) continue;
-      Object.assign(ups, next);
-      list = bigger;
-      grew = true;
-      break;
+  const tries = [...ids.map((a) => [a]), ...ids.flatMap((a, n) => ids.slice(n + 1).map((b) => [a, b]))];
+  /** From `ups`, cards one or two at a time (the last packed first) up a size while all fit and a block is left. */
+  const grow = (ups) => {
+    let list = layoutAt(ups);
+    for (let grew = true; grew && room(list);) {
+      grew = false;
+      for (const set of tries) {
+        if (set.some((id) => (ups[id] ?? 0) + 1 >= sizesOf(id).length)) continue;
+        const next = { ...ups, ...Object.fromEntries(set.map((id) => [id, (ups[id] ?? 0) + 1])) };
+        const bigger = layoutAt(next);
+        if (on(bigger) < want) continue;
+        [ups, list, grew] = [next, bigger, true];
+        break;
+      }
     }
+    return list;
+  };
+  // All up a size while they all fit, then one or two at a time; the same from the catalog sizes too, and the one
+  // that leaves the least room at the bottom is the default (the packing is greedy, so either can come out ahead).
+  let all = {};
+  for (let n = 1; n <= 4 && room(layoutAt(all)); n++) {
+    const up = Object.fromEntries(ORDER.map((id) => [id, n]));
+    if (on(layoutAt(up)) < want) break;
+    all = up;
   }
+  const list = [grow(all), grow({})].reduce((a, b) => (rowsOf(b) > rowsOf(a) ? b : a));
   made = { key, list };
   return list;
 }
 /** The default layout with each card `ups[id]` sizes above the one it comes in at. */
 function layoutAt(ups) {
-  const cols = COLS();
-  const half = Math.ceil(cols / 2);
-  const list = ORDER.map((id) => ({ id, x: 0, y: 0, w: 1, h: BARE.includes(id) ? 2 : BLOCK, hidden: true }));
+  const list = ORDER.map((id) => ({ id, x: 0, y: 0, w: 1, h: BLOCK, hidden: true }));
   const get = (id) => list.find((i) => i.id === id);
-  Object.assign(get('clock'), { x: 0, y: 0, w: half, h: 5, hidden: false });
-  Object.assign(get('date'), { x: 0, y: 5, w: half, h: 2, hidden: false });
-  Object.assign(get('greeting'), cols > 1 ? { x: half, y: 5, w: cols - half, h: 2, hidden: false } : { x: 0, y: 7, w: 1, h: 2, hidden: false });
   for (const entry of tallScreen() ? TALL : WIDE) {
     const [id, size] = Array.isArray(entry) ? entry : [entry];
     const it = get(id);
@@ -234,7 +213,7 @@ function layoutAt(ups) {
     if (!spot(list, it)) [it.w, it.h] = all[0]; // no room at that size: its smallest, if that fits
     it.hidden = !spot(list, it);
   }
-  for (const it of list.filter((i) => i.hidden && !BARE.includes(i.id))) [it.w, it.h] = defaultSize(it.id);
+  for (const it of list.filter((i) => i.hidden)) [it.w, it.h] = defaultSize(it.id);
   return list;
 }
 
@@ -264,8 +243,9 @@ export function bestScale(now, options) {
 
 // Saved layouts come from a file on disk: keep known widgets only, fix bad numbers. In a layout from before pages
 // (`legacy`, one list), a widget it doesn't have yet (new in that version) comes in at its catalog size in the first
-// free spot, or stays in the catalog when there is none; a layout saved before the clock, date and greeting were
-// items (v1.0) gets them at the top, as they were then. On a page, a missing widget is simply not on it.
+// free spot, or stays in the catalog when there is none. On a page, a missing widget is simply not on it.
+// Before 2026-12-17 the clock, date and greeting were three items sized freely: the clock card takes the room the
+// three took on that page, at its nearest size (`merged`).
 // `from` is the grid it was saved on; its items are scaled to this one.
 function sanitize(saved, legacy, from) {
   const list = toScreen(read(saved, legacy, from));
@@ -276,8 +256,7 @@ function sanitize(saved, legacy, from) {
   return list;
 }
 function read(saved, legacy, from) {
-  const byId = new Map(saved.map((s) => [s?.id, s]));
-  const old = legacy && !byId.has('clock');
+  const byId = new Map(merged(saved).map((s) => [s?.id, s]));
   const int = (v, min, max, fallback) => (Number.isInteger(v) ? clamp(v, min, max) : fallback);
   // To this grid: columns by their count, rows by their height (only when it differs by more than the stretch).
   const fx = COLS() / from.cols;
@@ -288,15 +267,22 @@ function read(saved, legacy, from) {
   };
   return defaults().map((d) => {
     const s = byId.get(d.id);
-    if (!s) return old && BARE.includes(d.id) ? { ...d } : (legacy && !d.hidden ? { ...d, hidden: true, added: true } : { ...d, hidden: true });
+    if (!s) return legacy && !d.hidden ? { ...d, hidden: true, added: true } : { ...d, hidden: true };
     const w0 = int(s.w, 1, from.cols, 1);
     const [x, w] = span(int(s.x, 0, from.cols - w0, 0), w0, fx);
-    const [y, h] = span(int(s.y, 0, 1000, 0) + (old ? HEAD : 0), int(s.h, 1, 1000, d.h), fy);
-    const it = { id: d.id, x, y, w, h, hidden: s.hidden === true };
-    if (ALIGN.includes(s.align)) it.align = s.align;
-    if (VALIGN.includes(s.valign)) it.valign = s.valign;
-    return it;
+    const [y, h] = span(int(s.y, 0, 1000, 0), int(s.h, 1, 1000, d.h), fy);
+    return { id: d.id, x, y, w, h, hidden: s.hidden === true };
   });
+}
+/** A page's clock, date and greeting from before 2026-12-17 become one clock item over the room they took. */
+function merged(saved) {
+  const old = saved.filter((s) => ['clock', 'date', 'greeting'].includes(s?.id) && s.hidden !== true
+    && [s.x, s.y, s.w, s.h].every(Number.isInteger));
+  if (!old.some((s) => s.id !== 'clock')) return saved;
+  const x = Math.min(...old.map((s) => s.x));
+  const y = Math.min(...old.map((s) => s.y));
+  const clock = { id: 'clock', x, y, w: Math.max(...old.map((s) => s.x + s.w)) - x, h: Math.max(...old.map((s) => s.y + s.h)) - y };
+  return [clock, ...saved.filter((s) => !['clock', 'date', 'greeting'].includes(s?.id))];
 }
 
 // Make a layout obey the sizes and the screen: each card at one of its sizes, and if the whole is taller than the
@@ -310,7 +296,7 @@ function toScreen(list) {
     const shown = list.filter((i) => !i.hidden);
     const over = (i) => shown.some((o) => o.y + o.h > ROWS() && o.x < i.x + i.w && i.x < o.x + o.w);
     const smaller = (i) => sizesOf(i.id).filter(([w, h]) => h < i.h && w <= i.w).at(-1);
-    const big = shown.filter((i) => !BARE.includes(i.id) && over(i) && smaller(i)).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    const big = shown.filter((i) => over(i) && smaller(i)).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     if (!big) break;
     [big.w, big.h] = smaller(big);
     compact(list, null, true);
@@ -325,13 +311,13 @@ function place(el, it) {
 
 /**
  * Cards that still run past the bottom (even at their smallest: a page from a bigger screen, or a bigger Size) leave
- * the page; they go onto pages of their own after it, so no card is cut off. A clock, date or greeting there is hidden.
+ * the page; they go onto pages of their own after it, so no card is cut off.
  */
 function spill(page) {
   const over = page.filter((i) => !i.hidden && i.y + i.h > ROWS());
   for (const i of over) i.hidden = true;
   const extra = [];
-  for (const { id } of over.filter((i) => !BARE.includes(i.id))) {
+  for (const { id } of over) {
     let p = extra.find((e) => fits(back(e.map((i) => ({ ...i })), id)));
     if (!p) extra.push(p = newPage(page, id));
     back(p, id);
@@ -346,17 +332,9 @@ grid.prepend(tiles);
 function fit() {
   grid.style.setProperty('--cols', COLS());
   grid.style.setProperty('--row', `${Math.floor(rowPx() * 100) / 100}px`);
-  // Layout mode's tiles: one per column and whole block, starting where the cards' blocks do (origin).
-  const o = origin(items);
-  tiles.style.top = `${o * 3 * Math.floor(rowPx() * 100) / 100}px`;
-  const n = COLS() * Math.floor((ROWS() - o) / BLOCK);
+  // Layout mode's tiles: one per column and block, filling the grid.
+  const n = COLS() * Math.floor(ROWS() / BLOCK);
   if (tiles.childElementCount !== n) tiles.replaceChildren(...Array.from({ length: n }, () => document.createElement('span')));
-  // The clock, date and greeting are sized freely, not in blocks: no tiles under them, where no card can go.
-  const bare = items.filter((i) => BARE.includes(i.id) && !i.hidden);
-  [...tiles.children].forEach((t, k) => {
-    const cell = { x: k % COLS(), y: o + Math.floor(k / COLS()) * BLOCK, w: 1, h: BLOCK };
-    t.style.visibility = bare.some((b) => overlaps(cell, b)) ? 'hidden' : '';
-  });
 }
 // Another grid (Size, Windows scaling, the taskbar or the monitor changed): the layout is fitted again from the
 // arrangement as loaded or last saved (`base`), not from the fitted one, so going back brings it back.
@@ -397,7 +375,7 @@ function render(skip) {
   for (const [card, was] of before) {
     const now = card.getBoundingClientRect();
     if (card.hidden) continue;
-    if (!card.classList.contains('bare') && (Math.abs(was.width - now.width) >= 1 || Math.abs(was.height - now.height) >= 1)) {
+    if ((Math.abs(was.width - now.width) >= 1 || Math.abs(was.height - now.height) >= 1)) {
       for (const a of card.getAnimations()) if (a.id === 'resize') a.cancel(); // a new size starts a new glide
       resized(card, was, now);
       continue;
@@ -461,28 +439,18 @@ function draw() {
     place(card, it);
     card.classList.toggle('by-gear', it.y < 2 && it.x + it.w === COLS()); // keep its text and buttons clear of the Settings button
     // Its size, for app.css to draw each one to fill it (columns, and blocks of BLOCK rows).
-    if (!BARE.includes(it.id)) Object.assign(card.dataset, { cols: Math.min(it.w, 4), blocks: Math.max(1, Math.round(it.h / BLOCK)) });
-    if (BARE.includes(it.id)) {
-      card.dataset.align = it.align ?? (it.id === 'greeting' ? 'end' : 'start');
-      card.dataset.valign = it.valign ?? 'middle';
-      card.classList.toggle('selected', it.id === selected);
-    }
+    Object.assign(card.dataset, { cols: Math.min(it.w, 4), blocks: Math.max(1, Math.round(it.h / BLOCK)) });
   }
-  const sel = cards.get(selected);
-  tools.hidden = !sel || sel.hidden;
-  if (!tools.hidden) {
-    tools.querySelector('.align-name').textContent = NAMES[selected];
-    for (const b of tools.querySelectorAll('[data-align], [data-valign]'))
-      b.setAttribute('aria-pressed', String(b.dataset.align ? b.dataset.align === sel.dataset.align : b.dataset.valign === sel.dataset.valign));
-  }
-  // The catalog: cards on no page, and the clock, date and greeting when not on this one.
+  // The Agenda card on this page has the Next line: the clock leaves it out (owner, 2026-12-17).
+  cards.get('clock').classList.toggle('next-elsewhere', items.some((i) => i.id === 'today' && !i.hidden));
+  // The catalog: cards on no page, and the clock when not on this one.
   const groups = Object.entries(CATALOG).map(([name, ids]) => {
-    const free = ids.filter((id) => (BARE.includes(id) ? items : pages.flat()).every((i) => i.id !== id || i.hidden));
+    const free = ids.filter((id) => (ANY.includes(id) ? items : pages.flat()).every((i) => i.id !== id || i.hidden));
     if (!free.length) return null;
     const group = Object.assign(document.createElement('span'), { className: 'catalog-group' });
     group.append(Object.assign(document.createElement('b'), { textContent: t(name) }), ...free.map((id) => {
       // Its name and what it is for (adds it at its usual size), then each size it comes in (columns × blocks) to
-      // add it at that one; the clock, date and greeting are sized freely.
+      // add it at that one.
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `+ ${NAMES[id]}` });
       b.append(Object.assign(document.createElement('small'), { textContent: ABOUT[id] }));
       b.dataset.widget = id;
@@ -490,18 +458,15 @@ function draw() {
       b.setAttribute('aria-description', ABOUT[id]);
       const entry = Object.assign(document.createElement('span'), { className: 'catalog-card' });
       const sizes = Object.assign(document.createElement('span'), { className: 'catalog-sizes' });
-      if (BARE.includes(id)) sizes.textContent = t('free size');
-      else {
-        sizes.setAttribute('role', 'group');
-        sizes.setAttribute('aria-label', t('Sizes of {0}', NAMES[id]));
-        sizes.append(...PRESETS[id].sizes.filter(([w]) => w <= COLS()).map(([w, h], n) => {
-          const c = Object.assign(document.createElement('button'), { type: 'button', className: 'catalog-size', textContent: `${w}×${h}` });
-          Object.assign(c.dataset, { widget: id, size: `${w}x${h}` });
-          if (n === PRESETS[id].d) c.classList.add('usual');
-          c.setAttribute('aria-label', t('Add {0} at {1} × {2}', NAMES[id], w, h));
-          return c;
-        }));
-      }
+      sizes.setAttribute('role', 'group');
+      sizes.setAttribute('aria-label', t('Sizes of {0}', NAMES[id]));
+      sizes.append(...PRESETS[id].sizes.filter(([w]) => w <= COLS()).map(([w, h], n) => {
+        const c = Object.assign(document.createElement('button'), { type: 'button', className: 'catalog-size', textContent: `${w}×${h}` });
+        Object.assign(c.dataset, { widget: id, size: `${w}x${h}` });
+        if (n === PRESETS[id].d) c.classList.add('usual');
+        c.setAttribute('aria-label', t('Add {0} at {1} × {2}', NAMES[id], w, h));
+        return c;
+      }));
       entry.append(b, sizes);
       return entry;
     }));
@@ -533,21 +498,19 @@ function drawPages() {
 }
 
 // A hidden card comes back at its catalog size (`size`: true for its smallest, or [columns, blocks]), in the first
-// free spot from the top; only if there is one (else it is left below the bottom, so `fits` says no). The clock, date
-// and greeting at their default size.
+// free spot from the top; only if there is one (else it is left below the bottom, so `fits` says no).
 const back = (list, id, size = false) => {
   const it = list.find((i) => i.id === id);
-  const d = defaults().find((i) => i.id === id);
-  const [w, h] = BARE.includes(id) ? [d.w, d.h] : Array.isArray(size) ? nearest(id, size[0], size[1] * BLOCK) : (size ? sizesOf(id)[0] : defaultSize(id));
+  const [w, h] = Array.isArray(size) ? nearest(id, size[0], size[1] * BLOCK) : (size ? sizesOf(id)[0] : defaultSize(id));
   Object.assign(it, { hidden: false, x: 0, y: 1000, w, h });
   spot(list, it);
   return compact(list);
 };
 const empty = () => defaults().map((d) => ({ ...d, hidden: true }));
-// A new page for `id` keeps `from`'s clock and date where they are, so the time stays in view; unless the card needs the room.
+// A new page for `id` keeps `from`'s clock where it is, so the time stays in view; unless the card needs the room.
 function newPage(from, id) {
   const fresh = empty();
-  for (const it of from.filter((i) => ['clock', 'date'].includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it, { hidden: false });
+  for (const it of from.filter((i) => ANY.includes(i.id) && !i.hidden)) Object.assign(fresh.find((i) => i.id === it.id), it, { hidden: false });
   if (!fits(back(fresh.map((i) => ({ ...i })), id))) for (const i of fresh) i.hidden = true;
   return fresh;
 }
@@ -580,14 +543,13 @@ function add(id, size) {
 /** Off this page, back into the catalog; an empty page goes away. */
 function remove(id) {
   items.find((i) => i.id === id).hidden = true;
-  // A page goes with its last card; the clock, date and greeting alone don't keep it.
+  // A page goes with its last card; the clock alone doesn't keep it.
   const left = items.filter((i) => !i.hidden);
-  if (pages.length > 1 && (!left.length || (!BARE.includes(id) && left.every((i) => BARE.includes(i.id))))) {
+  if (pages.length > 1 && (!left.length || (!ANY.includes(id) && left.every((i) => ANY.includes(i.id))))) {
     pages.splice(page, 1);
     const dir = page < pages.length ? 1 : -1; // the next page takes its place, or the one before when it was last
     page = Math.min(page, pages.length - 1);
     items = pages[page];
-    selected = null;
     compact(items);
     slide(dir);
   } else {
@@ -603,7 +565,6 @@ export function showPage(n) {
   const dir = Math.sign(n - page);
   page = n;
   items = pages[page];
-  selected = null;
   compact(items);
   slide(dir);
   save();
@@ -654,7 +615,7 @@ export function setLayout(file, refit = false) {
   let start = null; // the page that was on screen (or, if it is empty, the next): spilled and dropped pages move the others
   pages = lists.flatMap((list, n) => {
     const p = sanitize(list.filter((i) => i && typeof i === 'object'), legacy, from);
-    for (const it of p.filter((i) => !i.hidden && !BARE.includes(i.id))) {
+    for (const it of p.filter((i) => !i.hidden && !ANY.includes(i.id))) {
       if (placed.has(it.id)) it.hidden = true;
       placed.add(it.id);
     }
@@ -700,17 +661,16 @@ function shown(n) {
   shownDefault = null;
   page = clamp(n, 0, pages.length - 1);
   items = pages[page];
-  selected = null;
   render();
   save();
 }
 
 /**
- * The first-run setup's layout: the clock, date and greeting where the default has them, then `ids` in this order,
+ * The first-run setup's layout: the clock where the default has it, then `ids` in this order,
  * each packed after the one before (putCard on the last page). Returns how many pages it made.
  */
 export function buildLayout(ids) {
-  pages = [toScreen(defaults().map((d) => ({ ...d, hidden: !BARE.includes(d.id) })))];
+  pages = [toScreen(defaults().map((d) => ({ ...d, hidden: !ANY.includes(d.id) })))];
   for (const id of ids) putCard(id, pages.length - 1);
   shown(0);
   return pages.length;
@@ -726,7 +686,7 @@ export function updateCards(ids) {
   const removed = now.filter((id) => !ids.includes(id));
   const added = ids.filter((id) => !now.includes(id));
   for (const it of pages.flat()) if (removed.includes(it.id)) it.hidden = true;
-  const kept = pages.filter((p) => p.some((i) => !i.hidden && !BARE.includes(i.id)));
+  const kept = pages.filter((p) => p.some((i) => !i.hidden && !ANY.includes(i.id)));
   const at = Math.max(0, kept.indexOf(pages[page])); // the page on screen stays on screen, if it stays
   pages = kept.length ? kept : [pages[0]];
   for (const p of pages) compact(p);
@@ -735,15 +695,15 @@ export function updateCards(ids) {
   return { added, removed, pages: pages.length };
 }
 
-/** The cards on the pages now (not the clock, date and greeting). */
-export const currentCards = () => pages.flat().filter((i) => !i.hidden && !BARE.includes(i.id)).map((i) => i.id);
+/** The cards on the pages now (not the clock). */
+export const currentCards = () => pages.flat().filter((i) => !i.hidden && !ANY.includes(i.id)).map((i) => i.id);
 
 export function resetLayout() {
   setLayout(null);
   save();
 }
 
-/** `onSave` gets { page, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }] }: each page's items on it. */
+/** `onSave` gets { page, pages: [{ items: [{ id, x, y, w, h }] }] }: each page's items on it. */
 export function initLayout(onSave) {
   save = () => {
     const now = { page, grid: { cols: COLS(), rows: ROWS(), row: Math.round(rowPx() * 100) / 100 }, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) };
@@ -752,36 +712,14 @@ export function initLayout(onSave) {
     base = { ...now, others: was.filter((o) => o && Array.isArray(o.pages) && Number.isInteger(o.grid?.rows) && !sameGrid(o.grid, now.grid.cols, now.grid.rows)).slice(0, 5) };
     onSave(base);
   };
-  const ICONS = {
-    top: 'M4 4h16M9 9h6M9 13h6', middle: 'M9 8h6M4 12h16M9 16h6', bottom: 'M9 11h6M9 15h6M4 20h16',
-    start: 'M4 6h16M4 10h10M4 14h16M4 18h10', center: 'M4 6h16M7 10h10M4 14h16M7 18h10', end: 'M4 6h16M10 10h10M4 14h16M10 18h10',
-  };
-  const LABELS = { top: 'Top', middle: 'Middle', bottom: 'Bottom', start: 'Left', center: 'Center', end: 'Right' };
-  const icon = (key, attr) => `<button type="button" data-${attr}="${key}" aria-label="${t(LABELS[key])}" title="${t(LABELS[key])}">`
-    + `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="${ICONS[key]}" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
-  // Bare items have no buttons of their own (they would spill over their neighbours): their alignment buttons
-  // (like a spreadsheet's) and hide button sit in the banner, for the selected one.
   for (const card of cards.values()) {
-    card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div>' + (card.classList.contains('bare') ? ''
-      : '<span class="size-label" aria-hidden="true"></span>') + (card.classList.contains('bare') ? ''
-      : `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`));
+    card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div><span class="size-label" aria-hidden="true"></span>'
+      + `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`);
   }
   hint.dataset.label = t("Doesn't fit");
-  tools.innerHTML = `<b class="align-name"></b>${VALIGN.map((k) => icon(k, 'valign')).join('')}<span></span>${ALIGN.map((k) => icon(k, 'align')).join('')}<span></span>`
-    + `<button type="button" class="align-hide">${t('Remove')}</button>`;
   grid.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-hide');
     if (btn) remove(btn.closest('.card').dataset.widget);
-  });
-  tools.addEventListener('click', (e) => {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    if (btn.classList.contains('align-hide')) return remove(selected);
-    const it = items.find((i) => i.id === selected);
-    if (btn.dataset.align) it.align = btn.dataset.align;
-    else it.valign = btn.dataset.valign;
-    draw();
-    save();
   });
   catalog.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
@@ -805,14 +743,13 @@ grid.addEventListener('keydown', (e) => {
   const it = items.find((i) => i.id === card.dataset.widget);
   const before = items.map((i) => [i, i.x, i.y, i.w, i.h]);
   const [dx, dy] = step;
-  if (e.shiftKey && BARE.includes(it.id)) Object.assign(it, { w: clamp(it.w + dx, minW(it.id), COLS() - it.x), h: clamp(it.h + dy, minH(it.id), maxH(it.id)) });
-  else if (e.shiftKey) {
+  if (e.shiftKey) {
     // A card steps to its next size up (right, down) or down (left, up), skipping sizes too wide for where it is.
     const all = sizesOf(it.id).filter(([w]) => w <= COLS() - it.x);
     const now = all.findIndex(([w, h]) => w === it.w && h === it.h);
     const next = all[clamp((now < 0 ? 0 : now) + (dx + dy > 0 ? 1 : -1), 0, all.length - 1)];
     if (next) [it.w, it.h] = next;
-  } else Object.assign(it, { x: clamp(it.x + dx, 0, COLS() - it.w), y: BARE.includes(it.id) ? Math.max(0, it.y + dy) : onBlock(it.y + dy * BLOCK, origin(items)) });
+  } else Object.assign(it, { x: clamp(it.x + dx, 0, COLS() - it.w), y: onBlock(it.y + dy * BLOCK) });
   compact(items, it);
   if (!fits(items)) {
     for (const [i, x, y, w, h] of before) Object.assign(i, { x, y, w, h });
@@ -826,19 +763,15 @@ grid.addEventListener('pointerdown', (e) => {
   if (!document.body.classList.contains('editing') || e.button !== 0) return;
   const card = e.target.closest('.card');
   const resizing = Boolean(e.target.closest('.resize-handle'));
-  if (card && card.dataset.widget !== selected) {
-    selected = card.classList.contains('bare') ? card.dataset.widget : null;
-    draw();
-  }
-  if (!card || (!resizing && (!(e.target.closest('.card-head, .grip') || card.classList.contains('bare')) || e.target.closest('button, input')))) return;
+  // A card is held by its header or grip; the clock, which has neither, anywhere.
+  const handle = e.target.closest('.card-head, .grip') || card?.dataset.widget === 'clock';
+  if (!card || (!resizing && (!handle || e.target.closest('button, input')))) return;
   e.preventDefault();
 
   const it = items.find((i) => i.id === card.dataset.widget);
   const start = { ...it, px: e.clientX, py: e.clientY, width: card.offsetWidth, height: card.offsetHeight };
-  const bare = BARE.includes(it.id);
   // Each move re-packs from the layout as it was when the drag began, so other cards don't drift.
   const before = items.map((i) => [i, i.x, i.y]);
-  const limits = { minW: minW(it.id), minH: minH(it.id), maxH: maxH(it.id) };
   const cs = getComputedStyle(grid);
   const colGap = parseFloat(cs.columnGap);
   const colStep = (grid.clientWidth - colGap * (COLS() - 1)) / COLS() + colGap;
@@ -853,16 +786,13 @@ grid.addEventListener('pointerdown', (e) => {
     // In layout mode the grid is drawn smaller (fitEditing): the pointer moves in screen pixels, the cards in the grid's.
     const dx = (ev.clientX - start.px) / zoom;
     const dy = (ev.clientY - start.py) / zoom;
-    if (resizing && bare) {
-      it.w = clamp(start.w + Math.round(dx / colStep), limits.minW, COLS() - start.x);
-      it.h = clamp(start.h + Math.round(dy / rowStep), limits.minH, limits.maxH);
-    } else if (resizing) {
+    if (resizing) {
       // A card snaps to the size nearest the pointer.
       [it.w, it.h] = nearest(it.id, (start.width + dx + colGap) / colStep, (start.height + dy + parseFloat(cs.rowGap)) / rowStep, COLS() - start.x);
     } else {
       it.x = clamp(start.x + Math.round(dx / colStep), 0, COLS() - start.w);
       it.y = Math.max(0, start.y + Math.round(dy / rowStep));
-      if (!bare) it.y = onBlock(it.y, origin(items)); // a card moves block by block, from tile to tile
+      it.y = onBlock(it.y); // a card moves block by block, from tile to tile
     }
     for (const [i, x, y] of before) if (i !== it) Object.assign(i, { x, y });
     compact(items, it);

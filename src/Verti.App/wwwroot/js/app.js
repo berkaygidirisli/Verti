@@ -413,7 +413,7 @@ function wheelPages(notches) { // + = next page
   turnPage(Math.sign(swept));
 }
 const canTurn = (el, sideways) => $('settings').hidden && !document.querySelector('dialog[open]')
-  && !el?.closest(sideways ? '.edit-banner, .vp-pop' : '.card:not(.bare), .edit-banner, .vp-pop');
+  && !el?.closest(sideways ? '.edit-banner, .vp-pop' : '.card:not(.clock-card), .edit-banner, .vp-pop');
 // Layout mode and a plain browser get the wheel themselves.
 addEventListener('wheel', (e) => {
   const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);

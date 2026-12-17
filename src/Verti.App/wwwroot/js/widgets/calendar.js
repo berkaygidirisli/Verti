@@ -136,6 +136,8 @@ function renderAgenda() {
     : fromKey(selected).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
   $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : $('agendaTitle').textContent));
   $('agendaToday').hidden = isToday && month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
+  // The highlighted Next line at the top (next.js) is about now: only on today (app.css).
+  $('agendaTitle').closest('.card').classList.toggle('other-day', !isToday);
   const list = eventsOn(selected);
   $('agendaEmpty').hidden = list.length > 0;
   // An empty day still says what comes next, so the card is useful at a glance.

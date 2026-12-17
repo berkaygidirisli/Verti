@@ -217,8 +217,8 @@ test('First-run setup: opens on a new install, one Esc is refused, builds the pa
   eq([dialog.open, $('setupDone').textContent, $('setupNext').textContent], [true, 'Your page is ready.', 'Done'], 'the end says what was made');
   eq(sent.filter((m) => m.type === 'saveLayout').length, layouts + 1, 'layout saved once');
   const { pages } = lastSent('saveLayout');
-  eq(pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id)), ['hydration'], 'cards on the pages');
-  eq(['clock', 'date', 'greeting'].every((id) => pages[0].items.some((i) => i.id === id)), true, 'clock, date and greeting on page 1');
+  eq(pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => id !== 'clock'), ['hydration'], 'cards on the pages');
+  eq(pages[0].items.some((i) => i.id === 'clock'), true, 'clock on page 1');
   next();
   await wait(); // the dialog's close event comes after
   ok(!dialog.open, 'still open after Done');
@@ -278,7 +278,7 @@ test('Run setup again: starts over with the cards on the pages, adds and takes o
   const now = spots(pages.slice(0, 1));
   ok(now.hydration, 'hydration not on the page with room for it');
   ok(!now.plans && !now.diet, 'plans off');
-  for (const id of ['clock', 'date', 'greeting', 'calendar', 'today', 'week', 'todo', 'music', 'photos', 'pc', 'server']) eq([id, ...now[id]], [id, ...was[id]], 'a card kept its place');
+  for (const id of ['clock', 'calendar', 'today', 'week', 'todo', 'music', 'photos', 'pc', 'server']) eq([id, ...now[id]], [id, ...was[id]], 'a card kept its place');
   next();
   await wait();
 }, once);
@@ -293,7 +293,7 @@ test('First-run setup: every card picked lands on exactly one page, none overlap
   $('setupNext').click(); // Done
   await wait();
   const { pages } = lastSent('saveLayout');
-  const cards = pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id));
+  const cards = pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => id !== 'clock');
   eq(cards.toSorted(), ['astrology', 'calendar', 'diet', 'finance', 'hydration', 'music', 'pc', 'photos', 'plans', 'server', 'subscriptions', 'today', 'todo', 'week'], 'each card once');
   const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
   for (const p of pages) ok(p.items.every((a, i) => p.items.slice(i + 1).every((b) => apart(a, b))), 'cards overlap');

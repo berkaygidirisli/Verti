@@ -98,7 +98,7 @@ function draw() {
   for (const group of $('setupCards').children) group.hidden = !progress.interests.includes(group.dataset.group);
   for (const box of $('setupCards').querySelectorAll('input')) box.checked = cards.includes(box.value);
   $('setupNoCards').hidden = progress.interests.length > 0;
-  $('setupCardsNote').textContent = t("The clock, date and greeting come first. Untick any card you don't want; to add it later, press {0} and choose Add card.", hotkey());
+  $('setupCardsNote').textContent = t("The clock comes first. Untick any card you don't want; to add it later, press {0} and choose Add card.", hotkey());
   $('setupPlaceNow').textContent = state.place ? t('Chosen: {0}', picked || state.place.name) : t('No place chosen yet.');
   $('setupPlaceNow').classList.toggle('chosen', Boolean(state.place));
   $('setupBirthRow').hidden = !cards.includes('astrology');

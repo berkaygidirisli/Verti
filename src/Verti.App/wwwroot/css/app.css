@@ -47,6 +47,9 @@ button, input { font: inherit; color: inherit; }
 .muted { color: var(--muted); font-size: 13px; }
 .empty { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .agenda-next { margin-top: 6px; color: var(--text); }
+/* The Agenda's Next line (next.js), highlighted: on today only, in place of the empty day's own "Next:". */
+.agenda-now { flex: none; margin: 0 0 8px; border: 1px solid var(--accent); }
+.card.other-day .agenda-now, .card:not(.other-day):has(.agenda-now:not([hidden])) .agenda-next { display: none; }
 
 /* ---------- Layout ---------- */
 
@@ -59,24 +62,41 @@ button, input { font: inherit; color: inherit; }
   gap: var(--gap);
 }
 
-/* Clock, date and greeting: bare grid items (no card around them). Their text grows with the item's size. */
-.card.bare {
-  background: none; border: 0; padding: 0 24px; overflow: visible; /* text lines up with the cards' content */
-  container-type: size; justify-content: flex-end; white-space: nowrap;
+/* The clock card (owner, 2026-12-17). 1 × 1: the time alone; 2 × 1: the time, then the weekday and date beside it;
+   2 × 2: the time and date, and at the foot the greeting and the Next line. The digits grow with the card (cq units
+   are its content box) and are sized for "21:00" or, at 12 hours, "9:00" with a small AM / PM. */
+.clock-card { container-type: size; white-space: nowrap; }
+.clock-face { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.clock { display: flex; align-items: baseline; gap: .12em; font: 500 min(70cqh, 36cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
+.clock-ampm { font-size: .3em; letter-spacing: 0; color: var(--muted); }
+.clock-day, .date { font-family: var(--date-font, var(--font-body)); color: var(--muted); }
+.clock-day { display: none; flex-direction: column; gap: 2px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--line); }
+.clock-weekday { font-size: 17px; font-weight: 500; color: var(--text); }
+.clock-date { font-size: 15px; }
+.date { display: none; font-size: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.clock-foot { display: none; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.greeting { font-size: 17px; font-weight: 500; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.clock-card .next, .agenda-now { /* .next alone would also catch the next-page edge (.page-edge.next) */
+  overflow: hidden; text-overflow: ellipsis; padding: 8px 12px; border-radius: 12px; background: var(--soft);
+  font: 600 15px / 1.3 var(--font-display); color: var(--accent);
 }
-.card.bare[data-align="start"] { align-items: flex-start; }
-.card.bare[data-align="center"] { align-items: center; }
-.card.bare[data-align="end"] { align-items: flex-end; }
-.card.bare[data-valign="top"] { justify-content: flex-start; }
-.card.bare[data-valign="middle"] { justify-content: center; }
-.card.bare[data-align="center"] > * { text-align: center; }
-.card.bare[data-align="end"] > * { text-align: right; }
-.clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
-.date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
-.greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
-/* With the Next line, the two share the item's height; Next is the bigger one, in the accent ("now"). */
-.has-next .greeting { font-size: min(28cqh, 4.5cqw); color: var(--muted); }
-.next { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 600 min(52cqh, 7cqw) / 1.15 var(--font-display); color: var(--accent); }
+/* 1 × 1 at 12 hours: AM / PM under the time. */
+.clock-card[data-cols="1"][data-blocks="1"].h12 .clock { flex-direction: column; align-items: center; gap: 0; font-size: min(60cqh, 36cqw); }
+/* 2 × 1 */
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock-face { flex-direction: row; gap: 16px; }
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock { font-size: min(78cqh, 21cqw); }
+.clock-card[data-blocks="1"]:not([data-cols="1"]).h12 .clock { font-size: min(78cqh, 17cqw); }
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock-day { display: flex; }
+/* 2 × 2: with the Next line the time makes room for it; without it (nothing next, or the Agenda on this page shows
+   it) the time grows. */
+.clock-card:not([data-blocks="1"]) .date { display: block; }
+.clock-card:not([data-blocks="1"]) .clock-foot { display: flex; }
+.clock-card:not([data-blocks="1"]) .clock { font-size: min(36cqh, 26cqw); }
+.clock-card:not([data-blocks="1"]):is(.next-elsewhere, :has(.next[hidden])) .clock { font-size: min(44cqh, 30cqw); }
+.clock-card:not([data-blocks="1"]).h12 .clock { font-size: min(36cqh, 26cqw); }
+.clock-card:not([data-blocks="1"]).h12:is(.next-elsewhere, :has(.next[hidden])) .clock { font-size: min(44cqh, 27cqw); }
+.clock-card.next-elsewhere .next { display: none; }
+.clock-card.by-gear { padding-right: 56px; } /* keeps the time clear of the Settings button */
 
 .grid {
   flex: 1;
@@ -606,7 +626,7 @@ body.has-bg {
   --veil: color-mix(in srgb, var(--bg) calc(100% - var(--bg-t, 100%)), transparent);
   background: linear-gradient(var(--veil), var(--veil)), var(--bg-image) center / var(--bg-size, cover) var(--bg-repeat, no-repeat), var(--bg);
 }
-body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
+body.has-bg .card { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
 
 /* ---------- Dialog ---------- */
 
@@ -701,7 +721,7 @@ body.editing .card-head > :not(h2) { visibility: hidden; }
 body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
 /* While arranging, the grid is drawn smaller so it ends below the banner however tall it grows (the catalog, the
-   alignment row, a note): layout.js's fitEditing. Its rows stay as they are, so cards keep their real sizes. */
+   a note): layout.js's fitEditing. Its rows stay as they are, so cards keep their real sizes. */
 .banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
 .banner-note { font-weight: 600; opacity: 1; }
 .banner-note[hidden] { display: none; }
@@ -717,24 +737,13 @@ body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner .catalog-size.usual { background: var(--on-accent); color: var(--accent); }
 .edit-banner .catalog-size.hovered, .edit-banner .catalog-size:hover { background: var(--on-accent); color: var(--accent); opacity: .85; }
 .card.dragging { z-index: 3; transition: none; cursor: grabbing; opacity: .92; }
-/* Bare text has no frame of its own; while it moves, one shows what is moving, apart from the drop hint. */
-body.editing .card.bare.dragging { background: var(--card); border-radius: var(--radius); outline: 2px solid var(--accent); }
+
 /* Arranging: cards glide to their new spot (layout.js sets a shift back to the old one, then removes it). */
 body.editing .card { transition: translate .25s ease, background-color .4s ease, border-color .4s ease; }
 body.editing .card.no-glide { transition: none; }
-/* Clock, date and greeting: click one to select it; the banner's second row aligns or hides it. */
-body.editing .card.bare { cursor: grab; }
-body.editing .card.bare.selected { outline: 2px solid var(--accent); }
+body.editing .clock-card { cursor: grab; } /* no header: held anywhere */
 body.editing .card:focus-visible { outline: 2px solid var(--accent); } /* the card the arrow keys move */
-.align-tools { display: flex; align-items: center; gap: 2px; flex-basis: 100%; justify-content: center; }
-.align-tools[hidden] { display: none; }
-.align-name { margin-right: 8px; }
-.edit-banner .align-tools button[data-align], .edit-banner .align-tools button[data-valign] {
-  width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
-  background: transparent; color: var(--on-accent);
-}
-.edit-banner .align-tools button[aria-pressed="true"] { background: var(--on-accent); color: var(--accent); }
-.align-tools span { width: 1px; height: 18px; background: var(--on-accent); opacity: .4; margin: 0 6px; }
+
 /* The grip shows where to hold a card; it lights up with the header, which is a handle too. */
 .grip { display: none; }
 body.editing .grip {
@@ -746,8 +755,7 @@ body.editing .grip::after {
   background: var(--muted); opacity: .6; transition: background-color .2s ease, opacity .2s ease;
 }
 body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::after { background: var(--accent); opacity: 1; }
-.card.bare.by-gear { padding-right: 48px; }
-.card.by-gear:not(.bare) .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
+.card.by-gear .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
 .drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* A spot that would push a card off the screen: dropping there puts the card back. */
 .drop-hint.blocked {

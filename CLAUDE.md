@@ -97,7 +97,7 @@ Every message is `{ "type": string, "data": object }`.
 - `setHotkey { modifiers, key }`: the layout hotkey. Modifiers as RegisterHotKey (Alt 1, Ctrl 2, Shift 4, Win 8, at least one), key a virtual key: A–Z, 0–9 or F1–F12 (`Desktop/Hotkey.cs`). The host replies with `hotkey` and `settings`
 - `setMonitor { device }`: moves Verti to that monitor (one of `monitors`) in its current mode and saves the choice; the host replies with that monitor's `layout` and `settings`
 - `pickBackground`: opens a file picker; the choice becomes the background image (turned on) and the host replies with `settings`
-- `saveLayout { page, grid: { cols, rows, row }, pages: [{ items: [{ id, x, y, w, h, align?, valign? }] }], others: [{ page, grid, pages }] }`: each page lists the cards on it; `page` is the one on screen (Verti starts there). `grid` is the grid it was made on (columns, rows, row height in CSS px); on another grid the page scales it (`js/layout.js`). `others` are the arrangements made on other grids (another Size, Windows scaling or resolution; up to 5): the one made on the grid on screen comes back. `align` (`start`, `center`, `end`) and `valign` (`top`, `middle`, `bottom`) only on the clock, date and greeting; stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
+- `saveLayout { page, grid: { cols, rows, row }, pages: [{ items: [{ id, x, y, w, h }] }], others: [{ page, grid, pages }] }`: each page lists the cards on it; `page` is the one on screen (Verti starts there). `grid` is the grid it was made on (columns, rows, row height in CSS px); on another grid the page scales it (`js/layout.js`). `others` are the arrangements made on other grids (another Size, Windows scaling or resolution; up to 5): the one made on the grid on screen comes back. The clock holds the date and greeting (1 × 1 the time, 2 × 1 with the date, 2 × 2 with the date, greeting and Next); a file from before it, with `clock`, `date` and `greeting` items and their `align`/`valign`, becomes one clock card on each page (`js/layout.js`). Stored as is in `%AppData%\Verti\layouts\<monitor>-<orientation>.json`
 - `getEvents { from, to }`: dates `YYYY-MM-DD`, inclusive; the host replies with `events`
 - `saveEvent { id?, title, date, start?, end?, note?, early? }`: insert or update (no id = new). Times `HH:mm`; no `start` = all day. `early`: days before to remind too, any of 1, 2, 7, 14, 30 (local only, not synced). The host validates (`Services/EventStore.cs`)
 - `deleteEvent { id }`
@@ -206,12 +206,14 @@ Add new message types the same way. Keep the UI runnable in a plain browser (moc
 10. ✅ **Settings panel:** match the mockup. Tabs: Appearance, Clock and date, Cards (photo folders, home server), Layout, General (accounts, animations, start-up, language). (Sound was dropped: the music card has the volume.)
     - ✅ **Accounts:** switch / add / sign out
     - ✅ **Appearance:** themes, custom theme editor, Ember after sunset, heading and text fonts, background (picture or Windows wallpaper, background and card transparency), size
-    - ✅ **Clock and date:** font, 12/24 h, date format; moved and resized in layout mode like cards
+    - ✅ **Clock and date:** font, 12/24 h, date format. Since 2026-12-17 the clock is a card (1 × 1 the time, 2 × 1 with
+      the weekday and date, 2 × 2 also the greeting and the Next line, which the Agenda card shows instead when it is
+      on the same page); the greeting is no card of its own
     - ✅ **Animations:** on/off, follow reduce-motion, pause when fullscreen
     - ✅ **Layout and devices:** hotkey, monitor picker, server address
     - ✅ **General:** start with Windows, language (English / Türkçe)
 11. ✅ **Fullscreen detection** to pause animations and polling while games or videos run fullscreen.
-12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens; a move that doesn't fit is refused (`js/layout.js`). Since 2026-12-16 the grid follows the page's text (columns ≥ 220 CSS px, rows of 10 px, as many as fit), and each card has fixed sizes (`PRESETS`, columns × blocks), each drawn to be filled, so cards look right at any Windows scaling and Size.
+12. ✅ **Landscape layouts:** the monitor picker (Settings → Layout and devices), a wide default layout for landscape screens; a move that doesn't fit is refused (`js/layout.js`). Since 2026-12-16 the grid follows the page's text (columns ≥ 220 CSS px, rows of 10 px, as many as fit), and each card has fixed sizes (`PRESETS`, columns × blocks), each drawn to be filled, so cards look right at any Windows scaling and Size. Since 2026-12-17 the rows come in whole blocks, stretched a little so the last ends at the bottom of the screen, and the clock is a card on the same blocks.
 
 ### v2.0 (agreed with the owner, 2026-12-06): easy to hard
 
@@ -221,15 +223,15 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
 
 0. ✅ **Card catalog and pages** (design agreed 2026-12-06). The portrait screen is full with 12 cards and v2 adds about
    7, so first:
-   - **Catalog:** layout mode's "Add card" opens the cards grouped by category (Basics: clock, date, greeting;
+   - **Catalog:** layout mode's "Add card" opens the cards grouped by category (Basics: clock;
      Planning: calendar, agenda, week, to-do, plans, reminders; Health: hydration, diet; Money: finance,
      subscriptions; Media: music, photos; Devices: This PC, home server; Personal: astrology). Categories only sort
      the catalog: cards are added one at a time (hydration alone, without the other Health cards).
    - **Pages open by themselves:** a new card goes into free space on the page on screen; if it doesn't fit, a new
      page is made for it. A page whose last card is removed goes away.
-   - **Each card is on one page at most**; the clock, date and greeting can be on any page. Removing a card (×) puts
+   - **Each card is on one page at most**; the clock can be on any page. Removing a card (×) puts
      it back in the catalog (this replaces the banner's hidden-card shelf). Each page has its own arrangement,
-     made in layout mode, including where (or whether) the clock, date and greeting go.
+     made in layout mode, including where (or whether) the clock goes.
    - **Switching is only by the owner, never on a timer:** buttons at the screen's left and right edges (they fade
      in when the pointer is near), the mouse wheel over empty space or the background (over a card it scrolls that
      card), a touchpad's two-finger sideways swipe (a horizontal wheel), and clickable dots at the bottom that show
@@ -281,7 +283,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    on the pages; it only adds the cards newly ticked and takes off the ones unticked, back to the catalog, data kept). One screen each: language, name, theme,
    interests (the catalog's groups), their cards (all ticked, untick any), place (the astrology card's city search) and birth
    date if Astrology is picked, then photo and music folders, a Google account and the home server, each only for a card
-   picked. Finish puts the clock, date and greeting on page 1 and packs the cards in catalog order, a new page when full.
+   picked. Finish puts the clock on page 1 and packs the cards in catalog order, a new page when full.
 9. **Open: voice assistant** (planned with the owner 2026-12-09). Spoken (or typed) requests in English or Turkish become
    actions on any card: add, change or remove to-dos, reminders, events, plans, water, diet entries, subscriptions,
    holdings; music; pages. Decided:

@@ -6,10 +6,9 @@ import { PRESETS } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
 const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
-const ROWS = () => Math.floor((grid.clientHeight / 10 + 2) / 3);
+const ROWS = () => { const r = Math.floor((grid.clientHeight / 10 + 2) / 3); return r - (r % 6); }; // whole blocks
 const G = () => ({ cols: COLS(), rows: ROWS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 });
 const CARDS = ['calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
-const BARE = ['clock', 'date', 'greeting'];
 
 function random(seed) {
   return () => {
@@ -22,20 +21,19 @@ function random(seed) {
 function randomLayout(rnd) {
   const int = (a, b) => a + Math.floor(rnd() * (b - a + 1));
   const order = [...CARDS].sort(() => rnd() - 0.5);
-  const bare = BARE.filter(() => rnd() < 0.8);
+  const clock = rnd() < 0.8 ? ['clock'] : [];
   const pages = [];
   let taken = [];
   const free = (it) => it.x + it.w <= COLS() && it.y + it.h <= ROWS()
     && !taken.some((o) => it.x < o.x + o.w && o.x < it.x + it.w && it.y < o.y + o.h && o.y < it.y + it.h);
   const place = (it) => {
-    for (let y = 0; y + it.h <= ROWS(); y++) for (let x = 0; x + it.w <= COLS(); x++) if (free({ ...it, x, y })) return { ...it, x, y };
+    for (let y = 0; y + it.h <= ROWS(); y += 6) for (let x = 0; x + it.w <= COLS(); x++) if (free({ ...it, x, y })) return { ...it, x, y };
     return null;
   };
   let items = [];
-  for (const id of [...bare, ...order]) {
-    const preset = PRESETS[id]?.sizes[int(0, PRESETS[id].sizes.length - 1)];
-    const size = id === 'clock' ? { w: int(1, 4), h: int(3, 9) } : BARE.includes(id) ? { w: int(1, 4), h: int(1, 5) }
-      : { w: Math.min(preset[0], COLS()), h: preset[1] * 6 }; // one of the card's sizes (columns × blocks of 6 rows)
+  for (const id of [...clock, ...order]) {
+    const preset = PRESETS[id].sizes[int(0, PRESETS[id].sizes.length - 1)];
+    const size = { w: Math.min(preset[0], COLS()), h: preset[1] * 6 }; // one of the card's sizes (columns × blocks of 6 rows)
     let it = place({ id, ...size });
     if (!it) {
       pages.push({ items });
@@ -142,9 +140,9 @@ function problems(where) {
       const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       const v = seen(el, c);
       if (v.right <= v.left || v.bottom <= v.top) continue; // scrolled out of its list: fine
-      const cut = v.right > r.right + 1 || v.left < r.left - 1 || (!c.classList.contains('bare') && v.bottom > r.bottom + 1);
+      const cut = v.right > r.right + 1 || v.left < r.left - 1 || v.bottom > r.bottom + 1;
       if (cut && (own || el.matches('button, input, select, .meter-track'))) out.push(`${where} ${id}: ${el.id || el.className || el.tagName} cut off`);
-      if (own && tall() && !c.classList.contains('bare') && parseFloat(getComputedStyle(el).fontSize) < 14) out.push(`${where} ${id}: ${el.className || el.tagName} ${getComputedStyle(el).fontSize}`);
+      if (own && tall() && parseFloat(getComputedStyle(el).fontSize) < 14) out.push(`${where} ${id}: ${el.className || el.tagName} ${getComputedStyle(el).fontSize}`);
     }
     // A header whose title runs into its buttons.
     const head = c.querySelector(':scope > .card-head');
