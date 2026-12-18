@@ -562,7 +562,10 @@ Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or
 1. **Listening.** `Microphone` gives 80 ms of samples at a time. While idle, with a wake word on, each goes to
    `WakeWord`; a score of 0.5 or more starts a request. While recording, `Utterance` keeps them until 1.2 s of quiet
    after speech (or 15 s; 6 s with no speech gives up).
-2. **Speech to text.** `SpeechToText` runs Whisper (small, about 190 MB, downloaded on first use) on this PC. The host
+2. **Speech to text.** `SpeechToText` runs Whisper (large-v3-turbo, 8-bit, about 870 MB, downloaded on first use) on this PC. With the
+   language you speak on "Either", Whisper first tells whether it is Turkish or English (only those two: among all its
+   languages it took short Turkish for others), then writes it down in that one. It runs on the first discrete
+   graphics card Vulkan lists (`VulkanDevices`), not device 0, which on a laptop can be the processor's graphics. The host
    sends `assistantHeard`; the page shows it and sends it back as `assistantAsk`, with its actions (`toolSpecs()`)
    and which cards are on which page. A typed request starts here.
 3. **Understanding.** `AssistantService` picks the model from Settings → Assistant: built-in (Qwen3 4B Instruct,
