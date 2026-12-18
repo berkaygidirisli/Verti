@@ -231,6 +231,10 @@ and hands over what's meant for it.
 - **Wheel and hover** can't be posted (Chromium sends a posted wheel to the window under the cursor, which is the
   icon layer, and Windows ends hover right away). So the host sends `wheel` and `pointer` messages instead, and
   `app.js` scrolls the element under that point or adds a `.hovered` class, which the CSS treats like `:hover`.
+- A **precision touchpad**'s two-finger scroll never reaches the mouse hook: Windows gives it only to the window
+  under the pointer. `Desktop/TouchpadScroll.cs` reads the touchpad itself as raw input (its HID finger reports, in
+  the background), follows the two fingers and sends their movement on as wheel turns (one axis per gesture, in the
+  direction of Windows' touchpad setting, no inertia), which then go the same way as the mouse wheel.
 - A drag on empty desktop (Explorer's selection box for icons) also reaches the page as a press and moves. So the
   page's text can't be selected (`user-select: none` in `app.css`); text fields still can.
 
