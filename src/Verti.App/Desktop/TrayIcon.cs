@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using Verti.Services;
 
@@ -20,7 +19,7 @@ internal sealed class TrayIcon : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Strings.T("Quit Verti"), null, (_, _) => quit());
 
-        _icon = new NotifyIcon { Icon = DrawIcon(), Text = "Verti", ContextMenuStrip = menu, Visible = true };
+        _icon = new NotifyIcon { Icon = LoadIcon(), Text = "Verti", ContextMenuStrip = menu, Visible = true };
         _icon.DoubleClick += (_, _) => openSettings();
     }
 
@@ -29,26 +28,18 @@ internal sealed class TrayIcon : IDisposable
 
     public void SetHotkey(string hotkey) => _edit.Text = Strings.T("Edit layout ({0})", hotkey);
 
-    // shortcut: icon drawn in code (Cream accent circle with a V); swap for a designed .ico when there is one.
-    private static Icon DrawIcon()
+    /// <summary>Verti's logo (Assets/verti.ico) at the notification area's size for this screen's scaling.</summary>
+    private static Icon LoadIcon()
     {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var accent = new SolidBrush(Color.FromArgb(0x85, 0x68, 0x3F));
-            g.FillEllipse(accent, 1, 1, 30, 30);
-            using var font = new Font("Segoe UI", 17, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("V", font, Brushes.White, new RectangleF(0, 1, 32, 32), format);
-        }
-        return Icon.FromHandle(bmp.GetHicon()); // one icon for the app's lifetime, so the handle isn't freed
+        using var stream = typeof(TrayIcon).Assembly.GetManifestResourceStream("Verti.verti.ico")
+            ?? throw new InvalidOperationException("The logo isn't built into Verti.");
+        return new Icon(stream, SystemInformation.SmallIconSize);
     }
 
     public void Dispose()
     {
         _icon.Visible = false;
+        _icon.Icon?.Dispose();
         _icon.Dispose();
     }
 }
