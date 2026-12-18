@@ -6,6 +6,7 @@ import { setFill } from '../fill.js';
 import { initYoutube, setYoutubeVisible } from './youtube.js';
 import { initLocalMusic, refreshLocalMusic } from './local-music.js';
 import { t } from '../i18n.js';
+import { defineTools } from '../tools.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
@@ -108,13 +109,17 @@ export function initMusic() {
     volumeTouchedAt = Date.now(); // don't let a report from the host snap the slider back mid-drag
     bridge.send('mediaVolume', { level: Number(e.target.value) / 100 });
   });
-  new ResizeObserver(() => document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee))
-    .observe(document.querySelector('[data-widget="music"]'));
+  const card = document.querySelector('[data-widget="music"]');
+  const youtubeFits = () => card.dataset.blocks !== '1'; // its player needs 200 x 200: no YouTube tab at 1 block (app.css)
+  new ResizeObserver(() => {
+    if (!youtubeFits() && $('tabYoutube').getAttribute('aria-selected') === 'true') selectTab('browser');
+    document.querySelectorAll('[data-widget="music"] .marquee').forEach(fitMarquee);
+  }).observe(card);
   for (const [key, [tab]] of Object.entries(TABS)) $(tab).addEventListener('click', () => selectTab(key));
   // Arrow keys move between the tabs, as for any tab list.
   document.querySelector('[data-widget="music"] .tabs').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const keys = Object.keys(TABS);
+    const keys = Object.keys(TABS).filter((k) => k !== 'youtube' || youtubeFits());
     const at = keys.findIndex((k) => $(TABS[k][0]).getAttribute('aria-selected') === 'true');
     const to = keys[(at + (e.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length];
     selectTab(to);
@@ -134,3 +139,24 @@ export function initMusic() {
     canPlayPause: true, canNext: true, canPrevious: true, canRepeat: true, repeat: 'track', canShuffle: false, shuffle: false,
     volume: 0.6, positionMs: 60000, durationMs: 200000, updatedAt: null, art: null });
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// The card's buttons: they control the player Windows shows (whichever is playing, Verti's own included).
+
+let nowPlaying = null;
+bridge.on('media', (m) => { nowPlaying = m; });
+const ACTIONS = { play_pause: 'playPause', next: 'next', previous: 'previous' };
+defineTools('music', [
+  {
+    name: 'music_control',
+    description: 'Play or pause the music that plays now (any player Windows shows), or skip to the next or previous song. Also returns what plays.',
+    params: { action: { type: 'string', enum: [...Object.keys(ACTIONS), 'status'], required: true, description: '"status" only tells what plays.' } },
+    run: ({ action }) => {
+      const playing = nowPlaying && { app: nowPlaying.app, title: nowPlaying.title, artist: nowPlaying.artist, playing: nowPlaying.playing };
+      if (action === 'status') return { result: { nowPlaying: playing ?? null } };
+      if (!nowPlaying) return { error: 'Nothing is playing.' };
+      bridge.send('mediaControl', { action: ACTIONS[action] });
+      return { result: { before: playing }, done: t({ play_pause: nowPlaying.playing ? 'Paused the music' : 'Playing the music', next: 'Next song', previous: 'Previous song' }[action]) };
+    },
+  },
+]);

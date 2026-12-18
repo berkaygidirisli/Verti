@@ -5,6 +5,7 @@
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
 import { t, locale } from '../i18n.js';
+import { defineTools, findItems } from '../tools.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
@@ -472,3 +473,23 @@ export function initLocalMusic() {
 export function refreshLocalMusic() {
   if (bridge.isHosted) bridge.send('getMusic');
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+
+defineTools('music', [
+  {
+    name: 'music_play_mine',
+    description: 'Play songs from the owner\'s own music folders (My music): those whose artist, album or title has all the words, in album order. Empty words: everything.',
+    params: {
+      words: { type: 'string', maxLength: 200, description: 'An artist, album or song name, or words from them.' },
+      shuffle: { type: 'boolean', description: 'Shuffle them.' },
+    },
+    run: ({ words = '', shuffle: mix }) => {
+      const found = words ? findItems(music.tracks, words, (s) => `${s.artist} ${s.albumArtist} ${s.album} ${s.title}`) : music.tracks;
+      if (!found.length) return { error: music.tracks.length ? `No song matches "${words}".` : 'My music has no songs (no music folder chosen).' };
+      if (mix != null && mix !== shuffle) $('localShuffle')?.click();
+      playList(found.slice(0, 2000), 0);
+      return { result: { playing: found.length, first: { title: found[0].title, artist: found[0].artist } }, done: found.length === 1 ? t('Playing "{0}"', found[0].title) : t('Playing {0} songs from My music', found.length) };
+    },
+  },
+]);

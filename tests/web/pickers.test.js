@@ -41,6 +41,9 @@ test('Pickers: a dropdown shows the value, opens, picks with change events, and 
   sel.append(opt);
   trigger(sel).click();
   ok([...pop().querySelectorAll('[role="option"]')].some((o) => o.textContent === 'Extra'), 'new option missing');
+  // On the wallpaper the desktop takes the focus at every press, the one on an option too: the popup stays open.
+  window.dispatchEvent(new Event('blur'));
+  ok(pop()?.classList.contains('open'), 'closed when the window lost the focus on the wallpaper');
   press(document.body);
   await wait(300);
   ok(!pop(), 'press outside did not close');

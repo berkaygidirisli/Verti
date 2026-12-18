@@ -67,6 +67,12 @@ public static class DeviceSyncData
         [nameof(AppSettings.DietProtein)] = Grams,
         [nameof(AppSettings.DietCarbs)] = Grams,
         [nameof(AppSettings.DietFat)] = Grams,
+        [nameof(AppSettings.AssistantSpeech)] = (_, v) => Str(v) is "auto" or "en" or "tr",
+        [nameof(AppSettings.AssistantVoice)] = Bool,
+        [nameof(AppSettings.AssistantVoiceEngine)] = (_, v) => Str(v) is "piper" or "windows",
+        [nameof(AppSettings.AssistantVoiceTr)] = (_, v) => Str(v) is "fahrettin" or "fettah" or "dfki",
+        [nameof(AppSettings.AssistantVoiceEn)] = (_, v) => Str(v) is "ryan" or "amy" or "lessac" or "alba",
+        [nameof(AppSettings.AssistantClaudeModel)] = (_, v) => Str(v) is { } m && System.Text.RegularExpressions.Regex.IsMatch(m, "^[a-z0-9.-]{1,100}$"),
     };
 
     public static IEnumerable<string> SyncedSettings => SettingRules.Keys;

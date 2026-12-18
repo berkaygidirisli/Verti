@@ -58,6 +58,7 @@ public partial class MainWindow : Window
     private bool _editMode;
     private DesktopMouseWatcher? _mouse;
     private DesktopKeyboard? _keyboard;
+    private TouchpadScroll? _touchpad;
     private IntPtr _input; // WebView2's input window, where the mouse is posted while Verti is wallpaper
     private Task<bool>? _press; // a left press over Verti: true once it was forwarded
     private bool _pressing, _hovering;
@@ -94,6 +95,7 @@ public partial class MainWindow : Window
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
         _deviceSync = new DeviceSync(settings, Path.Combine(AppPaths.DataDir, "verti.db"), state => Post("deviceSync", state), OnSyncedFromOtherDevice);
+        _assistant = new Verti.Assistant.AssistantService(settings, Post, work => Dispatcher.BeginInvoke(work));
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -236,6 +238,7 @@ public partial class MainWindow : Window
         _financeTimer.Stop();
         _reminderTimer.Stop();
         _tray?.Dispose();
+        _assistant?.Dispose(); // the microphone, and the GPU memory a model holds
         for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
         ((App)Application.Current).Restart();
     }
@@ -319,7 +322,9 @@ public partial class MainWindow : Window
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
         _keyboard = new DesktopKeyboard(OnKeyCommand);
+        _touchpad = new TouchpadScroll(OnTouchpadScroll);
         _tray = NewTray();
+        InitAssistant();
     }
 
     /// <summary>Takes this monitor's area and its own saved layout.</summary>
@@ -485,6 +490,12 @@ public partial class MainWindow : Window
                 Post("wheel", new { x = p.X, y = p.Y, delta = wheel, horizontal = msg == Win32.WM_MOUSEHWHEEL });
                 break;
         }
+    }
+
+    /// <summary>A touchpad's two-finger scroll (<see cref="TouchpadScroll"/>): a wheel turn where the pointer is.</summary>
+    private void OnTouchpadScroll(int delta, bool horizontal)
+    {
+        if (Win32.GetCursorPos(out var p)) OnDesktopMouse(horizontal ? Win32.WM_MOUSEHWHEEL : Win32.WM_MOUSEWHEEL, p, delta);
     }
 
     private void EndHover()
@@ -753,6 +764,7 @@ public partial class MainWindow : Window
         // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
         insets = _shown is { } m ? new { top = m.Work.Top - m.Bounds.Top, right = m.Bounds.Right - m.Work.Right, bottom = m.Bounds.Bottom - m.Work.Bottom, left = m.Work.Left - m.Bounds.Left } : null,
         monitors = MonitorService.All().Select(m => new { device = m.Device, text = MonitorText(m) }),
+        assistant = AssistantSettings(),
     };
 
     private (string Path, string Fit, string Key)? _background; // as last sent to the page
@@ -1250,6 +1262,10 @@ public partial class MainWindow : Window
             case "quit":
                 Application.Current.Shutdown();
                 break;
+
+            default:
+                OnAssistantMessage(type, data);
+                break;
         }
         if (type is not null && SyncedEdits.Contains(type)) _deviceSync.LocalChanged();
     }
@@ -1259,7 +1275,7 @@ public partial class MainWindow : Window
     [
         "saveSettings", "locate", "savePlan", "deletePlan", "saveSubscription", "deleteSubscription", "drink", "undoDrink", "saveHydration",
         "saveFood", "deleteFood", "saveEntry", "deleteEntry", "saveDietGoal", "saveFinanceItem", "deleteFinanceItem", "saveHolding",
-        "deleteHolding", "setFundPrice",
+        "deleteHolding", "setFundPrice", "saveAssistant",
     ];
 
     /// <summary>Another device's changes were written here: show them.</summary>
@@ -1295,6 +1311,11 @@ public partial class MainWindow : Window
         if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyEditMode)
         {
             ToggleLayoutMode();
+            handled = true;
+        }
+        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyAssistant)
+        {
+            _assistant?.ToggleListening();
             handled = true;
         }
         return IntPtr.Zero;
@@ -1352,6 +1373,7 @@ public partial class MainWindow : Window
         _reminderTimer.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
+        _touchpad?.Dispose();
         _tray?.Dispose();
         _events.Dispose();
         _todos.Dispose();
@@ -1362,5 +1384,7 @@ public partial class MainWindow : Window
         _music.Dispose();
         _finance.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
+        Win32.UnregisterHotKey(_hwnd, HotkeyAssistant);
+        _assistant?.Dispose();
     }
 }

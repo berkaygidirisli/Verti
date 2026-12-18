@@ -5,13 +5,17 @@ import * as bridge from '../bridge.js';
 import { setFill } from '../fill.js';
 import { t, num, locale } from '../i18n.js';
 import { dayKey } from './calendar.js';
+import { defineTools } from '../tools.js';
 
 const KEY = 'verti.hydration';
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => t(d));
 const $ = (id) => document.getElementById(id);
 const ml = (n) => t('{0} ml', num(n, 0));
 
+let last = null; // the state on the card
+
 function render(s) {
+  last = s;
   $('hydrationToday').textContent = t('{0} of {1}', ml(s.today), ml(s.target));
   setFill($('hydrationFill'), (s.today / s.target) * 100);
   $('hydrationLeft').textContent = s.today >= s.target ? t('Target reached') : t('{0} to go', ml(s.target - s.today));
@@ -115,3 +119,38 @@ export function initHydration() {
   if (bridge.isHosted) bridge.on('hydration', render);
   refreshHydration();
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// The card's own messages: drink (the + buttons), undoDrink (Undo), saveHydration (Set goal), with its limits.
+
+defineTools('hydration', [
+  {
+    name: 'water_status',
+    description: 'Water drunk today and this week (ml, Monday first), the daily target and the reminder.',
+    run: () => ({ result: last ? { today: last.today, target: last.target, week: last.week, weekStart: last.weekStart, remindEveryMinutes: last.remind } : { error: 'Not loaded yet.' } }),
+  },
+  {
+    name: 'water_drink',
+    description: 'Log water drunk now.',
+    params: { ml: { type: 'integer', required: true, min: 1, max: 5000, description: 'How much, in ml (a glass is about 250).' } },
+    run: ({ ml: amount }) => {
+      send('drink', { ml: amount }, (s) => s.drinks.push({ at: stamp(new Date()), ml: amount }));
+      return { done: t('Logged {0} of water', ml(amount)), undo: () => send('undoDrink', {}, (s) => s.drinks.pop()) };
+    },
+  },
+  {
+    name: 'water_goal',
+    description: 'Change the daily water target or the reminder.',
+    params: {
+      target: { type: 'integer', min: 100, max: 10000, description: 'Daily target in ml.' },
+      remind: { type: 'integer', enum: [0, 30, 45, 60, 90, 120], description: 'Remind after this many minutes without a drink (09:00–22:00); 0 = off.' },
+    },
+    run: ({ target, remind }) => {
+      const goal = { ...(target != null && { target }), ...(remind != null && { remind }) };
+      if (!Object.keys(goal).length) return { error: 'Give a target or a reminder.' };
+      const before = { target: last?.target ?? 2000, remind: last?.remind ?? 0 };
+      send('saveHydration', goal, (s) => Object.assign(s, goal));
+      return { done: t('Water goal changed'), undo: () => send('saveHydration', before, (s) => Object.assign(s, before)) };
+    },
+  },
+]);

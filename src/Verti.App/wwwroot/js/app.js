@@ -18,9 +18,10 @@ import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
-import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage } from './layout.js';
+import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage, fitEditing } from './layout.js';
 import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
+import { initAssistant, setAssistantSettings } from './assistant.js';
 import { initPickers, closePickers, pickerOpen } from './pickers.js';
 
 const state = {
@@ -69,6 +70,7 @@ function applySettings(settings) {
   syncSettingsUi();
   setAstrologySettings(state);
   setSetupSettings(state);
+  setAssistantSettings(state.assistant);
   tickClock?.();
 }
 
@@ -155,7 +157,7 @@ function syncSettingsUi() {
 }
 
 // Open, the drawer is the only thing reachable: the rest is inert, Esc closes it, and focus goes back to the gear.
-const behindDrawer = '#editBanner, #openSettings, main, .page-edge, #pageDots';
+const behindDrawer = '#editBanner, #openSettings, main, .page-edge, #pageDots, #assistantMic, #assistant';
 function openSettings(open) {
   if (open === !$('settings').hidden) return;
   $('settings').hidden = !open;
@@ -331,6 +333,7 @@ $('languageSelect').addEventListener('change', (e) => {
 bridge.on('openSettings', () => openSettings(true));
 
 initAccounts();
+initAssistant();
 
 initSetup(saveSettings);
 // Its last step says the pages will be replaced, and can be closed before.
@@ -344,10 +347,9 @@ $('quitApp').addEventListener('click', () => bridge.send('quit'));
 
 // ---------- Edit mode ----------
 
-// The banner grows with the catalog, the alignment row and notes; the cards keep below it (app.css: --banner-h).
-new ResizeObserver(() => {
-  document.body.style.setProperty('--banner-h', `${Math.ceil($('editBanner').getBoundingClientRect().height)}px`);
-}).observe($('editBanner'));
+// The banner grows with the catalog, the alignment row and notes; the grid is drawn smaller to stay below it.
+const fitBanner = () => fitEditing(Math.ceil($('editBanner').getBoundingClientRect().height));
+new ResizeObserver(fitBanner).observe($('editBanner'));
 
 function setMode({ edit, attach }) {
   // Back to wallpaper (or into layout mode): a field left focused would not ask for the keys again when clicked.
@@ -357,6 +359,7 @@ function setMode({ edit, attach }) {
   $('attachInfo').hidden = !attach;
   $('attachInfo').textContent = attach ? `attach: ${attach}` : '';
   document.body.classList.toggle('editing', edit);
+  fitBanner();
   for (const card of document.querySelectorAll('main .card')) card.tabIndex = edit ? 0 : -1; // arrow keys move a focused card (layout.js)
 }
 bridge.on('mode', setMode);
@@ -413,7 +416,7 @@ function wheelPages(notches) { // + = next page
   turnPage(Math.sign(swept));
 }
 const canTurn = (el, sideways) => $('settings').hidden && !document.querySelector('dialog[open]')
-  && !el?.closest(sideways ? '.edit-banner, .vp-pop' : '.card:not(.bare), .edit-banner, .vp-pop');
+  && !el?.closest(sideways ? '.edit-banner, .vp-pop' : '.card:not(.clock-card), .edit-banner, .vp-pop');
 // Layout mode and a plain browser get the wheel themselves.
 addEventListener('wheel', (e) => {
   const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
@@ -426,8 +429,21 @@ bridge.on('wheel', ({ x, y, delta, horizontal }) => {
   if (canTurn(el, horizontal)) return wheelPages((horizontal ? delta : -delta) / 120);
   if (horizontal) return;
   while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-  el?.scrollBy({ top: -delta / 120 * 100, behavior: document.body.classList.contains('no-anim') ? 'instant' : 'smooth' });
+  if (el) scrollFor(el, -delta / 120 * 100, Math.abs(delta) < 120);
 });
+// Where each scrolled element is heading. A touchpad sends many small deltas (a few pixels each, rounded away at
+// Windows scaling) and a new smooth scroll cuts the last one short, so the deltas add up here: small ones jump there
+// at once, a mouse wheel's notches glide.
+const heading = new WeakMap();
+function scrollFor(el, dy, small) {
+  const now = performance.now();
+  const last = heading.get(el);
+  const from = last && now - last.at < 500 && Math.abs(last.top - el.scrollTop) < el.clientHeight ? last.top : el.scrollTop;
+  const top = Math.min(Math.max(0, from + dy), el.scrollHeight - el.clientHeight);
+  heading.set(el, { top, at: now });
+  const glide = !small && !document.body.classList.contains('no-anim');
+  el.scrollTo({ top, behavior: glide ? 'smooth' : 'instant' });
+}
 
 $('doneEditing').addEventListener('click', () => {
   if (bridge.isHosted) bridge.send('setEditMode', { edit: false });

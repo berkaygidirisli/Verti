@@ -3,6 +3,8 @@
 // TODO: Google Calendar sync.
 
 import { t, locale, time } from '../i18n.js';
+import { saveEvent, deleteEvent, findEvents } from '../events.js';
+import { defineTools } from '../tools.js';
 
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => t(d));
 const mondayIndex = (d) => (d.getDay() + 6) % 7;
@@ -136,6 +138,8 @@ function renderAgenda() {
     : fromKey(selected).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
   $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : $('agendaTitle').textContent));
   $('agendaToday').hidden = isToday && month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
+  // The highlighted Next line at the top (next.js) is about now: only on today (app.css).
+  $('agendaTitle').closest('.card').classList.toggle('other-day', !isToday);
   const list = eventsOn(selected);
   $('agendaEmpty').hidden = list.length > 0;
   // An empty day still says what comes next, so the card is useful at a glance.
@@ -259,3 +263,91 @@ export function initCalendar(options) {
   render();
   opts.onRangeChange(visibleRange());
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// Through events.js, as the event editor saves; the checks are the editor's.
+
+/** Why this event can't be saved, or null (as the editor checks, and EventStore.TryParse after it). */
+export function eventError({ title, start, end, note }) {
+  if (!title?.trim()) return 'The event needs a title.';
+  if (title.length > 200) return 'The title is too long (200 characters at most).';
+  if ((note ?? '').length > 2000) return 'The note is too long.';
+  if (end && !start) return 'An end time needs a start time.';
+  if (end && end <= start) return 'The end must be after the start.';
+  return null;
+}
+
+const shown = (e) => ({ id: e.id, title: e.title, date: e.date, start: e.start ?? null, end: e.end ?? null, note: e.note ?? '' });
+const when = (e) => `${fromKey(e.date).toLocaleDateString(locale, { day: 'numeric', month: 'long' })}${e.start ? ` ${time(e.start)}` : ''}`;
+/** An event by id, looked up in a wide window (the calendar keeps no list of every event on the page). */
+async function eventById(id) {
+  const now = new Date();
+  return (await findEvents(dayKey(addDays(now, -366)), dayKey(addDays(now, 731)))).find((e) => e.id === id);
+}
+const save = (ev) => saveEvent({ id: ev.id, title: ev.title, date: ev.date, start: ev.start ?? null, end: ev.end ?? null, note: ev.note ?? '', early: ev.early ?? [] });
+const eventFields = {
+  title: { type: 'string', maxLength: 200, description: 'What the event is.' },
+  date: { type: 'string', format: 'date', description: 'Its day.' },
+  start: { type: 'string', format: 'time', description: 'Start time; leave it out for an all-day event.' },
+  end: { type: 'string', format: 'time', description: 'End time, after the start.' },
+  note: { type: 'string', maxLength: 2000, description: 'A note.' },
+};
+
+defineTools('calendar', [
+  {
+    name: 'calendar_list',
+    description: 'List calendar events between two days (at most a year apart), with their ids.',
+    params: {
+      from: { type: 'string', format: 'date', required: true, description: 'First day.' },
+      to: { type: 'string', format: 'date', required: true, description: 'Last day.' },
+    },
+    run: async ({ from, to }) => {
+      if (to < from) return { error: '"to" is before "from".' };
+      if ((fromKey(to) - fromKey(from)) / 864e5 > 366) return { error: 'At most a year at a time.' };
+      return { result: { items: (await findEvents(from, to)).map(shown) } };
+    },
+  },
+  {
+    name: 'calendar_add',
+    description: 'Add a calendar event (one day; synced to Google Calendar when an account is signed in).',
+    params: { ...eventFields, title: { ...eventFields.title, required: true }, date: { ...eventFields.date, required: true } },
+    run: ({ title, date, start, end, note }) => {
+      const ev = { id: crypto.randomUUID(), title, date, start: start ?? null, end: end ?? null, note: note ?? '' };
+      const bad = eventError(ev);
+      if (bad) return { error: bad };
+      save(ev);
+      return { result: shown(ev), done: t('Added "{0}" on {1}', ev.title, when(ev)), undo: () => deleteEvent(ev.id) };
+    },
+  },
+  {
+    name: 'calendar_change',
+    description: 'Change a calendar event: give its id (from calendar_list) and only what changes.',
+    params: {
+      id: { type: 'string', required: true, maxLength: 100, description: 'The event\'s id.' },
+      ...eventFields,
+      allDay: { type: 'boolean', description: 'true to make it all day (no times).' },
+    },
+    run: async ({ id, allDay, ...change }) => {
+      const ev = await eventById(id);
+      if (!ev) return { error: `No event has the id ${id}.` };
+      const next = { ...ev, ...change };
+      if (allDay) Object.assign(next, { start: null, end: null });
+      const bad = eventError(next);
+      if (bad) return { error: bad };
+      save(next);
+      return { result: shown(next), done: t('Changed "{0}"', next.title), undo: () => save(ev) };
+    },
+  },
+  {
+    name: 'calendar_remove',
+    description: 'Delete a calendar event by its id (from calendar_list).',
+    params: { id: { type: 'string', required: true, maxLength: 100, description: 'The event\'s id.' } },
+    run: async ({ id }) => {
+      const ev = await eventById(id);
+      if (!ev) return { error: `No event has the id ${id}.` };
+      deleteEvent(ev.id);
+      // Undo adds it back as a new event: a synced one's delete may already be on its way to Google.
+      return { result: { removed: ev.title }, done: t('Deleted "{0}" ({1})', ev.title, when(ev)), undo: () => save({ ...ev, id: crypto.randomUUID() }) };
+    },
+  },
+]);

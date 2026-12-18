@@ -3,6 +3,7 @@ import * as bridge from '../bridge.js';
 import { addTodo } from './todo.js';
 import { setFill } from '../fill.js';
 import { t, pct as percent } from '../i18n.js';
+import { defineTools, findOne } from '../tools.js';
 
 const KEY = 'verti.plans';
 const $ = (id) => document.getElementById(id);
@@ -178,3 +179,105 @@ export function initPlans() {
   });
   bridge.send('getPlans');
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// The same saves as the plan dialog (whole plan each time), so the host's checks (PlanStore.TryParse) are the same.
+
+const shownPlan = (p) => ({ id: p.id, title: p.title, progress: progress(p), milestones: p.milestones.map(({ id, text, done }) => ({ id, text, done })) });
+const findPlan = (plan) => findOne(plans, plan, 'plan', (p) => p.title);
+const copyPlan = (p) => ({ ...p, milestones: p.milestones.map((m) => ({ ...m })) });
+/** Puts a plan back as it was (or adds it back, as a new plan, if it was deleted). */
+const putBack = (old, asNew = false) => () => {
+  const p = asNew ? { ...copyPlan(old), id: crypto.randomUUID() } : copyPlan(old);
+  plans = plans.some((x) => x.id === p.id) ? plans.map((x) => (x.id === p.id ? p : x)) : [...plans, p];
+  persist(p);
+  renderCard();
+};
+
+defineTools('plans', [
+  {
+    name: 'plans_list',
+    description: 'List the plans (goals) with their milestones, progress and ids.',
+    run: () => ({ result: { items: plans.map(shownPlan) } }),
+  },
+  {
+    name: 'plans_add',
+    description: 'Make a new plan, optionally with milestones in order.',
+    params: {
+      title: { type: 'string', required: true, maxLength: 200, description: 'The goal.' },
+      milestones: { type: 'string', maxLength: 5000, description: 'Its milestones, one per line, in order.' },
+    },
+    run: ({ title, milestones = '' }) => {
+      const steps = milestones.split('\n').map((m) => m.trim()).filter(Boolean);
+      if (steps.length > 100) return { error: 'At most 100 milestones.' };
+      if (steps.some((m) => m.length > 500)) return { error: 'A milestone is too long (500 characters at most).' };
+      const p = { id: crypto.randomUUID(), title, milestones: steps.map((text) => ({ id: crypto.randomUUID(), text, done: false })) };
+      plans.push(p);
+      persist(p);
+      renderCard();
+      return { result: shownPlan(p), done: t('Made plan "{0}"', p.title), undo: () => { remove(p.id); renderCard(); } };
+    },
+  },
+  {
+    name: 'plans_add_milestone',
+    description: 'Add a milestone at the end of a plan.',
+    params: {
+      plan: { type: 'string', required: true, description: 'The plan\'s id, or words from its title.' },
+      text: { type: 'string', required: true, maxLength: 500, description: 'The milestone.' },
+    },
+    run: ({ plan, text }) => {
+      const { item: p, ...miss } = findPlan(plan);
+      if (!p) return miss;
+      if (p.milestones.length >= 100) return { error: 'This plan has 100 milestones already.' };
+      const old = copyPlan(p);
+      p.milestones.push({ id: crypto.randomUUID(), text, done: false });
+      persist(p);
+      renderCard();
+      return { result: shownPlan(p), done: t('Added "{0}" to {1}', text, p.title), undo: putBack(old) };
+    },
+  },
+  {
+    name: 'plans_check_milestone',
+    description: 'Mark a plan\'s milestone done (or not done with done false).',
+    params: {
+      plan: { type: 'string', required: true, description: 'The plan\'s id, or words from its title.' },
+      milestone: { type: 'string', required: true, description: 'The milestone\'s id, or words from it.' },
+      done: { type: 'boolean', description: 'false to mark it not done. Default true.' },
+    },
+    run: ({ plan, milestone, done = true }) => {
+      const { item: p, ...miss } = findPlan(plan);
+      if (!p) return miss;
+      const { item: m, ...none } = findOne(p.milestones, milestone, 'milestone');
+      if (!m) return none;
+      const old = copyPlan(p);
+      m.done = done;
+      persist(p);
+      renderCard();
+      return { result: shownPlan(p), done: t(done ? 'Done: "{0}" ({1})' : 'Not done: "{0}" ({1})', m.text, p.title), undo: putBack(old) };
+    },
+  },
+  {
+    name: 'plans_remove',
+    description: 'Delete a whole plan, or only one of its milestones.',
+    params: {
+      plan: { type: 'string', required: true, description: 'The plan\'s id, or words from its title.' },
+      milestone: { type: 'string', description: 'Only this milestone (its id or words from it).' },
+    },
+    run: ({ plan, milestone }) => {
+      const { item: p, ...miss } = findPlan(plan);
+      if (!p) return miss;
+      const old = copyPlan(p);
+      if (milestone) {
+        const { item: m, ...none } = findOne(p.milestones, milestone, 'milestone');
+        if (!m) return none;
+        p.milestones = p.milestones.filter((x) => x !== m);
+        persist(p);
+        renderCard();
+        return { result: shownPlan(p), done: t('Deleted milestone "{0}"', m.text), undo: putBack(old) };
+      }
+      remove(p.id);
+      renderCard();
+      return { result: { removed: p.title }, done: t('Deleted plan "{0}"', p.title), undo: putBack(old, true) };
+    },
+  },
+]);

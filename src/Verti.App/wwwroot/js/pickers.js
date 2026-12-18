@@ -4,6 +4,7 @@
 // The native control stays in the page, hidden, and keeps the value: code and forms read and set it as before, its
 // 'input' and 'change' events fire as before, and a button next to it shows the value and opens the popup.
 import { t, locale, time as clockTime } from './i18n.js';
+import { isHosted } from './bridge.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -151,7 +152,9 @@ document.addEventListener('focusin', (e) => {
   if (current && !current.pop.contains(e.target) && e.target !== current.trigger) closeNow();
 });
 addEventListener('resize', () => closeNow());
-addEventListener('blur', () => closeNow());
+// Not on the wallpaper: there every press on the desktop takes the focus (Explorer's), the one on an option too, and
+// the host passes the press on 60 ms later; a press elsewhere still closes it (pointerdown above).
+addEventListener('blur', () => { if (!isHosted || document.body.classList.contains('editing')) closeNow(); });
 // form.reset() changes values without the setters.
 document.addEventListener('reset', () => setTimeout(() => syncs.forEach((s) => s())), true);
 

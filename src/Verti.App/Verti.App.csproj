@@ -14,6 +14,8 @@
     <AssemblyName>Verti</AssemblyName>
     <RootNamespace>Verti</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- ONNX Runtime and sherpa-onnx both carry onnxruntime.dll (the same 1.28); publishing keeps one. -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +33,37 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
     <!-- DPAPI, to keep Google tokens encrypted for this Windows user. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Voice assistant (v2.0 step 9). Speech to text on this PC: Whisper (whisper.cpp), on the GPU through Vulkan, else the CPU. -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+    <!-- The built-in AI model (llama.cpp): a GGUF file on the GPU through Vulkan (any vendor, no CUDA install), else the CPU. -->
+    <PackageReference Include="LLamaSharp" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
+    <PackageReference Include="LLamaSharp.Backend.Vulkan.Windows" Version="0.30.0" />
+    <!-- The "Hey Verti" wake word: openWakeWord's ONNX models. Held at 1.28, the ONNX Runtime sherpa-onnx (below) ships:
+         both put an onnxruntime.dll in the same place, so the two must be the same version. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.28.0" />
+    <!-- The spoken replies: Piper voices (natural, offline, Turkish and English) through sherpa-onnx. 1.13: 2.0 left out
+         espeak-ng, which Piper voices need to read text. Only the Windows x64 natives are wanted. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-x64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-x64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x86" Version="1.13.8" ExcludeAssets="all" />
+    <!-- Unpacks the voices (.tar.bz2); .NET has tar but not bzip2. -->
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <!-- The microphone (waveIn), 16 kHz mono as Whisper and openWakeWord want it. -->
+    <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
+    <!-- Claude as the assistant's model, with the owner's API key: Anthropic's official SDK. -->
+    <PackageReference Include="Anthropic" Version="13.20.0" />
   </ItemGroup>
 
   <!-- Verti's Google OAuth client (a Desktop app client), built into the program so users never handle a JSON file.
@@ -58,6 +91,8 @@
   <ItemGroup>
     <!-- The web UI is served to WebView2 from the output folder via a virtual host. -->
     <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What the assistant's AI model is told about Verti (its system prompt). -->
+    <Content Include="assistant\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

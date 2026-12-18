@@ -36,3 +36,23 @@ export function deleteEvent(id) {
   else localStorage.setItem(KEY, JSON.stringify(local().filter((e) => e.id !== id)));
   loadEvents(range);
 }
+
+// Events for the assistant, without changing what the calendar shows: the host answers `findEvents` with
+// `foundEvents`, matched by `id`.
+const finding = new Map();
+let asked = 0;
+bridge.on('foundEvents', ({ id, items }) => {
+  finding.get(id)?.(items);
+  finding.delete(id);
+});
+
+/** Events with from <= date <= to (both 'YYYY-MM-DD'). */
+export function findEvents(from, to) {
+  if (!bridge.isHosted) return Promise.resolve(local().filter((e) => e.date >= from && e.date <= to));
+  const id = `f${++asked}`;
+  return new Promise((resolve) => {
+    finding.set(id, resolve);
+    bridge.send('findEvents', { id, from, to });
+    setTimeout(() => { if (finding.delete(id)) resolve([]); }, 5000);
+  });
+}

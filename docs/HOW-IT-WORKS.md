@@ -16,6 +16,7 @@ or browser JavaScript before. Read it top to bottom once; after that, use it as 
 - [11. Where data lives](#11-where-data-lives)
 - [12. What runs on a timer](#12-what-runs-on-a-timer)
 - [13. How to…](#13-how-to)
+- [14. The voice assistant](#14-the-voice-assistant)
 
 ---
 
@@ -230,6 +231,10 @@ and hands over what's meant for it.
 - **Wheel and hover** can't be posted (Chromium sends a posted wheel to the window under the cursor, which is the
   icon layer, and Windows ends hover right away). So the host sends `wheel` and `pointer` messages instead, and
   `app.js` scrolls the element under that point or adds a `.hovered` class, which the CSS treats like `:hover`.
+- A **precision touchpad**'s two-finger scroll never reaches the mouse hook: Windows gives it only to the window
+  under the pointer. `Desktop/TouchpadScroll.cs` reads the touchpad itself as raw input (its HID finger reports, in
+  the background), follows the two fingers and sends their movement on as wheel turns (one axis per gesture, in the
+  direction of Windows' touchpad setting, no inertia), which then go the same way as the mouse wheel.
 - A drag on empty desktop (Explorer's selection box for icons) also reaches the page as a press and moves. So the
   page's text can't be selected (`user-select: none` in `app.css`); text fields still can.
 
@@ -253,14 +258,19 @@ The hotkey (Win + Shift + D, changeable in Settings) arrives as `WM_HOTKEY` in `
 normal topmost window, so it gets the mouse directly. The page gets `mode { edit: true }` and shows the banner,
 drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again re-attaches it.
 
-`js/layout.js` keeps the cards on a **4-column grid**. Each card is `{ id, x, y, w, h }` in grid units. The cards
-are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock, date and
-greeting can be on any. The pages go to the host as `saveLayout { page, pages }`, which stores them **per monitor
+`js/layout.js` keeps the cards on a grid whose units follow the page's text: columns at least **220 CSS px** wide and
+rows of **10 CSS px** (a row gap is two rows), as many as fit the screen. Windows scaling and Verti's Size zoom the
+page, so they zoom the cards with their content: zoomed in, fewer cards fit; zoomed out, more do. Each card is
+`{ id, x, y, w, h }` in grid units. The rows come in whole blocks (6 rows), stretched a little (less than a block in
+all) so the last block ends at the bottom of the screen: the cards and layout mode's tiles fill it. The cards
+are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock can be on
+any. The pages go to the host as `saveLayout { page, grid, pages }` (`grid` is `{ cols, row }`, the
+grid it was made on), which stores them **per monitor
 and orientation**. If no saved layout exists, a default is used (one page): `TALL` for portrait, `WIDE` for
-landscape. A file from before pages (one list) becomes page 1.
+landscape, each packed for the grid at hand (cards that don't fit wait in the catalog). A file from before pages (one list) becomes page 1.
 
 × takes a card off its page, back into the **catalog** (the banner's "Add card", grouped by category). A card added
-from the catalog goes into free space on the page on screen, at its smallest; with no room, a new page is made for
+from the catalog goes into free space on the page on screen, at the size it comes in at; with no room, a new page is made for
 it. A page whose last item is removed goes away. Pages turn only when the owner turns them: the edge buttons (they
 fade in near the screen's sides), the dots at the bottom, the wheel over empty space (over a card it scrolls the
 card), or a sideways wheel or touchpad swipe anywhere (`WM_MOUSEHWHEEL`, which the host forwards as `wheel` with
@@ -271,19 +281,27 @@ when its card isn't on screen (YouTube's player must stay visible). My music kee
 lives outside the card. YouTube and My music pause each other, and My music picks up its last song, paused, after a restart. Its library is a playlist by default (every song in one list, newest added first; also by title, artist,
 album or year), or grouped by artist, album, genre or folder; the host reads genre and year with the other tags.
 
-The screen has a **fixed number of rows** per orientation (the height of its default layout: 64 tall, 37 wide),
-stretched to fill it, so a card's size never depends on the other cards. Every widget has a smallest size, and the
-clock, date and greeting a largest (`SIZES`, in CSS pixels, turned into columns and rows for the screen at hand), so
-no card gets too small to read; while resizing, the card itself stops at them. A move or resize that would push a card past the bottom is refused: the drop hint
-says "Doesn't fit" and the card goes back on release. A saved layout that breaks these rules (one from before them, or from another screen size) is fixed when it
-loads (`toScreen`): sizes brought within limits, the whole scaled down if it is too tall, its gaps closed if it
-still doesn't fit, then the roomiest cards in the overflowing columns trimmed. A card the saved layout doesn't have
-yet (a new card in a new version; only for files from before pages) comes in at its smallest in the first free
+Each card has a few **sizes** (`PRESETS`: columns × blocks, a block being 6 rows, 160 px; e.g. Plans 1 × 1, 1 × 2,
+2 × 2, 2 × 4), and resizing snaps to the nearest one (Shift + arrows step through them); each size is drawn to be
+filled. The clock is a card like the others (since 2026-12-17; before, the clock, date and greeting were free-size
+items, and a saved page's three become one clock card over the room they took): 1 × 1 the time, 2 × 1 the time with
+the weekday and date beside it, 2 × 2 the time, date, greeting and the Next line. A move
+or resize that would push a card past the bottom is refused: the drop hint says "Doesn't fit" and the card goes back
+on release. A saved layout that breaks these rules is fixed when it loads (`toScreen`): each card at its nearest
+size, its gaps closed if it is too tall, then the biggest cards in the overflowing columns stepped down a size; what
+still doesn't fit goes onto pages after it (`spill`). A layout saved on another grid (another Size, scaling or
+monitor; a file without `grid` is from the old 4-column grid with 64 rows tall or 37 wide) is scaled to this one:
+columns by their count, rows by their height. When the grid changes while Verti runs (the Size setting, Windows
+scaling, the taskbar), the layout is fitted again from the arrangement as loaded or last saved, without saving, so
+going back brings it back. A layout arranged on another grid is saved for that grid, next to the others (`others` in the file, up to 5), so the laptop at Size 70% and at 100% each keep their own. The cards on them are always those of the last saved one (`sameCards`): a card added at 70% shows up at 100% too, in that arrangement's free space or on a new page. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
+keep their sizes. A card the saved layout doesn't have
+yet (a new card in a new version; only for files from before pages) comes in at its catalog size in the first free
 spot, or waits in the catalog.
 
 With **snapping** on (Settings → Layout, `snapCards`, off by default), cards float up to fill gaps; off, a card stays where it is dropped, and one dropped onto others pushes only those down (`compact`).
 
-A card is dragged by its header or the grip bar at its top (shown in layout mode). While a card is dragged the
+A card is dragged by its header or the grip bar at its top (shown in layout mode); the clock, which has no header,
+anywhere on it. While a card is dragged the
 other cards glide out of its way (each move is animated from the old spot to the new one, a FLIP); on drop the
 dragged card glides into its slot. Leaving layout mode while a card is held (`endDrag`, called from `setMode`) puts it back where and how it was.
 
@@ -332,6 +350,19 @@ All under `src/Verti.App/`.
 | `Startup.cs` | The `HKCU\…\Run` registry value for start with Windows. |
 | `ErrorLog.cs` | Every build: unexpected errors to `%AppData%\Verti\error.log`. `App.xaml.cs` catches them, logs them and keeps Verti running. |
 | `DebugLog.cs` | Debug builds only: lines to `%AppData%\Verti\debug.log`. |
+| `MainWindow.Assistant.cs` | The assistant's half of `MainWindow`: its hotkey (id 2), its settings in the `settings` message, and every assistant message from the page, checked before use (`ParseTools` checks the actions the page offers). |
+| **Assistant/** | The voice assistant (section 14). |
+| `AssistantService.cs` | Runs a request: mic → `Utterance` → Whisper → the AI model, with the page's actions as tools → the reply on screen and spoken. Also the wake word, model downloads, and unloading the models after 10 idle minutes. |
+| `Microphone.cs` | `Microphone` (16 kHz mono through NAudio, shared by the wake word and a request) and `Utterance` (records until a pause, up to 15 s). |
+| `SpeechToText.cs` | Whisper.net: samples → text, in English, Turkish or either; drops Whisper's made-up lines on silence. |
+| `WakeWord.cs` | openWakeWord through ONNX Runtime: mel spectrogram → speech embedding → the word's score, 80 ms at a time. |
+| `Chat.cs` | What every AI model gives (`IChatModel`), and `Agent.Run`: ask, run the actions it calls, give back their results, up to 6 rounds. |
+| `LocalModel.cs` | A GGUF model inside Verti (LLamaSharp, Vulkan or CPU). It keeps one context and only reads the part of a prompt that differs from what it holds, so the guide and the actions are read once. Small models get a grammar that only lets them write `{"calls": [...], "say": "..."}` with the offered action names. |
+| `OpenAiModel.cs`, `ClaudeModel.cs` | An OpenAI-compatible server (Ollama, LM Studio, OpenRouter, OpenAI) over HTTP; the Claude API through Anthropic's C# SDK. |
+| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's, the Piper voices, which come as `.tar.bz2` and are unpacked), into `%LocalAppData%\Verti\models`, resuming a cut or stopped download (Settings → Assistant has a Stop button per running download). |
+| `ApiKeys.cs` | The server's and Claude's API keys, DPAPI-encrypted. |
+| `Voice.cs` | Reads the reply aloud in its own language: a Piper voice (sherpa-onnx, offline) or a Windows voice, through a `MediaPlayer`; drops Markdown's marks first. |
+| `assistant/GUIDE.md` | Not code: what the AI model is told about Verti and its rules, at the top of every request. Edit it to change how the assistant behaves. |
 
 ---
 
@@ -341,17 +372,20 @@ All under `src/Verti.App/wwwroot/`.
 
 | File | Job |
 |---|---|
-| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">` (the clock, date and greeting are bare items in it), the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, General), the dialogs. |
+| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">`, the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, Assistant, General), the dialogs. |
 | `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |
 | `js/themes.js` | Cream, Ember and Vice colors, plus the owner's own themes by id (`setCustomThemes`); `applyTheme` sets them as CSS variables. `theme-editor.js` edits the colors of the own theme on screen. |
-| `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. The clock, date and greeting are *bare* items (no card around them, the whole item is the drag handle); their text grows with the item (CSS container units `cqh`/`cqw`). In layout mode, clicking one selects it (orange outline) and the banner shows a second row of Excel-like buttons for its alignment (top/middle/bottom, left/center/right, saved as `valign`/`align`) and Remove. Nothing is drawn over the board, so no item spills onto its neighbours. In the top-right corner one keeps its text clear of the Settings button. A layout saved before they were items gets them at the top. |
+| `js/layout.js` | The grid, default layouts, pages, the catalog, drag/resize/remove in layout mode. Each card's size goes to `app.css` as `data-cols` and `data-blocks`, so each size can be drawn to fill it; the clock card's digits grow with it (CSS container units `cqh`/`cqw`), and it leaves out its Next line when the Agenda card is on the same page (`next-elsewhere`). A card in the top-right corner keeps its text clear of the Settings button. |
 | `js/sky.js` + `js/vendor/astronomy.js` | The astrology card's sky: signs of the Sun, Moon and planets, the Moon's phase, retrogrades, the coming new and full moons and eclipses, and a birth date's sun sign. The maths is Astronomy Engine (MIT, its license at the top of the file), copied in as is. |
+| `js/tools.js` | The assistant's actions: `defineTools(card, [...])` (each widget file declares its own), `toolSpecs()` (their JSON Schema for the model), `runTool` (checks the arguments, then runs the action), `findOne` (finds an item by id or by words, Turkish letters folded). |
+| `js/markdown.js` | A small Markdown reader for the assistant's replies (lists, bold, code); it builds elements, never HTML. |
+| `js/assistant.js` | The mic button, the assistant panel (its bars, what was heard, the reply, what was done, Undo, a typed request) and Settings → Assistant. Runs each `assistantCall` with `runTool` and sends back `assistantResult`. |
 | `js/i18n.js` + `i18n/tr.json` | `t('English text')` returns the Turkish text when the language is Turkish. |
 | `js/events.js`, `event-editor.js` | Calendar events: loading ranges, the editor dialog (adding from "+ Add" or a double-clicked day, and editing). |
 | `js/accounts.js` | Settings → Accounts (Google). |
-| `js/setup.js` | The first-run setup: one question a screen (language, name, theme, interests, cards, place and birth date, folders and accounts; the last only when a card picked needs one), then a screen that says what was made or changed, how to turn pages and the layout hotkey. It opens by itself while the host's `setupDone` is false (a new install), in layout mode's window (above other windows, its banner and card handles hidden), with the default layout's interests ticked; and from Settings → General ("Run setup again"), with the cards on the pages now ticked; its last screen lists the cards it will add and take off, and "Update my pages" does only that (`layout.js`'s `updateCards`: unticked cards go back to the catalog, an emptied page goes away, the rest keep their places, new cards go in as below, from page 1). However it closes, a new install's counts as done (`setupDone: true`). Its progress is kept in localStorage (`verti.setup`), so the reload a new language causes carries on. A new install's Finish builds the pages with `layout.js`'s `buildLayout`: the clock, date and greeting where the default has them, then each card picked, in catalog order, at its default size in the first free spot (at its smallest if only that fits), a new page when one is full. |
+| `js/setup.js` | The first-run setup: one question a screen (language, name, theme, interests, cards, place and birth date, folders and accounts; the last only when a card picked needs one), then a screen that says what was made or changed, how to turn pages and the layout hotkey. It opens by itself while the host's `setupDone` is false (a new install), in layout mode's window (above other windows, its banner and card handles hidden), with the default layout's interests ticked; and from Settings → General ("Run setup again"), with the cards on the pages now ticked; its last screen lists the cards it will add and take off, and "Update my pages" does only that (`layout.js`'s `updateCards`: unticked cards go back to the catalog, an emptied page goes away, the rest keep their places, new cards go in as below, from page 1). However it closes, a new install's counts as done (`setupDone: true`). Its progress is kept in localStorage (`verti.setup`), so the reload a new language causes carries on. A new install's Finish builds the pages with `layout.js`'s `buildLayout`: the clock where the default has it, then each card picked, in catalog order, at its default size in the first free spot (at its smallest if only that fits), a new page when one is full. |
 | `js/places.js` | The city search (Open-Meteo, only the typed text is sent) of the astrology card and the setup. |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
@@ -383,6 +417,8 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `google-client.json` | Optional: a Google OAuth client that overrides the one built into Verti. |
 | `device-sync.json` | Sync between devices: this device's id and its copy of the synced records. Delete it to start over (the other devices' data comes back on the next sync). |
 | `glances.pwd` | The Glances password, encrypted. |
+| `assistant-openai.key`, `assistant-claude.key` | The assistant's API keys, encrypted. |
+| `%LocalAppData%\Verti\models\` | The assistant's downloaded models (Whisper, the built-in AI model, the wake word). Delete a file to download it again. |
 | `WebView2\` | WebView2's own cache and `localStorage`. |
 | `error.log` | Unexpected errors, if any. Look here first if Verti misbehaves. |
 | `debug.log` | Debug builds only. |
@@ -465,8 +501,34 @@ Edge and choose the Verti page. You get the console, the element inspector and b
 
 1. `index.html`: a new `<article class="card" data-widget="mything">` inside the grid.
 2. `js/widgets/mything.js` with an `initMything()`; call it from `app.js`.
-3. `js/layout.js`: add it to `NAMES`, `TALL` and `WIDE`.
-4. Styles in `css/app.css`, colors only from the theme variables.
+3. `js/layout.js`: add it to `PRESETS` (its sizes, columns × blocks, and the one it comes in at), `CATALOG`, `ABOUT`,
+   `NAMES`, `TALL` and `WIDE`; in `app.css`, draw each size to fill it (`data-cols`, `data-blocks`).
+4. A host store in `verti.db` and its messages, if it keeps data; Turkish texts in `i18n/tr.json`; page tests in
+   `tests/web`.
+5. Styles in `css/app.css`, colors only from the theme variables.
+
+**Give a card an action for the assistant**
+
+In the card's widget file, next to the code its buttons use:
+
+```js
+import { defineTools } from '../tools.js';
+
+defineTools('hydration', [{
+  name: 'water_drink',                       // card_verb, lowercase
+  description: 'Log water drunk now.',       // for the AI model: say what it does and when to use it
+  params: { ml: { type: 'integer', required: true, min: 1, max: 5000, description: 'How much, in ml.' } },
+  run: ({ ml }) => {
+    send('drink', { ml });                   // the same message the card's button sends
+    return { done: t('Logged {0} of water', ml), undo: () => send('undoDrink', {}) };
+  },
+}]);
+```
+
+`runTool` has already checked the arguments against `params`. Return `{ result }` (what the model reads; `{ error }`
+when it can't be done), `done` (a line for the owner, in `t()`) when something changed, and `undo` when it can be
+taken back. To change or remove an item, offer a `…_list` action first so the model has its id; `findOne` also
+accepts words. Add a case to `tests/web/assistant.test.js`.
 
 **Add or change a text.** Write the English text in the code (`t('My text')` in JS, `Strings.T("My text")` in C#,
 or plain text in `index.html`), then add `"My text": "Türkçe metni"` to `wwwroot/i18n/tr.json`.
@@ -490,3 +552,32 @@ dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 Start that `Verti.exe` once. If *Start with Windows* is on, Verti points the login entry at whichever `Verti.exe`
 is running (`Startup.Refresh`), so from now on Windows starts the release copy. Careful: running a Debug build
 later points it back at the Debug one; start the release copy again afterwards.
+
+---
+
+## 14. The voice assistant
+
+Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or the wake word starts a request.
+
+1. **Listening.** `Microphone` gives 80 ms of samples at a time. While idle, with a wake word on, each goes to
+   `WakeWord`; a score of 0.5 or more starts a request. While recording, `Utterance` keeps them until 1.2 s of quiet
+   after speech (or 15 s; 6 s with no speech gives up).
+2. **Speech to text.** `SpeechToText` runs Whisper (large-v3-turbo, 8-bit, about 870 MB, downloaded on first use) on this PC. With the
+   language you speak on "Either", Whisper first tells whether it is Turkish or English (only those two: among all its
+   languages it took short Turkish for others), then writes it down in that one. It runs on the first discrete
+   graphics card Vulkan lists (`VulkanDevices`), not device 0, which on a laptop can be the processor's graphics. The host
+   sends `assistantHeard`; the page shows it and sends it back as `assistantAsk`, with its actions (`toolSpecs()`)
+   and which cards are on which page. A typed request starts here.
+3. **Understanding.** `AssistantService` picks the model from Settings → Assistant: built-in (Qwen3 4B Instruct,
+   about 2.5 GB, on the graphics card through Vulkan, else the CPU), another GGUF file, an OpenAI-compatible server or
+   the Claude API. The system prompt is `assistant/GUIDE.md`, the date and time, and the page's context.
+4. **Actions.** Each action the model calls goes to the page as `assistantCall`; `runTool` checks it and runs it
+   through the card's own code, and the result comes back as `assistantResult`. The page shows the `done` lines and
+   keeps the `undo`s for the Undo button. Up to 6 rounds, then the model answers.
+5. **Reply.** `assistantReply` shows the answer (Markdown) and, with "Speak the replies" on, `Voice` reads it in its own language: a Piper voice (Turkish or English, about 65 MB each, downloaded on first use) or a Windows voice.
+
+The models load while the owner speaks (or as soon as the text field gets focus) and stay loaded for 10 minutes after a request, then are unloaded to free memory.
+
+The wake word: openWakeWord has no "Hey Verti" model. Settings offers its ready-made "Hey Jarvis", or a `.onnx` file
+trained with openWakeWord's training notebook.
+

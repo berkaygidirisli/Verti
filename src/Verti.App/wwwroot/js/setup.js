@@ -5,7 +5,7 @@
 import * as bridge from './bridge.js';
 import { t, lang } from './i18n.js';
 import { themes } from './themes.js';
-import { CATALOG, NAMES, ABOUT, buildLayout, updateCards, currentCards } from './layout.js';
+import { CATALOG, NAMES, ABOUT, buildLayout, updateCards, currentCards, bestScale } from './layout.js';
 import { placeSearch } from './places.js';
 import { dayKey } from './widgets/calendar.js';
 
@@ -98,7 +98,7 @@ function draw() {
   for (const group of $('setupCards').children) group.hidden = !progress.interests.includes(group.dataset.group);
   for (const box of $('setupCards').querySelectorAll('input')) box.checked = cards.includes(box.value);
   $('setupNoCards').hidden = progress.interests.length > 0;
-  $('setupCardsNote').textContent = t("The clock, date and greeting come first. Untick any card you don't want; to add it later, press {0} and choose Add card.", hotkey());
+  $('setupCardsNote').textContent = t("The clock comes first. Untick any card you don't want; to add it later, press {0} and choose Add card.", hotkey());
   $('setupPlaceNow').textContent = state.place ? t('Chosen: {0}', picked || state.place.name) : t('No place chosen yet.');
   $('setupPlaceNow').classList.toggle('chosen', Boolean(state.place));
   $('setupBirthRow').hidden = !cards.includes('astrology');
@@ -126,7 +126,13 @@ function draw() {
  * run again with the cards on the pages now.
  */
 export function openSetup(first = false) {
-  if (first) progress = { step: 0, first, interests: [...DEFAULT_INTERESTS], unticked: [] };
+  if (first) {
+    progress = { step: 0, first, interests: [...DEFAULT_INTERESTS], unticked: [] };
+    // A new install's Size fits this screen: the default cards on one page, text not tiny on a big screen.
+    const now = state.scale ?? 1;
+    const size = bestScale(now, [...$('scaleSelect').options].map((o) => Number(o.value)));
+    if (bridge.isHosted && size !== now) save({ scale: size });
+  }
   else {
     const now = currentCards();
     const interests = INTERESTS.filter((g) => CATALOG[g].some((id) => now.includes(id)));

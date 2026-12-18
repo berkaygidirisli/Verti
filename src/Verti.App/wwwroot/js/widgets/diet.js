@@ -5,6 +5,7 @@ import * as bridge from '../bridge.js';
 import { setFill } from '../fill.js';
 import { t, num, locale } from '../i18n.js';
 import { dayKey } from './calendar.js';
+import { defineTools, findOne } from '../tools.js';
 
 const $ = (id) => document.getElementById(id);
 const MEALS = { breakfast: t('Breakfast'), lunch: t('Lunch'), dinner: t('Dinner'), snack: t('Snacks') };
@@ -275,8 +276,7 @@ $('dietDialog').querySelector('[data-close]').addEventListener('click', () => $(
 $('dietAmountForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const amount = Math.round(Number(af.amount.value) * 100) / 100;
-  const most = chosen.unit === 'g' ? 5000 : 100;
-  const bad = !(amount > 0 && amount <= most) ? t(chosen.unit === 'g' ? 'Grams: more than 0, at most 5,000.' : 'Portions: more than 0, at most 100.') : '';
+  const bad = amountError(chosen, amount) ?? '';
   $('dietAmountError').textContent = bad;
   if (bad) return;
   send('saveEntry', { id: editing?.id ?? crypto.randomUUID(), meal, food: chosen.id, amount });
@@ -316,6 +316,18 @@ $('dietNewFood').addEventListener('click', () => {
 ff.unit.addEventListener('change', showPortion);
 $('dietFoodBack').addEventListener('click', () => show('pick'));
 
+/** Why a food can't be saved, or null: the new-food form's checks, which the assistant's go through too. */
+function foodError(food) {
+  return !food.name ? t('Give the food a name.')
+    : food.name.length > 100 ? t('The name is too long.')
+    : !(food.kcal >= 0 && food.kcal <= 5000) ? t('kcal: from 0 to 5,000.')
+      : ['protein', 'carbs', 'fat'].some((k) => food[k] != null && !(food[k] >= 0 && food[k] <= 1000)) ? t('Grams: from 0 to 1,000, or empty.')
+        : food.portion != null && !(food.portion >= 1 && food.portion <= 5000) ? t('Usual portion: from 1 to 5,000 g, or empty.') : null;
+}
+/** Why this amount of a food can't be logged, or null: the amount step's check. */
+const amountError = (food, amount) => (!(amount > 0 && amount <= (food.unit === 'g' ? 5000 : 100))
+  ? t(food.unit === 'g' ? 'Grams: more than 0, at most 5,000.' : 'Portions: more than 0, at most 100.') : null);
+
 $('dietFoodForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const opt = (input) => (input.value === '' ? null : Number(input.value));
@@ -323,10 +335,7 @@ $('dietFoodForm').addEventListener('submit', (e) => {
     id: crypto.randomUUID(), name: ff.name.value.trim(), unit: ff.unit.value, kcal: Number(ff.kcal.value),
     protein: opt(ff.protein), carbs: opt(ff.carbs), fat: opt(ff.fat), portion: ff.unit.value === 'g' ? opt(ff.portion) : null,
   };
-  const bad = !food.name ? t('Give the food a name.')
-    : ff.kcal.value === '' || !(food.kcal >= 0 && food.kcal <= 5000) ? t('kcal: from 0 to 5,000.')
-      : ['protein', 'carbs', 'fat'].some((k) => food[k] != null && !(food[k] >= 0 && food[k] <= 1000)) ? t('Grams: from 0 to 1,000, or empty.')
-        : food.portion != null && !(food.portion >= 1 && food.portion <= 5000) ? t('Usual portion: from 1 to 5,000 g, or empty.') : '';
+  const bad = ff.kcal.value === '' ? t('kcal: from 0 to 5,000.') : foodError(food) ?? '';
   $('dietFoodError').textContent = bad;
   if (bad) return;
   send('saveFood', food);
@@ -352,3 +361,66 @@ export function initDiet() {
   const week = [1850, 2240, 1990, 2100, 1700, 2300, 0].map((v, i) => (i < today ? v : i === today ? 150 : 0));
   setState({ goal: { kcal: 2200, protein: 120, carbs: 0, fat: 0 }, entries, weekStart: dayKey(monday), week, foods });
 }
+
+// ---------- The assistant's actions (js/tools.js) ----------
+
+const foodShown = ({ id, name, unit, kcal: k, protein, carbs, fat, portion }) => ({ id, name, per: unit === 'g' ? '100 g' : 'portion', kcal: k, protein, carbs, fat, usualGrams: portion ?? null });
+const findFood = (food) => findOne(state.foods, food, 'food', (f) => f.name);
+defineTools('diet', [
+  {
+    name: 'diet_list',
+    description: 'Today\'s diet: the goal, what was eaten by meal (with ids and values), and the owner\'s saved foods (with ids, values per 100 g or per portion).',
+    run: () => ({ result: { goal: state.goal, eaten: state.entries.map(({ id, meal, name, amount, unit, kcal: k, protein, carbs, fat }) => ({ id, meal, name, amount, unit, kcal: k, protein, carbs, fat })), foods: state.foods.map(foodShown) } }),
+  },
+  {
+    name: 'diet_log',
+    description: 'Log something eaten today, from the owner\'s saved foods. If the food isn\'t saved yet, save it first with diet_add_food (ask for its calories if unknown).',
+    params: {
+      meal: { type: 'string', required: true, enum: Object.keys(MEALS), description: 'Which meal.' },
+      food: { type: 'string', required: true, description: 'The food\'s id (from diet_list), or words from its name.' },
+      amount: { type: 'number', description: 'Grams for a per-100 g food, portions for a per-portion food. Default: its usual portion, or 1 portion.' },
+    },
+    run: ({ meal: which, food, amount }) => {
+      const { item: f, ...miss } = findFood(food);
+      if (!f) return miss;
+      const qty = Math.round((amount ?? (f.unit === 'g' ? f.portion ?? 100 : 1)) * 100) / 100;
+      const bad = amountError(f, qty);
+      if (bad) return { error: bad };
+      const entry = { id: crypto.randomUUID(), meal: which, food: f.id, amount: qty };
+      send('saveEntry', entry);
+      return { result: { ...entry, ...values(f, qty) }, done: t('{0}: {1} ({2})', MEALS[which], f.name, kcal(values(f, qty).kcal)), undo: () => send('deleteEntry', { id: entry.id }) };
+    },
+  },
+  {
+    name: 'diet_add_food',
+    description: 'Save a new food of the owner\'s, with its values per 100 g (unit g) or per portion (unit portion).',
+    params: {
+      name: { type: 'string', required: true, maxLength: 100, description: 'Its name.' },
+      unit: { type: 'string', required: true, enum: ['g', 'portion'], description: 'Values per 100 g, or per portion.' },
+      kcal: { type: 'number', required: true, min: 0, max: 5000, description: 'Calories.' },
+      protein: { type: 'number', min: 0, max: 1000, description: 'Grams of protein.' },
+      carbs: { type: 'number', min: 0, max: 1000, description: 'Grams of carbs.' },
+      fat: { type: 'number', min: 0, max: 1000, description: 'Grams of fat.' },
+      portion: { type: 'number', min: 1, max: 5000, description: 'For unit g: grams usually eaten.' },
+    },
+    run: ({ name, unit, kcal: k, protein = null, carbs = null, fat = null, portion = null }) => {
+      const food = { id: crypto.randomUUID(), name, unit, kcal: k, protein, carbs, fat, portion: unit === 'g' ? portion : null };
+      const bad = foodError(food);
+      if (bad) return { error: bad };
+      send('saveFood', food);
+      return { result: foodShown(food), done: t('Saved food "{0}"', name), undo: () => send('deleteFood', { id: food.id }) };
+    },
+  },
+  {
+    name: 'diet_remove',
+    description: 'Delete something logged today, by its id (from diet_list).',
+    params: { id: { type: 'string', required: true, maxLength: 100, description: 'The entry\'s id.' } },
+    run: ({ id }) => {
+      const e = state.entries.find((x) => x.id === id);
+      if (!e) return { error: `Nothing logged today has the id ${id}.` };
+      send('deleteEntry', { id: e.id });
+      const back = { id: e.id, meal: e.meal, food: e.food, amount: e.amount };
+      return { result: { removed: e.name }, done: t('Deleted {0} from {1}', e.name, MEALS[e.meal]), undo: () => state.foods.some((f) => f.id === e.food) && send('saveEntry', back) };
+    },
+  },
+]);

@@ -94,8 +94,8 @@ test('Settings tabs: one page at a time, arrow keys move between tabs', () => {
   const shown = () => [...document.querySelectorAll('.settings-page')].filter((p) => !p.hidden).map((p) => p.id);
   eq(shown(), ['page-layout'], 'pages shown');
   $('tab-layout').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  eq(shown(), ['page-general'], 'pages shown after →');
-  eq($('tab-general').getAttribute('aria-selected'), 'true', 'selected tab');
+  eq(shown(), ['page-assistant'], 'pages shown after →');
+  eq($('tab-assistant').getAttribute('aria-selected'), 'true', 'selected tab');
   $('tab-appearance').click();
 }, once);
 
@@ -217,8 +217,8 @@ test('First-run setup: opens on a new install, one Esc is refused, builds the pa
   eq([dialog.open, $('setupDone').textContent, $('setupNext').textContent], [true, 'Your page is ready.', 'Done'], 'the end says what was made');
   eq(sent.filter((m) => m.type === 'saveLayout').length, layouts + 1, 'layout saved once');
   const { pages } = lastSent('saveLayout');
-  eq(pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id)), ['hydration'], 'cards on the pages');
-  eq(['clock', 'date', 'greeting'].every((id) => pages[0].items.some((i) => i.id === id)), true, 'clock, date and greeting on page 1');
+  eq(pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => id !== 'clock'), ['hydration'], 'cards on the pages');
+  eq(pages[0].items.some((i) => i.id === 'clock'), true, 'clock on page 1');
   next();
   await wait(); // the dialog's close event comes after
   ok(!dialog.open, 'still open after Done');
@@ -231,6 +231,15 @@ test('Run setup again: starts over with the cards on the pages, adds and takes o
   const before = layouts();
   const next = () => $('setupNext').click();
   const toLast = () => { while ($('setupNext').textContent === 'Next') next(); };
+  // The cards of v1: the default portrait layout without the v2 cards.
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  host('layout', { saved: { page: 0, grid: { cols: 4, row: Math.round((grid.clientHeight / (3 * rows - 2)) * 100) / 100 }, pages: [{ items: [
+    { id: 'clock', x: 0, y: 0, w: 2, h: 5 }, { id: 'date', x: 0, y: 5, w: 2, h: 2 }, { id: 'greeting', x: 2, y: 5, w: 2, h: 2 },
+    { id: 'calendar', x: 0, y: 7, w: 2, h: 12 }, { id: 'today', x: 2, y: 7, w: 1, h: 12 }, { id: 'todo', x: 3, y: 7, w: 1, h: 12 },
+    { id: 'week', x: 0, y: 19, w: 4, h: 6 }, { id: 'plans', x: 0, y: 25, w: 1, h: 12 }, { id: 'pc', x: 1, y: 25, w: 1, h: 12 },
+    { id: 'music', x: 2, y: 25, w: 2, h: 12 }, { id: 'photos', x: 0, y: 37, w: 2, h: 12 }, { id: 'server', x: 2, y: 37, w: 1, h: 12 },
+  ] }] } });
   $('runSetup').click();
   ok($('setupDialog').open, 'not opened');
   eq([$('setupTitle').textContent, $('setupSkip').textContent], ['Welcome to Verti', 'Close'], 'starts at the language');
@@ -267,9 +276,9 @@ test('Run setup again: starts over with the cards on the pages, adds and takes o
   eq($('setupDone').textContent, 'Added: Hydration. Taken off: Plans. They wait in Add card, and their data stays.', 'the changes made');
   const { pages } = lastSent('saveLayout');
   const now = spots(pages.slice(0, 1));
-  eq(pages[1].items.map((i) => i.id), ['clock', 'date', 'hydration'], 'hydration on a new page, with the clock and date');
+  ok(now.hydration, 'hydration not on the page with room for it');
   ok(!now.plans && !now.diet, 'plans off');
-  for (const id of ['clock', 'date', 'greeting', 'calendar', 'today', 'week', 'todo', 'music', 'photos', 'pc', 'server']) eq([id, ...now[id]], [id, ...was[id]], 'a card kept its place');
+  for (const id of ['clock', 'calendar', 'today', 'week', 'todo', 'music', 'photos', 'pc', 'server']) eq([id, ...now[id]], [id, ...was[id]], 'a card kept its place');
   next();
   await wait();
 }, once);
@@ -278,12 +287,13 @@ test('First-run setup: every card picked lands on exactly one page, none overlap
   $('runSetup').click();
   for (let n = 0; n < 3; n++) $('setupNext').click(); // language, name, theme
   for (const box of $('setupInterests').querySelectorAll('input:not(:checked)')) box.click();
+  $('setupNext').click();
+  for (const box of $('setupCards').querySelectorAll('input:not(:checked)')) box.click(); // cards not on the pages now start unticked
   while ($('setupDone').closest('.setup-step').hidden) $('setupNext').click(); // cards, place, folders and accounts
   $('setupNext').click(); // Done
   await wait();
   const { pages } = lastSent('saveLayout');
-  ok(pages.length > 1, 'all cards on one page');
-  const cards = pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => !['clock', 'date', 'greeting'].includes(id));
+  const cards = pages.flatMap((p) => p.items.map((i) => i.id)).filter((id) => id !== 'clock');
   eq(cards.toSorted(), ['astrology', 'calendar', 'diet', 'finance', 'hydration', 'music', 'pc', 'photos', 'plans', 'server', 'subscriptions', 'today', 'todo', 'week'], 'each card once');
   const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
   for (const p of pages) ok(p.items.every((a, i) => p.items.slice(i + 1).every((b) => apart(a, b))), 'cards overlap');
