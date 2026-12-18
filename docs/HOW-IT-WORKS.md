@@ -289,7 +289,7 @@ still doesn't fit goes onto pages after it (`spill`). A layout saved on another 
 monitor; a file without `grid` is from the old 4-column grid with 64 rows tall or 37 wide) is scaled to this one:
 columns by their count, rows by their height. When the grid changes while Verti runs (the Size setting, Windows
 scaling, the taskbar), the layout is fitted again from the arrangement as loaded or last saved, without saving, so
-going back brings it back. A layout arranged on another grid is saved for that grid, next to the others (`others` in the file, up to 5), so the laptop at Size 70% and at 100% each keep their own. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
+going back brings it back. A layout arranged on another grid is saved for that grid, next to the others (`others` in the file, up to 5), so the laptop at Size 70% and at 100% each keep their own. The cards on them are always those of the last saved one (`sameCards`): a card added at 70% shows up at 100% too, in that arrangement's free space or on a new page. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
 keep their sizes. A card the saved layout doesn't have
 yet (a new card in a new version; only for files from before pages) comes in at its catalog size in the first free
 spot, or waits in the catalog.
