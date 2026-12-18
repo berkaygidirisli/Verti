@@ -1,6 +1,6 @@
 // Layout (js/layout.js): loading saved layouts, card sizes, the grid, snapping, the catalog, pages, dragging, resizing.
 import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
-import { PRESETS, bestScale } from '/js/layout.js';
+import { PRESETS, bestScale, pagesNow, showPage } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
 const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
@@ -189,7 +189,7 @@ test('Another grid (Size, scaling, monitor) refits the layout without saving; go
   eq(saves(from).length, 0, 'layouts saved');
 }, () => once() && tall());
 
-test('A layout per screen setup: arranged on another grid, each grid gets its own back', async () => {
+test('A layout per screen setup: arranged on another grid, each grid gets its own back, with the same cards', async () => {
   try {
   load(saved(TALL));
   grid.style.maxWidth = '700px'; // 3 columns: another Size or scaling
@@ -205,9 +205,11 @@ test('A layout per screen setup: arranged on another grid, each grid gets its ow
   eq(onScreen(), narrow, 'the 3-column arrangement after layout mode');
   grid.style.maxWidth = '';
   await wait(100);
-  eq(placed(), TALL, 'the 4-column arrangement after going back');
+  // Removed on the 3-column grid, so gone on this one too: the cards follow the arrangement saved last.
+  const wide = { ...TALL, server: { ...TALL.server, hidden: true } };
+  eq(placed(), wide, 'the 4-column arrangement after going back');
   load(s); // as at start, on the 4-column grid
-  eq(placed(), TALL, 'the 4-column arrangement from the file');
+  eq(placed(), wide, 'the 4-column arrangement from the file');
   grid.style.maxWidth = '700px';
   await wait(100);
   eq(onScreen(), narrow, 'the 3-column arrangement');
@@ -677,3 +679,39 @@ test("Cards that don't fit even at their smallest go onto a new page, not off th
   dots()[1].click();
   ok(!card('clock').hidden && card('today').hidden, 'spilled page without the clock');
 }, () => once() && tall());
+
+test('A card added on one Size is there on the others, though their arrangements are older', async () => {
+  // The owner's landscape file: last saved at 5 columns, with arrangements kept for 6 and 8. This PC was added on the
+  // 8-column grid (Size 70%) after the other two were made, and Plans removed there.
+  const file = { page: 0, grid: { cols: 5, rows: 18, row: 12.48 }, pages: [
+    { items: [{ id: 'clock', x: 3, y: 0, w: 2, h: 6 }, { id: 'calendar', x: 4, y: 6, w: 1, h: 12 }, { id: 'todo', x: 3, y: 6, w: 1, h: 12 }] },
+    { items: [{ id: 'clock', x: 3, y: 0, w: 2, h: 6 }, { id: 'today', x: 0, y: 0, w: 1, h: 12 }, { id: 'plans', x: 1, y: 0, w: 1, h: 12 }] },
+  ], others: [{ page: 0, grid: { cols: 6, rows: 24, row: 10.1 }, pages: [{ items: [
+    { id: 'clock', x: 4, y: 0, w: 2, h: 6 }, { id: 'calendar', x: 5, y: 6, w: 1, h: 12 }, { id: 'today', x: 5, y: 18, w: 1, h: 6 },
+    { id: 'todo', x: 4, y: 6, w: 1, h: 12 }, { id: 'plans', x: 4, y: 18, w: 1, h: 6 },
+  ] }] }] };
+  const last = { page: 0, grid: { cols: 8, rows: 36, row: 10.36 }, pages: [{ items: [
+    { id: 'clock', x: 6, y: 0, w: 2, h: 6 }, { id: 'calendar', x: 6, y: 6, w: 1, h: 12 }, { id: 'today', x: 6, y: 18, w: 1, h: 6 },
+    { id: 'todo', x: 5, y: 0, w: 1, h: 12 }, { id: 'pc', x: 7, y: 6, w: 1, h: 12 },
+  ] }], others: [{ ...file, others: undefined }, ...file.others] };
+  const want = ['calendar', 'pc', 'today', 'todo'];
+  try {
+    // 80%, 100% and 125% of the 70% grid: 6 columns × 24 rows (kept), 5 × 18 (kept), 4 × 18 (fitted).
+    for (const [w, h] of [[1460, 760], [1300, 620], [1000, 620]]) {
+      Object.assign(grid.style, { maxWidth: `${w}px`, maxHeight: `${h}px` });
+      await wait(100);
+      load(last);
+      const on = pagesNow().pages;
+      const where = `at ${COLS()} columns × ${ROWS()} rows`;
+      eq(on.flat().filter((id) => id !== 'clock').sort(), want, `cards on the pages ${where}`);
+      for (let n = 0; n < on.length; n++) {
+        showPage(n);
+        try { checkFits(); } catch (e) { throw new Error(`${e.message} on page ${n + 1} ${where}`); }
+      }
+      showPage(0);
+    }
+  } finally {
+    Object.assign(grid.style, { maxWidth: '', maxHeight: '' });
+    await wait(500); // the page turns' slides end
+  }
+}, () => once() && !tall());

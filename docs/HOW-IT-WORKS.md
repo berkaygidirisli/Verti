@@ -231,6 +231,10 @@ and hands over what's meant for it.
 - **Wheel and hover** can't be posted (Chromium sends a posted wheel to the window under the cursor, which is the
   icon layer, and Windows ends hover right away). So the host sends `wheel` and `pointer` messages instead, and
   `app.js` scrolls the element under that point or adds a `.hovered` class, which the CSS treats like `:hover`.
+- A **precision touchpad**'s two-finger scroll never reaches the mouse hook: Windows gives it only to the window
+  under the pointer. `Desktop/TouchpadScroll.cs` reads the touchpad itself as raw input (its HID finger reports, in
+  the background), follows the two fingers and sends their movement on as wheel turns (one axis per gesture, in the
+  direction of Windows' touchpad setting, no inertia), which then go the same way as the mouse wheel.
 - A drag on empty desktop (Explorer's selection box for icons) also reaches the page as a press and moves. So the
   page's text can't be selected (`user-select: none` in `app.css`); text fields still can.
 
@@ -289,7 +293,7 @@ still doesn't fit goes onto pages after it (`spill`). A layout saved on another 
 monitor; a file without `grid` is from the old 4-column grid with 64 rows tall or 37 wide) is scaled to this one:
 columns by their count, rows by their height. When the grid changes while Verti runs (the Size setting, Windows
 scaling, the taskbar), the layout is fitted again from the arrangement as loaded or last saved, without saving, so
-going back brings it back. A layout arranged on another grid is saved for that grid, next to the others (`others` in the file, up to 5), so the laptop at Size 70% and at 100% each keep their own. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
+going back brings it back. A layout arranged on another grid is saved for that grid, next to the others (`others` in the file, up to 5), so the laptop at Size 70% and at 100% each keep their own. The cards on them are always those of the last saved one (`sameCards`): a card added at 70% shows up at 100% too, in that arrangement's free space or on a new page. In layout mode the grid is drawn smaller under the banner (a CSS `scale`), so the cards
 keep their sizes. A card the saved layout doesn't have
 yet (a new card in a new version; only for files from before pages) comes in at its catalog size in the first free
 spot, or waits in the catalog.

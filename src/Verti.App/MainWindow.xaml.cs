@@ -58,6 +58,7 @@ public partial class MainWindow : Window
     private bool _editMode;
     private DesktopMouseWatcher? _mouse;
     private DesktopKeyboard? _keyboard;
+    private TouchpadScroll? _touchpad;
     private IntPtr _input; // WebView2's input window, where the mouse is posted while Verti is wallpaper
     private Task<bool>? _press; // a left press over Verti: true once it was forwarded
     private bool _pressing, _hovering;
@@ -321,6 +322,7 @@ public partial class MainWindow : Window
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
         _keyboard = new DesktopKeyboard(OnKeyCommand);
+        _touchpad = new TouchpadScroll(OnTouchpadScroll);
         _tray = NewTray();
         InitAssistant();
     }
@@ -488,6 +490,12 @@ public partial class MainWindow : Window
                 Post("wheel", new { x = p.X, y = p.Y, delta = wheel, horizontal = msg == Win32.WM_MOUSEHWHEEL });
                 break;
         }
+    }
+
+    /// <summary>A touchpad's two-finger scroll (<see cref="TouchpadScroll"/>): a wheel turn where the pointer is.</summary>
+    private void OnTouchpadScroll(int delta, bool horizontal)
+    {
+        if (Win32.GetCursorPos(out var p)) OnDesktopMouse(horizontal ? Win32.WM_MOUSEHWHEEL : Win32.WM_MOUSEWHEEL, p, delta);
     }
 
     private void EndHover()
@@ -1365,6 +1373,7 @@ public partial class MainWindow : Window
         _reminderTimer.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
+        _touchpad?.Dispose();
         _tray?.Dispose();
         _events.Dispose();
         _todos.Dispose();

@@ -623,11 +623,30 @@ export function setLayout(file, refit = false) {
     if (!start && n >= saved?.page && p.some((i) => !i.hidden)) start = p;
     return [p, ...spill(p)];
   }).filter((p) => p.some((i) => !i.hidden));
+  if (saved !== file) sameCards(file);
   shownDefault = pages.length ? null : defaults();
   if (shownDefault) pages = [toScreen(shownDefault.map((d) => ({ ...d })))];
   page = Math.max(0, pages.indexOf(start));
   items = pages[page];
   render();
+}
+
+/**
+ * An arrangement kept for this grid can be older than the one saved last (on another grid): the cards follow the last
+ * one. Those removed since leave (and a page left without cards goes); those added since go onto the page they are on
+ * there, or the first after it with room (putCard).
+ */
+function sameCards(last) {
+  const onPages = (Array.isArray(last?.pages) ? last.pages : []).map((p) => (Array.isArray(p?.items) ? p.items : [])
+    .filter((i) => i && i.hidden !== true && PRESETS[i.id] && !ANY.includes(i.id)).map((i) => i.id));
+  const want = new Set(onPages.flat());
+  for (const it of pages.flat()) if (!ANY.includes(it.id) && !want.has(it.id)) it.hidden = true;
+  pages = pages.filter((p) => p.some((i) => !i.hidden && !ANY.includes(i.id)));
+  if (!want.size) return;
+  if (!pages.length) pages = [empty()];
+  onPages.forEach((ids, n) => {
+    for (const id of ids) if (!currentCards().includes(id)) putCard(id, Math.min(n, pages.length - 1));
+  });
 }
 
 /** Snapping on or off (a setting). Turning it on packs the cards up now. */
