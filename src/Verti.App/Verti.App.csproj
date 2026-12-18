@@ -14,9 +14,16 @@
     <AssemblyName>Verti</AssemblyName>
     <RootNamespace>Verti</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Verti's logo (the V as a check mark), drawn by tools/make-icon.ps1. Also the windows' icon: WPF falls back to it. -->
+    <ApplicationIcon>Assets\verti.ico</ApplicationIcon>
     <!-- ONNX Runtime and sherpa-onnx both carry onnxruntime.dll (the same 1.28); publishing keeps one. -->
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tray icon loads the logo from here, at the size Windows wants. -->
+    <EmbeddedResource Include="Assets\verti.ico" LogicalName="Verti.verti.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- The tests reach internal helpers such as DesktopKeyboard.Compose. -->

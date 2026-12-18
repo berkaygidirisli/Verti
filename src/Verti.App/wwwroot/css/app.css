@@ -665,6 +665,8 @@ textarea.text-input { resize: vertical; }
 .setup-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: 12vh auto auto; } /* top pinned: Next stays put */
 .setup-dialog[data-step="theme"]::backdrop { background: rgba(20, 16, 10, .08); } /* the dashboard behind is the preview */
 .setup-dialog p { margin: 0; }
+.setup-logo { display: none; height: 64px; width: 147px; /* the wordmark's 395 × 172 box */ color: var(--accent); margin-bottom: 18px; overflow: visible; }
+.setup-dialog[data-step="language"] .setup-logo { display: block; } /* the welcome screen only */
 .setup-count { align-self: center; margin-right: 4px; font: 14px var(--font-display); }
 .setup-step { display: flex; flex-direction: column; gap: 14px; }
 .setup-step[hidden] { display: none; }
