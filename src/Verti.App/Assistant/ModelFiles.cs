@@ -20,10 +20,11 @@ public sealed record ModelFile(string Id, string Name, string FileName, string U
 /// </summary>
 public static class ModelFiles
 {
-    // Speech to text: Whisper small, 5-bit quantized (about 190 MB). base is too weak for Turkish; small is the
-    // smallest that understands it well, and quantized it runs quickly on a GTX 1080 or a modern CPU.
-    public static readonly ModelFile Whisper = new("whisper", "Speech recognition (Whisper small)", "ggml-small-q5_1.bin",
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin", 190_000_000);
+    // Speech to text: Whisper large-v3-turbo, 8-bit (874 MB). small (used until 2026-12-18) misheard Turkish too often;
+    // turbo has large-v3's encoder with a smaller, faster decoder, and 8-bit is as good as the full model. On the
+    // owner's GPUs (RTX 4070 Laptop, 8 GB; RTX 4070 Ti, 12 GB) it takes about 1.5 GB and a request well under a second.
+    public static readonly ModelFile Whisper = new("whisper", "Speech recognition (Whisper large-v3-turbo)", "ggml-large-v3-turbo-q8_0.bin",
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin", 874_188_075);
 
     // The built-in AI model: Qwen3 4B Instruct (2507), 4-bit (Q4_K_M, 2.5 GB). It fits a GTX 1080's 8 GB with room for
     // Whisper, follows instructions well for its size and reads Turkish. Apache 2.0.

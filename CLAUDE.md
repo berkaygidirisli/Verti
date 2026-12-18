@@ -134,7 +134,7 @@ Every message is `{ "type": string, "data": object }`.
 - `assistantKey { provider, key }`: `provider` `openai` (the server's) or `claude`; the key (up to 500 chars, empty removes it) is kept DPAPI-encrypted in `%AppData%\Verti\assistant-<provider>.key` and never goes back to the UI. The host replies with `settings`
 - `setAssistantHotkey { modifiers, key }`: as `setHotkey`, not the layout hotkey; the host replies with `assistantHotkey` and `settings`
 - `pickAssistantModel`, `pickWakeModel`: a file picker for a `.gguf` model (backend becomes `file`) or an openWakeWord `.onnx` (wake becomes `custom`); the host replies with `settings`
-- `saveAssistant { on?, voice?, voiceEngine?, voiceTr?, voiceEn?, speech?, wake?, backend?, serverUrl?, serverModel?, claudeModel? }`: `speech` `auto`, `en` or `tr` (Whisper's language); `wake` `off`, `jarvis` or `custom` (only with a file picked); `backend` `builtin`, `file`, `server` or `claude`; `serverUrl` an http(s) address of an OpenAI-compatible API (`…/v1`), up to 300 chars; `serverModel` its model name; `claudeModel` a model id (lowercase letters, digits, `.` and `-`); `voiceEngine` `piper` (natural voices, downloaded) or `windows`; `voiceTr` `fahrettin`, `fettah` or `dfki`; `voiceEn` `ryan`, `amy`, `lessac` or `alba` (`Assistant/ModelFiles.cs`). The host replies with `settings`
+- `saveAssistant { on?, voice?, voiceEngine?, voiceTr?, voiceEn?, speech?, wake?, backend?, serverUrl?, serverModel?, claudeModel? }`: `speech` `auto` (Whisper tells Turkish from English, only those two), `en` or `tr` (Whisper's language); `wake` `off`, `jarvis` or `custom` (only with a file picked); `backend` `builtin`, `file`, `server` or `claude`; `serverUrl` an http(s) address of an OpenAI-compatible API (`…/v1`), up to 300 chars; `serverModel` its model name; `claudeModel` a model id (lowercase letters, digits, `.` and `-`); `voiceEngine` `piper` (natural voices, downloaded) or `windows`; `voiceTr` `fahrettin`, `fettah` or `dfki`; `voiceEn` `ryan`, `amy`, `lessac` or `alba` (`Assistant/ModelFiles.cs`). The host replies with `settings`
 - `quit`
 
 **Host → UI**
@@ -319,14 +319,15 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
      they go through the same checks as the card's buttons. Removing has Undo.
    - **Reply:** a line on screen (what was heard, what was done, Undo) and spoken by a Windows voice (a setting turns
      the voice off).
-   - **Built:** Win + Shift + A (Settings → Assistant), the mic button at the bottom right; Whisper small (q5_1, ~190 MB)
-     on the graphics card through Vulkan, else the CPU; the built-in model is Qwen3 4B Instruct 2507 (Q4_K_M, ~2.5 GB)
+   - **Built:** Win + Shift + A (Settings → Assistant), the mic button at the bottom right; Whisper large-v3-turbo (q8_0, ~870 MB; small until 2026-12-18, which misheard Turkish too often)
+     on the graphics card through Vulkan (the first discrete one, `Assistant/VulkanDevices.cs`: device 0 can be a laptop's
+     processor graphics, 30 times slower), with flash attention, else the CPU; the built-in model is Qwen3 4B Instruct 2507 (Q4_K_M, ~2.5 GB)
      through LLamaSharp (Vulkan, else CPU), kept to the offered actions by a grammar; the Claude API through Anthropic's
      C# SDK (`claude-opus-5-5` at first, with its server-side fallback). Models unload after 10 idle minutes. An Undo for
      a removed to-do, event or plan adds a copy (a new id), as Google may already have the deletion.
    - **After the owner's first test (2026-12-11):** his PC has an RTX 4070 Ti (12 GB), not a GTX 1080. The built-in model
      keeps one context: the guide and the actions are read once (also ahead, while he speaks or types) and each round
-     only reads what is new. Listening ends 0.8 s after a pause. The panel's bars follow the microphone while it
+     only reads what is new. Listening ends 1.2 s after a pause (0.8 s until 2026-12-18, which cut off words after a short pause). The panel's bars follow the microphone while it
      listens and ripple while it works. Replies may use simple Markdown. Spoken replies use Piper voices (sherpa-onnx
      1.13, the last with espeak-ng; Turkish Fahrettin and English Ryan at first, ~65 MB each, downloaded), since his
      Windows has no Turkish voice; the Windows voice stays an option.

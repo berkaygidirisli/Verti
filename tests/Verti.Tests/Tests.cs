@@ -806,8 +806,9 @@ public sealed class AssistantTests
         u.Add(quiet);
         for (var i = 0; i < 10; i++) Assert.False(u.Add(loud)); // 0.8 s of speech
         Assert.True(u.HasSpeech);
+        for (var i = 0; i < 12; i++) Assert.False(u.Add(quiet)); // a pause between words (0.96 s) doesn't end it
         var done = false;
-        for (var i = 0; i < 20 && !done; i++) done = u.Add(quiet); // 1.2 s of quiet ends it
+        for (var i = 0; i < 4 && !done; i++) done = u.Add(quiet); // 1.2 s of quiet does
         Assert.True(done);
     }
 

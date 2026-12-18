@@ -12,10 +12,11 @@ public sealed class SpeechToText : IDisposable
     private WhisperFactory? _factory;
     private string? _path;
     private readonly SemaphoreSlim _one = new(1, 1);
+    private static readonly string[] Spoken = ["tr", "en"]; // the languages Verti speaks
 
     /// <summary>
-    /// The text of a recording. `language` is "en", "tr" or "auto" (Whisper guesses; it can mistake short Turkish for
-    /// another language, so a fixed one is more reliable). Empty when nothing was said.
+    /// The text of a recording. `language` is "en", "tr" or "auto": Whisper tells which of the two was spoken (left to
+    /// choose among all its languages, it took short Turkish for Azerbaijani and others). Empty when nothing was said.
     /// </summary>
     public async Task<string> Transcribe(string modelPath, float[] samples, string language, CancellationToken cancel)
     {
@@ -24,10 +25,12 @@ public sealed class SpeechToText : IDisposable
         {
             Load(modelPath);
             await using var processor = _factory!.CreateBuilder()
-                .WithLanguage(language is "en" or "tr" ? language : "auto")
+                .WithLanguage(language is "en" ? "en" : "tr")
                 .WithPrompt("Verti") // the name it will hear most
                 .WithNoContext()
                 .Build();
+            if (language is not ("en" or "tr"))
+                processor.ChangeLanguage(processor.DetectLanguageWithProbability(samples, Spoken).language ?? "tr");
             var text = new StringBuilder();
             await foreach (var segment in processor.ProcessAsync(samples, cancel))
                 text.Append(segment.Text);
@@ -61,7 +64,8 @@ public sealed class SpeechToText : IDisposable
     {
         if (_factory is not null && _path == modelPath) return;
         _factory?.Dispose();
-        _factory = WhisperFactory.FromPath(modelPath);
+        // On the discrete graphics card, with flash attention (about twice as fast there, the same text).
+        _factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { GpuDevice = VulkanDevices.Best(), UseFlashAttention = true });
         _path = modelPath;
     }
 

@@ -754,7 +754,7 @@
   "Downloads": "İndirmeler",
   "Download now": "Şimdi indir",
   "They download the first time they're needed, into": "İlk gerektiklerinde şu klasöre inerler:",
-  "Speech recognition (Whisper small)": "Konuşma tanıma (Whisper small)",
+  "Speech recognition (Whisper large-v3-turbo)": "Konuşma tanıma (Whisper large-v3-turbo)",
   "AI model (Qwen3 4B Instruct)": "Yapay zekâ modeli (Qwen3 4B Instruct)",
   "Wake word: sound features": "Uyandırma sözcüğü: ses özellikleri",
   "Wake word: speech features": "Uyandırma sözcüğü: konuşma özellikleri",
