@@ -1099,7 +1099,7 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="music"][data-blocks="1"] .music-volume { display: none; }
 .card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
 .card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
-.card[data-widget="music"][data-blocks="1"] .music-controls { margin: 4px 0 0; }
+.card[data-widget="music"][data-blocks="1"] .music-controls { margin: 0; }
 .card[data-widget="music"][data-blocks="1"] .music-btn { width: 34px; height: 34px; }
 .card[data-widget="music"][data-cols="1"] .music-art { display: none; }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music {
