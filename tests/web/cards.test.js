@@ -949,3 +949,61 @@ test('One event form: + Add and a double-clicked day open the event editor on th
   host('mode', { edit: false, attach: '' });
   host('todos', { items: [] });
 }, once);
+
+// Asked by the owner 2026-12-20: the scrollbars were too thin to catch, and as wallpaper a press on one never arrived.
+test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as wallpaper, the thumb drags, the strip jumps', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'todo', x: 0, y: 0, w: 1, h: 12 }, { id: 'plans', x: 1, y: 0, w: 1, h: 12 }] }] } });
+  host('todos', { items: Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, text: `To-do number ${i}`, done: false })) });
+  host('plans', { items: [{ id: 'p1', title: 'One plan', milestones: [] }] });
+  await wait(150);
+  const list = $('todoList');
+  const bar = list.parentElement.querySelector(':scope > .vbar');
+  ok(bar && !bar.hidden, 'the long list has no scrollbar');
+  const thumb = bar.firstElementChild;
+  eq(list.offsetWidth - list.clientWidth, 0, "Chromium's own scrollbar still shows");
+  const strip = bar.getBoundingClientRect();
+  const box = list.getBoundingClientRect();
+  ok(strip.width >= 16, `the strip to press is ${strip.width}px wide`);
+  ok(Math.abs(strip.top - box.top) < 1 && Math.abs(strip.height - box.height) < 1, 'the strip is as tall as the list');
+  ok(strip.right <= list.closest('.card').getBoundingClientRect().right, 'the strip leaves the card');
+  ok(thumb.offsetHeight >= 36, `the thumb is ${thumb.offsetHeight}px tall`);
+  const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const [x, y] = mid(thumb.getBoundingClientRect());
+  ok(window.vertiClickable(x * devicePixelRatio, y * devicePixelRatio), 'as wallpaper a press on the thumb is not passed on');
+  ok(window.vertiClickable(x * devicePixelRatio, (strip.bottom - 4) * devicePixelRatio), 'as wallpaper a press on the strip is not passed on');
+  for (const row of list.children) ok(row.getBoundingClientRect().right <= strip.left + 3, 'a row runs under the scrollbar');
+
+  const fire = (el, type, cx, cy, buttons) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, buttons, clientX: cx, clientY: cy }));
+  // Drag the thumb down by 50 px: the list moves on by that share of what is out of sight.
+  fire(thumb, 'pointerdown', x, y, 1);
+  fire(bar, 'pointermove', x, y + 50, 1);
+  const room = strip.height - thumb.offsetHeight;
+  const expected = 50 / room * (list.scrollHeight - list.clientHeight);
+  ok(Math.abs(list.scrollTop - expected) < 2, `dragged 50px: scrolled ${list.scrollTop}, expected ${expected}`);
+  fire(bar, 'pointerup', x, y + 50, 0);
+  const held = list.scrollTop;
+  fire(bar, 'pointermove', x, y + 120, 0);
+  eq(list.scrollTop, held, 'after the release the list still follows the pointer');
+  await wait(30);
+  ok(Math.abs(thumb.getBoundingClientRect().top - strip.top - 50) < 2, 'the thumb did not move with the list');
+
+  // A press on the strip's end brings the thumb there: the end of the list.
+  fire(bar, 'pointerdown', x, strip.bottom - 2, 1);
+  fire(bar, 'pointerup', x, strip.bottom - 2, 0);
+  ok(list.scrollHeight - list.clientHeight - list.scrollTop < 2, 'a press at the end of the strip does not reach the end of the list');
+  // The wheel still scrolls the list (as wallpaper it comes from the host).
+  const [lx, ly] = mid(box);
+  host('wheel', { x: lx * devicePixelRatio, y: ly * devicePixelRatio, delta: 360, horizontal: false });
+  await wait(500);
+  ok(list.scrollHeight - list.clientHeight - list.scrollTop > 100, 'the wheel no longer scrolls the list');
+
+  // A list with nothing out of sight has no bar and keeps its whole width.
+  const plans = $('plansList');
+  ok(!plans.parentElement.querySelector(':scope > .vbar:not([hidden])'), 'a short list has a scrollbar');
+  host('todos', { items: [{ id: 'a', text: 'One', done: false }] });
+  await wait(100);
+  ok(bar.hidden, 'the scrollbar stays when the list got short');
+});

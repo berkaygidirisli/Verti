@@ -144,6 +144,21 @@ button, input { font: inherit; color: inherit; }
   scrollbar-color: var(--line) transparent;
 }
 
+/* Verti's own scrollbar (js/scrollbars.js): a strip wide enough to press, half over the card's padding, the thumb
+   in its middle. A pointer cursor, so a press on it reaches the page as wallpaper too (vertiClickable). */
+.vbar-on { scrollbar-width: none; }
+.vbar-on.has-vbar { padding-right: 12px; }
+.vbar-host { position: relative; }
+.vbar { position: absolute; width: 20px; margin-left: -14px; z-index: 2; cursor: pointer; touch-action: none; }
+.vbar-thumb {
+  width: 10px; margin: 0 auto; border-radius: 5px; background: var(--muted); opacity: .45;
+  transform-origin: center; scale: .6 1; cursor: pointer;
+  transition: opacity .15s ease, scale .15s ease;
+}
+.vbar:hover .vbar-thumb, .vbar.hovered .vbar-thumb { opacity: .75; scale: 1; }
+.vbar.dragging .vbar-thumb { opacity: 1; scale: 1; background: var(--text); }
+body.no-anim .vbar-thumb { transition: none; }
+
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Buttons ---------- */
