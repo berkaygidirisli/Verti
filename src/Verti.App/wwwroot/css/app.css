@@ -780,6 +780,8 @@ body.editing .grip::after {
 }
 body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::after { background: var(--accent); opacity: 1; }
 .card.by-gear .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
+/* In one column there may be no room left beside the title: what does not fit goes under it, not under the button. */
+.card[data-cols="1"].by-gear > .card-head { flex-wrap: wrap; row-gap: 4px; }
 .drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* A spot that would push a card off the screen: dropping there puts the card back. */
 .drop-hint.blocked {
@@ -1177,7 +1179,7 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="diet"][data-blocks="1"] .diet > :not(.diet-today) { display: none; }
 .card[data-widget="diet"][data-blocks="1"] .diet { overflow: hidden; }
 .card[data-cols="1"] .diet-macros { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.card[data-cols="1"] .diet-macro .meter-row { flex-direction: row; gap: 6px; }
+.card[data-cols="1"] .diet-macro .meter-row { flex-direction: row; flex-wrap: wrap; gap: 0 6px; }
 /* Diet, 1 block: protein under the calories. */
 .card[data-widget="diet"][data-blocks="1"] .diet-macros { display: grid; margin-top: 6px; }
 .card[data-widget="diet"][data-blocks="1"] .diet-today .meter-row { margin-bottom: 4px; }
