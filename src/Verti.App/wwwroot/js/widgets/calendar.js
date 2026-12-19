@@ -95,11 +95,28 @@ function renderWeek() {
     const col = el('div', key === todayKey ? 'week-day today' : 'week-day');
     const slot = el('div', key === selected ? 'week-slot selected' : 'week-slot');
     slot.dataset.date = key;
-    slot.append(...eventsOn(key).map((ev) => eventButton(ev, 'event-chip', false)));
-    col.append(el('div', 'week-day-head', `${name} ${day.getDate()}`), slot);
+    const list = eventsOn(key);
+    slot.append(...list.map((ev) => eventButton(ev, 'event-chip', false)));
+    // Two columns wide, a day is too narrow for titles: it shows how many events it has (app.css), and today's
+    // are listed beside the days.
+    if (list.length) slot.append(Object.assign(el('span', 'week-count', String(list.length)), { ariaHidden: 'true' }));
+    const head = el('div', 'week-day-head');
+    head.append(el('span', '', name), ' ', el('span', 'week-date', String(day.getDate())));
+    col.append(head, slot);
     return col;
-  }));
+  }), weekToday(todayKey));
   fitWeek();
+}
+
+/** Today's events with their titles in full, for the two-column week card (hidden at the other sizes). */
+function weekToday(todayKey) {
+  const col = el('div', 'week-today');
+  const slot = el('div', 'week-slot');
+  slot.dataset.date = todayKey;
+  const list = eventsOn(todayKey);
+  slot.append(...(list.length ? list.map((ev) => eventButton(ev, 'event-chip', false)) : [el('span', 'week-none', t('Nothing planned.'))]));
+  col.append(el('div', 'week-day-head', t('Today')), slot);
+  return col;
 }
 
 /** A day with more events than fit shows the first ones and "+N more"; clicking that selects the day, so the agenda lists them all. */
@@ -227,7 +244,7 @@ export function initCalendar(options) {
       cell.classList.toggle('selected', cell.dataset.date === key && key !== todayKey);
       cell.setAttribute('aria-pressed', String(cell.dataset.date === key));
     }
-    for (const slot of $('week').querySelectorAll('.week-slot')) slot.classList.toggle('selected', slot.dataset.date === key);
+    for (const slot of $('week').querySelectorAll('.week-day .week-slot')) slot.classList.toggle('selected', slot.dataset.date === key);
     renderAgenda();
     backSoon();
   };

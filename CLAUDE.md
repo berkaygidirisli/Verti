@@ -345,6 +345,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
 - JS: plain ES modules, no framework and no build step unless the owner agrees. One file per widget in `wwwroot/js/widgets/`.
 - All colors come from theme tokens; no hard-coded colors in widgets.
 - Dropdowns, dates and times: write a plain `<select>`, `<input type="date">` or `<input type="time">`. `js/pickers.js` hides it (it keeps the value and fires `input`/`change` as before) and shows a themed button with an in-page, animated popup, since Chromium's own popups open behind the desktop icons on the wallpaper. Markup added after start-up needs `initPickers(root)`.
+- Scrolling inside a card: give the element `overflow-y: auto` and add its selector to `SCROLLERS` in `js/scrollbars.js`, which swaps Chromium's thin scrollbar for Verti's own (a 20 px strip to press with the thumb in it; drag the thumb or press the strip). As wallpaper a press on Chromium's scrollbar never arrives (`vertiClickable`), so a list without it only scrolls with the wheel.
 - Accessible markup: real `<button>`, `<label>`, `aria-label` on icon buttons.
 - Commit in small steps with clear messages.
 

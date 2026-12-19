@@ -23,6 +23,8 @@ import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
 import { initAssistant, setAssistantSettings } from './assistant.js';
 import { initPickers, closePickers, pickerOpen } from './pickers.js';
+import { initLists } from './lists.js';
+import { initScrollbars } from './scrollbars.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
@@ -454,6 +456,8 @@ initLayout((layout) => {
   if (bridge.isHosted) bridge.send('saveLayout', layout);
   else localStorage.setItem('verti.layout', JSON.stringify(layout));
 });
+initLists();
+initScrollbars();
 $('addCard').addEventListener('click', () => {
   $('catalog').hidden = !$('catalog').hidden;
   $('addCard').setAttribute('aria-expanded', String(!$('catalog').hidden));

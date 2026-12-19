@@ -9,7 +9,7 @@ const todayKey = (d = new Date()) => { return `${d.getFullYear()}-${pad(d.getMon
 test('To-do: open items first, the count, and check, add, remove', () => {
   host('todos', { items: [{ id: 'a', text: 'Milk', done: true }, { id: 'b', text: 'Bread', done: false }] });
   eq(texts('#todoList .todo-item label'), ['Bread', 'Milk'], 'order');
-  eq($('todoCount').textContent, '1 of 2 done', 'count');
+  eq([...$('todoCount').children].map((c) => c.textContent), ['1 of 2 done', '1/2'], 'count, and its short form for one column');
 
   $('todoList').querySelector('.todo-item:not(.done) input').click();
   eq(lastSent('saveTodo'), { id: 'b', text: 'Bread', done: true, remind: null, repeat: 'none', snooze: null }, 'checked');
@@ -662,6 +662,106 @@ test('Hydration: today against the target, this week, quick add, undo and the go
   $('hydrationEdit').click();
 }, once);
 
+// The owner, 2026-12-19: in Turkish "Hedef belirle" ran past the edge of the one-column water card. One column shows
+// the button's icon instead; runs in every language and on both screens.
+test('One column: the water and diet cards keep "Set goal" inside the card, the quick buttons on one line', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  for (const h of [6, 12]) {
+    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'hydration', x: 0, y: 0, w: 1, h }, { id: 'diet', x: 1, y: 0, w: 1, h }] }] } });
+    host('hydration', { target: 2500, sizes: [250, 500], remind: 0, today: 0, canUndo: false, weekStart: todayKey(), week: [0, 0, 0, 0, 0, 0, 0] });
+    await wait(50);
+    for (const id of ['hydrationEdit', 'dietGoalBtn']) {
+      const card = $(id).closest('.card');
+      const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+      eq(card.dataset.cols, '1', `${id}: columns`);
+      ok($(id).getBoundingClientRect().right <= edge + 0.5, `${id} runs past the card's edge at ${h} rows`);
+      ok($(id).textContent.trim().length > 0, `${id} lost its name`);
+    }
+    const [a, b, undo] = ['hydrationAdd1', 'hydrationAdd2', 'hydrationUndo'].map((id) => $(id).getBoundingClientRect());
+    ok(Math.abs(a.top - b.top) < 1 && a.height < 50 && a.height === b.height, `quick buttons not on one line at ${h} rows`);
+    const add = $('hydrationAdd1').parentElement.getBoundingClientRect();
+    ok(undo.width > 0 && undo.right <= add.right + 0.5, `Undo's place isn't kept at ${h} rows`);
+    eq(getComputedStyle($('hydrationUndo')).visibility, 'hidden', 'Undo with nothing to undo');
+    for (const id of ['hydrationAdd1', 'hydrationAdd2']) ok($(id).scrollWidth <= $(id).clientWidth, `${id}'s text is cut at ${h} rows`);
+  }
+  host('layout', { saved: null });
+});
+
+// The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
+test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
+  const show = async (...items) => { host('layout', { saved: { page: 0, grid: g, pages: [{ items }] } }); await wait(80); };
+  const shown = (el) => el.getClientRects().length > 0;
+  const asked = lastSent('getEvents');
+  const events = ['09:00', '10:00', '11:00', '12:00', '13:00'].map((start, i) => ({ id: `e${i}`, title: `Event number ${i} with a long name`, date: todayKey(), start, end: null, note: '' }));
+  host('events', { ...asked, items: events });
+  host('plans', { items: [1, 2, 3].map((n) => ({ id: `p${n}`, title: `Plan ${n}`, milestones: [{ id: `m${n}`, text: 'Step', done: false }] })) });
+  host('todos', { items: [{ id: 'a', text: 'One', done: true }, { id: 'b', text: 'Two', done: false }] });
+
+  // 1 block: the agenda and the plans show whole rows, then how many more.
+  await show({ id: 'today', x: 0, y: 0, w: 1, h: 6 }, { id: 'plans', x: 1, y: 0, w: 1, h: 6 }, { id: 'todo', x: 0, y: 6, w: 1, h: 12 }, { id: 'week', x: 0, y: 18, w: 2, h: 6 });
+  for (const id of ['agenda', 'plansList']) {
+    const list = $(id);
+    const box = list.getBoundingClientRect();
+    const seen = [...list.children].filter(shown);
+    ok(seen.every((r) => r.getBoundingClientRect().bottom <= box.bottom + 1), `${id}: a row is cut through`);
+    const more = list.nextElementSibling;
+    ok(more?.classList.contains('list-more') && shown(more) && /\d/.test(more.textContent), `${id}: no line for the rows left out`);
+    ok(more.getBoundingClientRect().bottom <= list.closest('.card').getBoundingClientRect().bottom, `${id}: that line is cut`);
+    ok(seen.length < list.children.length, `${id}: rows left out`);
+  }
+  ok($('plansList').children[0].getClientRects().length > 0, 'the first plan always shows');
+
+  // One column: the to-do count as "1/2"; the agenda's titles have the row's width.
+  eq([...$('todoCount').children].filter(shown).map((c) => c.textContent), ['1/2'], 'to-do count in one column');
+  await show({ id: 'today', x: 0, y: 0, w: 1, h: 12 });
+  const row = $('agenda').querySelector('.agenda-item');
+  ok(row.querySelector('.event-title').getBoundingClientRect().top >= row.querySelector('.event-time').getBoundingClientRect().bottom - 1, 'agenda: the title is not under the time');
+  ok(row.querySelector('.event-title').getBoundingClientRect().width > 100, 'agenda: the title has no room');
+
+  // Two columns: the week counts each day's events and lists today's.
+  if (g.cols >= 2) {
+    await show({ id: 'week', x: 0, y: 0, w: 2, h: 6 });
+    const today = $('week').querySelector('.week-day.today');
+    eq(today.querySelector('.week-count').textContent, '5', 'events counted on today');
+    ok(shown(today.querySelector('.week-count')) && !shown(today.querySelector('.event-chip')), 'a narrow day shows the count, not chips');
+    const list = $('week').querySelector('.week-today');
+    ok(shown(list) && list.querySelector('.event-chip .event-title').getBoundingClientRect().width > 80, "today's events are not listed");
+    await show({ id: 'week', x: 0, y: 0, w: Math.min(4, g.cols), h: 6 });
+    if (g.cols >= 4) ok(!shown($('week').querySelector('.week-today')) && shown($('week').querySelector('.week-day.today .event-chip')), 'four columns: chips, no list');
+  }
+
+  // The diet's three amounts side by side don't run into each other.
+  await show({ id: 'diet', x: 0, y: 0, w: Math.min(2, g.cols), h: 12 }, { id: 'subscriptions', x: 0, y: 12, w: 1, h: 6 }, { id: 'server', x: 1, y: 12, w: 1, h: 6 });
+  const macros = [...$('dietMacros').children].map((m) => m.getBoundingClientRect());
+  for (const m of $('dietMacros').children) {
+    for (const part of m.querySelectorAll('.meter-label, .meter-value')) ok(part.getBoundingClientRect().right <= m.getBoundingClientRect().right + 1, `diet: "${part.textContent}" runs into the next amount`);
+  }
+  ok(macros.length === 3, 'diet: three amounts');
+
+  // 1 block: subscriptions name the next renewal, the server shows its fullest drive without its uptime in one column.
+  const soon = new Date(); soon.setDate(soon.getDate() + 1);
+  host('subscriptions', { items: [{ id: 's', name: 'Music', price: 10, currency: 'TRY', period: 'month', start: todayKey(soon) }] });
+  ok(shown($('subsNext')) && $('subsNext').textContent.startsWith('Music · '), `subscriptions: next renewal, got "${$('subsNext').textContent}"`);
+  host('subscriptions', { items: [] });
+  host('server', { address: 'x', online: true, error: null, machine: 'casa', uptime: '5 days, 3:22:11', cpu: 5, cpuTemp: null, ram: { usedGb: 1, totalGb: 8 },
+    disks: [{ name: '/', usedGb: 10, totalGb: 100 }, { name: '/big', usedGb: 90, totalGb: 100 }], containers: null });
+  const drives = [...$('serverStats').querySelectorAll('.meter-grid .meter')].filter(shown).map((m) => m.querySelector('.meter-label').textContent);
+  eq(drives, ['/big'], 'server at 1 block: the fullest drive');
+  ok(!shown($('serverName').querySelector('.wide-only')), 'server in one column: the uptime is left out');
+
+  host('server', null);
+  host('events', { ...asked, items: [] });
+  host('plans', { items: [] });
+  host('todos', { items: [] });
+  host('layout', { saved: null });
+}, once);
+
 test('Subscriptions: next renewal first, the monthly total per currency, add, edit, delete', () => {
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
   // Started a week ago: the weekly one renews today. Started in a few days: the monthly ones renew then.
@@ -849,3 +949,61 @@ test('One event form: + Add and a double-clicked day open the event editor on th
   host('mode', { edit: false, attach: '' });
   host('todos', { items: [] });
 }, once);
+
+// Asked by the owner 2026-12-20: the scrollbars were too thin to catch, and as wallpaper a press on one never arrived.
+test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as wallpaper, the thumb drags, the strip jumps', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'todo', x: 0, y: 0, w: 1, h: 12 }, { id: 'plans', x: 1, y: 0, w: 1, h: 12 }] }] } });
+  host('todos', { items: Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, text: `To-do number ${i}`, done: false })) });
+  host('plans', { items: [{ id: 'p1', title: 'One plan', milestones: [] }] });
+  await wait(150);
+  const list = $('todoList');
+  const bar = list.parentElement.querySelector(':scope > .vbar');
+  ok(bar && !bar.hidden, 'the long list has no scrollbar');
+  const thumb = bar.firstElementChild;
+  eq(list.offsetWidth - list.clientWidth, 0, "Chromium's own scrollbar still shows");
+  const strip = bar.getBoundingClientRect();
+  const box = list.getBoundingClientRect();
+  ok(strip.width >= 16, `the strip to press is ${strip.width}px wide`);
+  ok(Math.abs(strip.top - box.top) < 1 && Math.abs(strip.height - box.height) < 1, 'the strip is as tall as the list');
+  ok(strip.right <= list.closest('.card').getBoundingClientRect().right, 'the strip leaves the card');
+  ok(thumb.offsetHeight >= 36, `the thumb is ${thumb.offsetHeight}px tall`);
+  const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const [x, y] = mid(thumb.getBoundingClientRect());
+  ok(window.vertiClickable(x * devicePixelRatio, y * devicePixelRatio), 'as wallpaper a press on the thumb is not passed on');
+  ok(window.vertiClickable(x * devicePixelRatio, (strip.bottom - 4) * devicePixelRatio), 'as wallpaper a press on the strip is not passed on');
+  for (const row of list.children) ok(row.getBoundingClientRect().right <= strip.left + 3, 'a row runs under the scrollbar');
+
+  const fire = (el, type, cx, cy, buttons) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, buttons, clientX: cx, clientY: cy }));
+  // Drag the thumb down by 50 px: the list moves on by that share of what is out of sight.
+  fire(thumb, 'pointerdown', x, y, 1);
+  fire(bar, 'pointermove', x, y + 50, 1);
+  const room = strip.height - thumb.offsetHeight;
+  const expected = 50 / room * (list.scrollHeight - list.clientHeight);
+  ok(Math.abs(list.scrollTop - expected) < 2, `dragged 50px: scrolled ${list.scrollTop}, expected ${expected}`);
+  fire(bar, 'pointerup', x, y + 50, 0);
+  const held = list.scrollTop;
+  fire(bar, 'pointermove', x, y + 120, 0);
+  eq(list.scrollTop, held, 'after the release the list still follows the pointer');
+  await wait(30);
+  ok(Math.abs(thumb.getBoundingClientRect().top - strip.top - 50) < 2, 'the thumb did not move with the list');
+
+  // A press on the strip's end brings the thumb there: the end of the list.
+  fire(bar, 'pointerdown', x, strip.bottom - 2, 1);
+  fire(bar, 'pointerup', x, strip.bottom - 2, 0);
+  ok(list.scrollHeight - list.clientHeight - list.scrollTop < 2, 'a press at the end of the strip does not reach the end of the list');
+  // The wheel still scrolls the list (as wallpaper it comes from the host).
+  const [lx, ly] = mid(box);
+  host('wheel', { x: lx * devicePixelRatio, y: ly * devicePixelRatio, delta: 360, horizontal: false });
+  await wait(500);
+  ok(list.scrollHeight - list.clientHeight - list.scrollTop > 100, 'the wheel no longer scrolls the list');
+
+  // A list with nothing out of sight has no bar and keeps its whole width.
+  const plans = $('plansList');
+  ok(!plans.parentElement.querySelector(':scope > .vbar:not([hidden])'), 'a short list has a scrollbar');
+  host('todos', { items: [{ id: 'a', text: 'One', done: false }] });
+  await wait(100);
+  ok(bar.hidden, 'the scrollbar stays when the list got short');
+});

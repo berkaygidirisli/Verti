@@ -100,10 +100,24 @@ export function initHydration() {
   $('hydrationUndo').addEventListener('click', () => send('undoDrink', {}, (s) => {
     if (s.drinks.at(-1)?.at.startsWith(dayKey(new Date()))) s.drinks.pop();
   }));
+  // A 1-block card has no room for the goal's form: it opens in a dialog there, and goes back into the card after.
+  const dialog = $('hydrationDialog');
+  const card = $('hydrationEdit').closest('.card');
+  $('hydrationDialogDone').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    $('hydrationGoal').hidden = true;
+    $('hydrationEdit').closest('header').after($('hydrationGoal'));
+  });
   $('hydrationEdit').addEventListener('click', () => {
+    if (card.dataset.blocks === '1') {
+      $('hydrationDialogTitle').after($('hydrationGoal'));
+      $('hydrationGoal').hidden = false;
+      dialog.showModal();
+      return;
+    }
     $('hydrationGoal').hidden = !$('hydrationGoal').hidden;
     $('hydrationEdit').setAttribute('aria-expanded', String(!$('hydrationGoal').hidden));
-    $('hydrationEdit').textContent = t($('hydrationGoal').hidden ? 'Set goal' : 'Done');
+    $('hydrationEdit').querySelector('span').textContent = t($('hydrationGoal').hidden ? 'Set goal' : 'Done'); // the icon stays (one column shows only it)
   });
   // Each field saves on its own; out of range values are put back.
   $('hydrationGoal').addEventListener('change', (e) => {
