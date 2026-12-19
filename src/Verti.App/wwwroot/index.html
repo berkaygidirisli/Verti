@@ -78,6 +78,7 @@
     <article class="card" data-widget="subscriptions">
       <header class="card-head"><h2>Subscriptions</h2><button type="button" class="btn small" id="addSubscription" aria-label="Add a subscription">+ Add</button></header>
       <p class="subs-total" id="subsTotal"></p>
+      <p class="muted subs-next" id="subsNext"></p>
       <p class="empty" id="subsEmpty">No subscriptions yet. Add the services you pay for.</p>
       <ul class="subs" id="subsList"></ul>
     </article>
@@ -733,6 +734,14 @@
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>
+</dialog>
+
+<!-- The water goal of a 1-block card, which has no room for the form: the card's own form is shown here (hydration.js). -->
+<dialog class="dialog" id="hydrationDialog" aria-labelledby="hydrationDialogTitle">
+  <div class="dialog-body">
+    <h2 id="hydrationDialogTitle">Water goal</h2>
+    <div class="dialog-actions"><button type="button" class="btn primary" id="hydrationDialogDone">Done</button></div>
+  </div>
 </dialog>
 
 <dialog class="dialog" id="dietGoalDialog" aria-labelledby="dietGoalTitle">

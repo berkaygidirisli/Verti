@@ -9,7 +9,7 @@ const todayKey = (d = new Date()) => { return `${d.getFullYear()}-${pad(d.getMon
 test('To-do: open items first, the count, and check, add, remove', () => {
   host('todos', { items: [{ id: 'a', text: 'Milk', done: true }, { id: 'b', text: 'Bread', done: false }] });
   eq(texts('#todoList .todo-item label'), ['Bread', 'Milk'], 'order');
-  eq($('todoCount').textContent, '1 of 2 done', 'count');
+  eq([...$('todoCount').children].map((c) => c.textContent), ['1 of 2 done', '1/2'], 'count, and its short form for one column');
 
   $('todoList').querySelector('.todo-item:not(.done) input').click();
   eq(lastSent('saveTodo'), { id: 'b', text: 'Bread', done: true, remind: null, repeat: 'none', snooze: null }, 'checked');
@@ -688,6 +688,79 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   }
   host('layout', { saved: null });
 });
+
+// The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
+test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
+  const show = async (...items) => { host('layout', { saved: { page: 0, grid: g, pages: [{ items }] } }); await wait(80); };
+  const shown = (el) => el.getClientRects().length > 0;
+  const asked = lastSent('getEvents');
+  const events = ['09:00', '10:00', '11:00', '12:00', '13:00'].map((start, i) => ({ id: `e${i}`, title: `Event number ${i} with a long name`, date: todayKey(), start, end: null, note: '' }));
+  host('events', { ...asked, items: events });
+  host('plans', { items: [1, 2, 3].map((n) => ({ id: `p${n}`, title: `Plan ${n}`, milestones: [{ id: `m${n}`, text: 'Step', done: false }] })) });
+  host('todos', { items: [{ id: 'a', text: 'One', done: true }, { id: 'b', text: 'Two', done: false }] });
+
+  // 1 block: the agenda and the plans show whole rows, then how many more.
+  await show({ id: 'today', x: 0, y: 0, w: 1, h: 6 }, { id: 'plans', x: 1, y: 0, w: 1, h: 6 }, { id: 'todo', x: 0, y: 6, w: 1, h: 12 }, { id: 'week', x: 0, y: 18, w: 2, h: 6 });
+  for (const id of ['agenda', 'plansList']) {
+    const list = $(id);
+    const box = list.getBoundingClientRect();
+    const seen = [...list.children].filter(shown);
+    ok(seen.every((r) => r.getBoundingClientRect().bottom <= box.bottom + 1), `${id}: a row is cut through`);
+    const more = list.nextElementSibling;
+    ok(more?.classList.contains('list-more') && shown(more) && /\d/.test(more.textContent), `${id}: no line for the rows left out`);
+    ok(more.getBoundingClientRect().bottom <= list.closest('.card').getBoundingClientRect().bottom, `${id}: that line is cut`);
+    ok(seen.length < list.children.length, `${id}: rows left out`);
+  }
+  ok($('plansList').children[0].getClientRects().length > 0, 'the first plan always shows');
+
+  // One column: the to-do count as "1/2"; the agenda's titles have the row's width.
+  eq([...$('todoCount').children].filter(shown).map((c) => c.textContent), ['1/2'], 'to-do count in one column');
+  await show({ id: 'today', x: 0, y: 0, w: 1, h: 12 });
+  const row = $('agenda').querySelector('.agenda-item');
+  ok(row.querySelector('.event-title').getBoundingClientRect().top >= row.querySelector('.event-time').getBoundingClientRect().bottom - 1, 'agenda: the title is not under the time');
+  ok(row.querySelector('.event-title').getBoundingClientRect().width > 100, 'agenda: the title has no room');
+
+  // Two columns: the week counts each day's events and lists today's.
+  if (g.cols >= 2) {
+    await show({ id: 'week', x: 0, y: 0, w: 2, h: 6 });
+    const today = $('week').querySelector('.week-day.today');
+    eq(today.querySelector('.week-count').textContent, '5', 'events counted on today');
+    ok(shown(today.querySelector('.week-count')) && !shown(today.querySelector('.event-chip')), 'a narrow day shows the count, not chips');
+    const list = $('week').querySelector('.week-today');
+    ok(shown(list) && list.querySelector('.event-chip .event-title').getBoundingClientRect().width > 80, "today's events are not listed");
+    await show({ id: 'week', x: 0, y: 0, w: Math.min(4, g.cols), h: 6 });
+    if (g.cols >= 4) ok(!shown($('week').querySelector('.week-today')) && shown($('week').querySelector('.week-day.today .event-chip')), 'four columns: chips, no list');
+  }
+
+  // The diet's three amounts side by side don't run into each other.
+  await show({ id: 'diet', x: 0, y: 0, w: Math.min(2, g.cols), h: 12 }, { id: 'subscriptions', x: 0, y: 12, w: 1, h: 6 }, { id: 'server', x: 1, y: 12, w: 1, h: 6 });
+  const macros = [...$('dietMacros').children].map((m) => m.getBoundingClientRect());
+  for (const m of $('dietMacros').children) {
+    for (const part of m.querySelectorAll('.meter-label, .meter-value')) ok(part.getBoundingClientRect().right <= m.getBoundingClientRect().right + 1, `diet: "${part.textContent}" runs into the next amount`);
+  }
+  ok(macros.length === 3, 'diet: three amounts');
+
+  // 1 block: subscriptions name the next renewal, the server shows its fullest drive without its uptime in one column.
+  const soon = new Date(); soon.setDate(soon.getDate() + 1);
+  host('subscriptions', { items: [{ id: 's', name: 'Music', price: 10, currency: 'TRY', period: 'month', start: todayKey(soon) }] });
+  ok(shown($('subsNext')) && $('subsNext').textContent.startsWith('Music · '), `subscriptions: next renewal, got "${$('subsNext').textContent}"`);
+  host('subscriptions', { items: [] });
+  host('server', { address: 'x', online: true, error: null, machine: 'casa', uptime: '5 days, 3:22:11', cpu: 5, cpuTemp: null, ram: { usedGb: 1, totalGb: 8 },
+    disks: [{ name: '/', usedGb: 10, totalGb: 100 }, { name: '/big', usedGb: 90, totalGb: 100 }], containers: null });
+  const drives = [...$('serverStats').querySelectorAll('.meter-grid .meter')].filter(shown).map((m) => m.querySelector('.meter-label').textContent);
+  eq(drives, ['/big'], 'server at 1 block: the fullest drive');
+  ok(!shown($('serverName').querySelector('.wide-only')), 'server in one column: the uptime is left out');
+
+  host('server', null);
+  host('events', { ...asked, items: [] });
+  host('plans', { items: [] });
+  host('todos', { items: [] });
+  host('layout', { saved: null });
+}, once);
 
 test('Subscriptions: next renewal first, the monthly total per currency, add, edit, delete', () => {
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };

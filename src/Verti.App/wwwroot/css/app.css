@@ -362,7 +362,7 @@ button, input { font: inherit; color: inherit; }
 .diet-today > .meter-row .meter-value { font: 600 20px var(--font-display); color: var(--text); }
 .diet-today > .meter-track { height: 10px; border-radius: 5px; }
 .diet-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-.diet-macro .meter-row { font-size: 13px; margin-bottom: 4px; gap: 6px; }
+.diet-macro .meter-row { font-size: 13px; margin-bottom: 4px; gap: 0; flex-direction: column; } /* the amount under the name: three side by side have no room for both on a line ("Karbonhidrat 169 / 280 g") */
 .diet-macro .meter-value { white-space: nowrap; }
 .diet-meals { display: flex; flex-direction: column; gap: 8px; }
 .diet-meal-head { display: flex; align-items: center; gap: 8px; }
@@ -426,7 +426,7 @@ button, input { font: inherit; color: inherit; }
 /* ---------- Music ---------- */
 
 .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); align-self: center; }
-.tab { padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
+.tab { min-height: 28px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--card); color: var(--text); }
 .music-panel { flex: 1 1 0; min-height: 0; container-type: size; }
 /* Every tab has one shape: a square (album art or YouTube's player) with the details beside it. The square fills
@@ -1037,6 +1037,43 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="calendar"][data-cols="1"] > .card-head h2 { white-space: normal; flex: 1; }
 .card[data-cols="1"] #plansCount { display: none; }
 
+/* Lists (js/lists.js): a fade at the bottom edge while more is below; in a 1-block card whole rows, then "+N more". */
+.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
+.past-end { display: none !important; }
+.list-more { flex: none; margin: 4px 0 0; }
+.card[data-widget="plans"] > .list-more { padding-left: 0; }
+
+/* A short form for one column (.narrow-only) beside the usual one (.wide-only): the to-do count as "2/7", the
+   server without its uptime. To-do, one column: a task on two lines at most. */
+.narrow-only, .card[data-cols="1"] .wide-only { display: none; }
+.card[data-cols="1"] .narrow-only { display: inline; }
+.card[data-cols="1"] .todo-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Agenda, 1 block: the Next line on two lines at most, so the count under it fits. */
+.card[data-blocks="1"] .agenda-now > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Agenda, one column: the time on its own line above the title, so the title has the card's width; the × shows on
+   hover, as on a narrow to-do. */
+.card[data-cols="1"] .agenda-item { padding: 7px 10px; }
+.card[data-cols="1"] .agenda-item .event-time { display: block; margin: 0; font-size: 14px; }
+.card[data-cols="1"] .agenda-item .event-title { display: block; overflow: hidden; text-overflow: ellipsis; }
+.card[data-cols="1"] .agenda-row { padding-right: 0; }
+.card[data-cols="1"] .agenda-row:not(:hover, .hovered) .agenda-remove:not(:focus-visible, [data-armed]) { display: none; }
+
+/* This week, two columns: a day is too narrow for titles, so each shows how many events it has and today's are
+   listed beside them. */
+.week-count, .week-today { display: none; }
+.week-none { padding: 4px 6px; font-size: 14px; color: var(--muted); }
+.card[data-widget="week"][data-cols="2"] .week { grid-template-columns: repeat(7, minmax(0, 34px)) minmax(0, 1fr); }
+.card[data-widget="week"][data-cols="2"] .week-today { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; margin-left: 6px; }
+.card[data-widget="week"][data-cols="2"] .week-day :is(.event-chip, .week-date) { display: none; }
+.card[data-widget="week"][data-cols="2"] .week-day-head { white-space: nowrap; }
+.card[data-widget="week"][data-cols="2"] .week-day .week-day-head { text-align: center; }
+.card[data-widget="week"][data-cols="2"] .week-day .week-slot { align-items: center; justify-content: center; padding: 0; }
+.card[data-widget="week"][data-cols="2"] .week-count { display: block; font: 600 16px var(--font-display); }
+.card[data-widget="week"][data-cols="2"] .week-today .event-chip .event-time { display: inline; margin-right: 2px; }
+.card[data-widget="week"][data-cols="2"] .week-today .event-chip { font-size: 14px; }
+
 /* This week: 1 block, one line per event. */
 .card[data-blocks="1"] .week .event-chip .event-time { display: none; }
 .card[data-blocks="1"] .week { gap: 6px; }
@@ -1066,7 +1103,7 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="music"][data-blocks="1"] .music-btn { width: 34px; height: 34px; }
 .card[data-widget="music"][data-cols="1"] .music-art { display: none; }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music {
-  --square: min(100cqw, 100cqh - 190px); flex-direction: column; align-items: stretch; justify-content: center;
+  --square: min(100cqw, 100cqh - 200px); flex-direction: column; align-items: stretch; justify-content: center;
 }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-art { align-self: center; }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-info { height: auto; flex: none; }
@@ -1089,28 +1126,55 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="hydration"][data-cols="1"] .hydration-goal { gap: 8px; }
 .card[data-widget="hydration"][data-cols="1"] .hydration-goal .field-row { gap: 8px; }
 
-/* Subscriptions: 1 block, the monthly total; one column puts the price under the name. */
 .card[data-widget="subscriptions"][data-blocks="1"] .subs { display: none; }
 .card[data-cols="1"] .sub-open { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 
-/* This PC and the home server: 1 block, the meters without drives or lists, closer together; one column puts the
-   drives under each other. This PC lists its processes from 2 blocks, the server its apps from 2 blocks and 2 columns. */
+/* Subscriptions: 1 block, the monthly total and the next renewal; one column puts the price under the name. */
+.subs-next { display: none; margin: 0; }
+.subs-next.soon { color: var(--accent); font-weight: 500; }
+.card[data-widget="subscriptions"][data-blocks="1"] .subs-next:not(:empty) { display: block; }
+
+/* This PC and the home server: 1 block, the meters without drives or lists, closer together (the server, which has
+   no GPU line, adds its fullest drive); one column puts the drives under each other, each on one line, and lists
+   two programs or apps under a short title. */
 .card[data-blocks="1"] .meters { gap: 4px; overflow: hidden; }
 .card[data-blocks="1"] .meters .meter-row { margin-bottom: 2px; }
 .card[data-blocks="1"] .meters :is(.meter-grid, .item-list) { display: none; }
-.card[data-cols="1"] .meters .meter-grid, .card[data-cols="1"] #serverStats .meter-grid { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
-.card[data-cols="1"] .meter-grid .meter-row { flex-wrap: wrap; }
-.card:is([data-widget="server"], [data-widget="pc"])[data-cols="1"][data-blocks="2"] .item-list { display: none; }
+.card[data-widget="server"][data-blocks="1"] .meters .meter-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.card[data-widget="server"][data-blocks="1"] .meter-grid .meter:not(.fullest) { display: none; }
+.card[data-cols="1"] .meters .meter-grid, .card[data-cols="1"] #serverStats .meter-grid { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+.meter-grid .meter-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card[data-cols="1"][data-blocks="2"] .item-list { margin-top: 2px; }
+.card[data-cols="1"][data-blocks="2"] .item-list-title { margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card[data-cols="1"][data-blocks="2"] .item-list .meter-row:nth-child(n + 3), .card[data-widget="pc"][data-cols="1"][data-blocks="2"] .item-list .meter-row:nth-child(n + 2) { display: none; } /* the PC has a GPU line and often three drives */
 .card[data-blocks="2"] .meters { gap: 6px; }
 .card[data-blocks="2"] .item-list .meter-row { margin-bottom: 3px; }
 
 /* Finance: 1 block, what is owned and its gain. Diet: 1 block, today's calories; one column puts the macros under
    each other. */
 .card[data-widget="finance"][data-blocks="1"] :is(.fin-main > .subs, .fin-source) { display: none; }
-.card[data-widget="diet"][data-blocks="1"] .diet > :not(.diet-today), .card[data-widget="diet"][data-blocks="1"] .diet-macros { display: none; }
+/* Finance, one column: the name and price on one line, the change under the price; what is owned of it and the
+   source note wait for a wider card (an error still shows). */
+.card[data-cols="1"] .fin-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+.card[data-cols="1"] .fin-row .sub-when { display: none; }
+.card[data-cols="1"] .fin-row .fin-change { grid-column: 1 / -1; }
+.card[data-cols="1"] .fin-source:not(.form-error) { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet > :not(.diet-today) { display: none; }
 .card[data-widget="diet"][data-blocks="1"] .diet { overflow: hidden; }
 .card[data-cols="1"] .diet-macros { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.card[data-cols="1"] .diet-macro .meter-row { flex-direction: row; gap: 6px; }
+/* Diet, 1 block: protein under the calories. */
+.card[data-widget="diet"][data-blocks="1"] .diet-macros { display: grid; margin-top: 6px; }
+.card[data-widget="diet"][data-blocks="1"] .diet-today .meter-row { margin-bottom: 4px; }
+.card[data-widget="diet"][data-blocks="1"] .diet-macro:not(:first-child) { display: none; }
 .card[data-cols="1"] :is(.diet-today, .hydration-today) > .meter-row { flex-wrap: wrap; column-gap: 8px; }
+
+/* Astrology, one column: the moon first, then the reading on five lines at most, the planets two to a row. */
+.card[data-widget="astrology"][data-cols="1"] .astro-moon { order: -1; }
+.card[data-widget="astrology"][data-cols="1"] #astroReadingText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.card[data-widget="astrology"][data-cols="1"] .astro-reading .muted { display: none; }
+.card[data-widget="astrology"][data-cols="1"] .astro-bodies { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+.card[data-widget="astrology"][data-cols="1"] .astro-events li { flex-direction: column; gap: 0; }
 
 /* Astrology: 1 block, the moon (or the birth date question). */
 .card[data-widget="astrology"][data-blocks="1"] .astro > :not(.astro-moon, #astroSetup) { display: none; }

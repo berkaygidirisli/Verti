@@ -108,7 +108,8 @@ export function initTodo({ onChange } = {}) {
         save(t);
         render(box.checked ? t.id : null);
       });
-      const text = Object.assign(document.createElement('span'), { className: 'todo-text', textContent: t.text });
+      const text = Object.assign(document.createElement('span'), { className: 'todo-text' });
+      text.append(Object.assign(document.createElement('span'), { className: 'todo-title', textContent: t.text })); // one column: two lines at most (app.css)
       if (t.remind && !t.done) text.append(Object.assign(document.createElement('span'), { className: 'todo-when', textContent: whenText(t) }));
       label.append(box, text);
 
@@ -161,7 +162,12 @@ export function initTodo({ onChange } = {}) {
 
     document.getElementById('todoEmpty').hidden = todos.length > 0;
     const done = todos.filter((t) => t.done).length;
-    count.textContent = todos.length ? tx('{0} of {1} done', done, todos.length) : '';
+    // One column has no room for the sentence beside the card's name: "2/7" there (app.css).
+    count.replaceChildren(...(todos.length ? [
+      Object.assign(document.createElement('span'), { className: 'wide-only', textContent: tx('{0} of {1} done', done, todos.length) }),
+      Object.assign(document.createElement('span'), { className: 'narrow-only', textContent: `${done}/${todos.length}` }),
+    ] : []));
+    if (todos.length) count.lastChild.setAttribute('aria-hidden', 'true');
   };
 
   // The reminder dialog.

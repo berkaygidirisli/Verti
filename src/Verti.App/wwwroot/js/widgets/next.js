@@ -42,7 +42,7 @@ function render() {
   const line = nextLine(new Date(), events, todos);
   for (const id of ['next', 'agendaNow']) {
     const el = document.getElementById(id);
-    el.textContent = line ?? '';
+    el.replaceChildren(Object.assign(document.createElement('span'), { textContent: line ?? '' })); // the span: two lines at most on a 1-block agenda (app.css)
     el.hidden = !line;
   }
 }
