@@ -103,7 +103,7 @@ export function initHydration() {
   $('hydrationEdit').addEventListener('click', () => {
     $('hydrationGoal').hidden = !$('hydrationGoal').hidden;
     $('hydrationEdit').setAttribute('aria-expanded', String(!$('hydrationGoal').hidden));
-    $('hydrationEdit').textContent = t($('hydrationGoal').hidden ? 'Set goal' : 'Done');
+    $('hydrationEdit').querySelector('span').textContent = t($('hydrationGoal').hidden ? 'Set goal' : 'Done'); // the icon stays (one column shows only it)
   });
   // Each field saves on its own; out of range values are put back.
   $('hydrationGoal').addEventListener('change', (e) => {

@@ -152,7 +152,7 @@
     </article>
 
     <article class="card" data-widget="hydration">
-      <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal">Set goal</button></header>
+      <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small compact" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><svg class="btn-icon when-open" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 7"/></svg><span>Set goal</span></button></header>
       <form class="hydration-goal" id="hydrationGoal" hidden>
         <label class="field">Daily target (ml)<input class="text-input" type="number" id="hydrationTarget" min="100" max="10000" step="50"></label>
         <div class="field-row">
@@ -174,14 +174,14 @@
       <div class="hydration-add">
         <button type="button" class="btn primary" id="hydrationAdd1"></button>
         <button type="button" class="btn" id="hydrationAdd2"></button>
-        <button type="button" class="btn quiet" id="hydrationUndo">Undo</button>
+        <button type="button" class="btn quiet compact" id="hydrationUndo"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button>
       </div>
       <div class="hydration-week" id="hydrationWeek"></div>
       <p class="muted hydration-total" id="hydrationWeekTotal"></p>
     </article>
 
     <article class="card" data-widget="diet">
-      <header class="card-head"><h2>Diet</h2><button type="button" class="btn small" id="dietGoalBtn">Set goal</button></header>
+      <header class="card-head"><h2>Diet</h2><button type="button" class="btn small compact" id="dietGoalBtn"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Set goal</span></button></header>
       <div class="diet">
         <div class="diet-today">
           <div class="meter-row"><span class="meter-value" id="dietKcal"></span><span class="muted" id="dietLeft"></span></div>

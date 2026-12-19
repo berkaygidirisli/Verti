@@ -178,6 +178,13 @@ button, input { font: inherit; color: inherit; }
 .pill-dots span + span { margin-left: -3px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.small { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+/* A button with an icon and its text (.compact): the text everywhere, only the icon in a one-column card, where the
+   text doesn't fit beside the card's name (its text stays its name for screen readers). */
+.btn-icon { display: none; flex: none; }
+.card[data-cols="1"] .btn.compact { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; position: relative; }
+.card[data-cols="1"] .btn.compact:not([aria-expanded="true"]) > .btn-icon:not(.when-open), .card[data-cols="1"] .btn.compact[aria-expanded="true"] > .btn-icon.when-open { display: block; } /* open: a check, for Done */
+.card[data-cols="1"] .btn.compact > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.card[data-cols="1"] .btn.compact[aria-expanded="true"] { background: var(--soft); border-color: var(--muted); }
 .icon-btn.small { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; line-height: 1; }
 .pills { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -1065,15 +1072,22 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-info { height: auto; flex: none; }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-controls { margin: 8px 0; }
 
-/* Hydration: 1 block, today and the quick buttons; one column puts "to go" under the amount. */
-.card[data-widget="hydration"][data-blocks="1"] :is(.hydration-week, .hydration-total, #hydrationUndo) { display: none; }
+/* Hydration: 1 block, today and the quick buttons. One column: "Set goal" and Undo are icons, the quick buttons
+   share one line with Undo's place kept beside them (so they don't move when it comes and goes), "to go" goes under
+   the amount, and the week's bars take the rest without the week's sum. */
+.card[data-widget="hydration"][data-blocks="1"] :is(.hydration-week, .hydration-total) { display: none; }
+.card[data-widget="hydration"][data-blocks="1"]:not([data-cols="1"]) #hydrationUndo { display: none; }
 .card[data-widget="hydration"][data-blocks="1"] .hydration-add { margin: 8px 0 0; flex-wrap: nowrap; }
 .card[data-widget="hydration"][data-blocks="1"][data-cols="1"] #hydrationLeft { display: none; } /* the bar shows it */
-.card[data-cols="1"] .hydration-week { min-height: 0; }
-.card[data-widget="hydration"][data-cols="1"] .hydration-total { display: none; } /* one column: the bars without the week's sum */
-.card[data-widget="hydration"][data-cols="1"] .hydration-add .btn:not(#hydrationUndo) { flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+.card[data-cols="1"] .hydration-week { min-height: 0; gap: 5px; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-total { display: none; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-add { flex-wrap: nowrap; gap: 6px; align-items: center; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-add .btn:not(#hydrationUndo) { flex: 1 1 0; min-width: 0; padding-inline: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="hydration"][data-cols="1"] #hydrationUndo[hidden] { display: inline-flex !important; visibility: hidden; } /* over [hidden] */
 .card[data-cols="1"] :is(.hydration-today, .diet-today) > .meter-row .meter-value { font-size: 17px; white-space: nowrap; }
 .card[data-cols="1"] .hydration-today .meter-row { flex-wrap: wrap; column-gap: 8px; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-goal { gap: 8px; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-goal .field-row { gap: 8px; }
 
 /* Subscriptions: 1 block, the monthly total; one column puts the price under the name. */
 .card[data-widget="subscriptions"][data-blocks="1"] .subs { display: none; }

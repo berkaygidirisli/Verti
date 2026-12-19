@@ -662,6 +662,33 @@ test('Hydration: today against the target, this week, quick add, undo and the go
   $('hydrationEdit').click();
 }, once);
 
+// The owner, 2026-12-19: in Turkish "Hedef belirle" ran past the edge of the one-column water card. One column shows
+// the button's icon instead; runs in every language and on both screens.
+test('One column: the water and diet cards keep "Set goal" inside the card, the quick buttons on one line', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  for (const h of [6, 12]) {
+    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'hydration', x: 0, y: 0, w: 1, h }, { id: 'diet', x: 1, y: 0, w: 1, h }] }] } });
+    host('hydration', { target: 2500, sizes: [250, 500], remind: 0, today: 0, canUndo: false, weekStart: todayKey(), week: [0, 0, 0, 0, 0, 0, 0] });
+    await wait(50);
+    for (const id of ['hydrationEdit', 'dietGoalBtn']) {
+      const card = $(id).closest('.card');
+      const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+      eq(card.dataset.cols, '1', `${id}: columns`);
+      ok($(id).getBoundingClientRect().right <= edge + 0.5, `${id} runs past the card's edge at ${h} rows`);
+      ok($(id).textContent.trim().length > 0, `${id} lost its name`);
+    }
+    const [a, b, undo] = ['hydrationAdd1', 'hydrationAdd2', 'hydrationUndo'].map((id) => $(id).getBoundingClientRect());
+    ok(Math.abs(a.top - b.top) < 1 && a.height < 50 && a.height === b.height, `quick buttons not on one line at ${h} rows`);
+    const add = $('hydrationAdd1').parentElement.getBoundingClientRect();
+    ok(undo.width > 0 && undo.right <= add.right + 0.5, `Undo's place isn't kept at ${h} rows`);
+    eq(getComputedStyle($('hydrationUndo')).visibility, 'hidden', 'Undo with nothing to undo');
+    for (const id of ['hydrationAdd1', 'hydrationAdd2']) ok($(id).scrollWidth <= $(id).clientWidth, `${id}'s text is cut at ${h} rows`);
+  }
+  host('layout', { saved: null });
+});
+
 test('Subscriptions: next renewal first, the monthly total per currency, add, edit, delete', () => {
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
   // Started a week ago: the weekly one renews today. Started in a few days: the monthly ones renew then.
