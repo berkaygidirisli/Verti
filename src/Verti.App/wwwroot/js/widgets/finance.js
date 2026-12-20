@@ -99,7 +99,15 @@ function render() {
 
 // ---------- One item: its graph and holdings ----------
 
+/** "Stop following" asks once more first; the question must not wait, answered, for the next item opened. */
+function disarmUnfollow() {
+  const btn = $('finUnfollow');
+  delete btn.dataset.armed;
+  btn.textContent = t('Stop following');
+}
+
 function showDetail(id) {
+  disarmUnfollow();
   open = id;
   history = null;
   $('finMain').hidden = true;
@@ -110,6 +118,7 @@ function showDetail(id) {
 }
 
 function showList() {
+  disarmUnfollow();
   open = null;
   $('finDetail').hidden = true;
   $('finMain').hidden = false;
@@ -350,8 +359,6 @@ $('finUnfollow').addEventListener('click', (e) => {
     Object.assign(btn, { textContent: t('Stop following, and forget what I own?') }).dataset.armed = '1';
     return;
   }
-  delete btn.dataset.armed;
-  btn.textContent = t('Stop following');
   if (bridge.isHosted) bridge.send('deleteFinanceItem', { id: open });
   else setState({ ...state, items: state.items.filter((i) => i.id !== open), holdings: state.holdings.filter((h) => h.item !== open) });
   showList();

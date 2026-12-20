@@ -48,13 +48,16 @@ function monthGrid() {
 
 const weekStart = () => addDays(today, -mondayIndex(today));
 
-/** Dates the month grid and the week strip show, for loading events. */
+/**
+ * Dates to load events for: the month grid and the week strip, and a week more, since the agenda and the clock's
+ * Next line look past them (on a Sunday that ends the month, tomorrow is in neither).
+ */
 export function visibleRange() {
   const { start, cells } = monthGrid();
   const monday = weekStart();
   const end = addDays(start, cells - 1);
   const sunday = addDays(monday, 6);
-  return { from: dayKey(start < monday ? start : monday), to: dayKey(end > sunday ? end : sunday) };
+  return { from: dayKey(start < monday ? start : monday), to: dayKey(addDays(end > sunday ? end : sunday, 7)) };
 }
 
 function renderMonth() {

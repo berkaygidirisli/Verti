@@ -13,7 +13,11 @@ const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 export const isDue = (t, now = new Date()) => !t.done && Boolean(t.remind) && (t.snooze ?? t.remind) <= stamp(now);
 
-/** A repeating reminder's first time after `now`: `remind` plus whole periods (a month from the 31st: the month's last day). */
+/**
+ * A repeating reminder's next time once it is checked off: `remind` plus whole periods (a month from the 31st: the
+ * month's last day), the first one after `now` and at least one on. Checked off before it rang (the 20:00 pills taken
+ * at 19:00), today's is done too and it moves to tomorrow.
+ */
 export function nextReminder(remind, repeat, now) {
   const start = new Date(remind);
   const at = (n) => {
@@ -25,7 +29,7 @@ export function nextReminder(remind, repeat, now) {
     } else d.setDate(d.getDate() + n * (repeat === 'week' ? 7 : 1));
     return d;
   };
-  let n = 0;
+  let n = 1;
   while (at(n) <= now) n++;
   return stamp(at(n));
 }
