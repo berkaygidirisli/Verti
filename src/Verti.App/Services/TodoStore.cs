@@ -105,9 +105,17 @@ public sealed class TodoStore : IDisposable
         return list;
     }
 
-    public void MarkPushed(string id, string googleId, string account, long sent) => Exec(
-        "UPDATE todos SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id",
-        ("$id", id), ("$g", googleId), ("$a", account), ("$sent", sent));
+    /// <summary>False when the row is gone: it was deleted here while the push was on its way.</summary>
+    public bool MarkPushed(string id, string googleId, string account, long sent)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "UPDATE todos SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$g", googleId);
+        cmd.Parameters.AddWithValue("$a", account);
+        cmd.Parameters.AddWithValue("$sent", sent);
+        return cmd.ExecuteNonQuery() > 0;
+    }
 
     public void Purge(string id) => Exec("DELETE FROM todos WHERE id = $id AND deleted = 1", ("$id", id));
 

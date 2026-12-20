@@ -451,6 +451,7 @@
   "Switch account": "Hesap değiştir",
   "Switch to Ember after sunset": "Gün batımından sonra Ember'a geç",
   "Sync failed: {0}": "Eşitleme başarısız: {0}",
+  "Google didn't accept {0} of your changes. They stay on this device.": "Google {0} değişikliğinizi kabul etmedi. Bu cihazda kalıyorlar.",
   "Sync now": "Şimdi eşitle",
   "Syncing…": "Eşitleniyor…",
   "Text": "Yazı",

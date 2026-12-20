@@ -319,6 +319,129 @@ public sealed class EventTests : IDisposable
         store.ApplyRemote("me@example.com", "g1", "Lunch at noon", "2026-12-05", null, null, "");
         Assert.Equal("Brunch", store.Range("2026-12-05", "2026-12-05")[0].Title);
     }
+
+    [Fact]
+    public void OnlyAChangeGoogleWouldSeeQueuesTheEvent()
+    {
+        using var store = new EventStore(_db);
+        store.ApplyRemote("me@example.com", "g1", "Holiday", "2026-12-24", null, null, "");
+        var local = store.Range("2026-12-24", "2026-12-24")[0];
+        store.Save(local with { Early = [1, 7] }); // the early reminders are local
+        store.Save(local with { Early = [1, 7] }); // saved again as it is
+        Assert.Empty(store.Pending("me@example.com"));
+        Assert.Equal([1, 7], store.Range("2026-12-24", "2026-12-24")[0].Early);
+        store.Save(local with { Note = "Pack" });
+        Assert.Single(store.Pending("me@example.com"));
+    }
+
+    [Fact]
+    public void AnEventDeletedWhileItWasOnItsWayIsReported()
+    {
+        using var store = new EventStore(_db);
+        store.Save(new CalendarEvent("e1", "Typo", "2026-12-05", null, null, ""));
+        var p = Assert.Single(store.Pending("me@example.com"));
+        store.Delete("e1"); // Google never had it: gone at once
+        Assert.False(store.MarkPushed("e1", "g1", "me@example.com", p.Dirty)); // so GoogleSync deletes it at Google
+        store.Save(new CalendarEvent("e2", "Kept", "2026-12-05", null, null, ""));
+        Assert.True(store.MarkPushed("e2", "g2", "me@example.com", 1));
+
+        using var todos = new TodoStore(_db);
+        todos.Save(new TodoItem("t1", "Typo", false));
+        todos.Delete("t1");
+        Assert.False(todos.MarkPushed("t1", "g1", "me@example.com", 1));
+    }
+
+    private static Google.Apis.Calendar.v3.Data.EventDateTime Day(string date) => new() { Date = date };
+    private static Google.Apis.Calendar.v3.Data.EventDateTime Time(string local) =>
+        new() { DateTimeDateTimeOffset = new DateTimeOffset(DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture)) };
+
+    private static CalendarEvent Local(Google.Apis.Calendar.v3.Data.Event g)
+    {
+        var x = GoogleSync.ToLocal(g)!.Value;
+        return new CalendarEvent("e1", x.Title, x.Date, x.Start, x.End, x.Note);
+    }
+
+    [Fact]
+    public void AHolidayOfSeveralDaysKeepsItsDaysAtGoogle()
+    {
+        var g = new Google.Apis.Calendar.v3.Data.Event { Summary = "Holiday", Start = Day("2026-12-24"), End = Day("2027-01-03") };
+        GoogleSync.Fill(g, Local(g) with { Title = "Winter holiday" });
+        Assert.Equal(("Winter holiday", "2026-12-24", "2027-01-03"), (g.Summary, g.Start.Date, g.End.Date));
+
+        GoogleSync.Fill(g, Local(g) with { Date = "2026-12-25" }); // moved a day: still ten days
+        Assert.Equal(("2026-12-25", "2027-01-04"), (g.Start.Date, g.End.Date));
+    }
+
+    [Fact]
+    public void AnEventPastMidnightKeepsItsEndAtGoogle()
+    {
+        var g = new Google.Apis.Calendar.v3.Data.Event { Summary = "Party", Start = Time("2026-12-05T22:00"), End = Time("2026-12-06T02:00") };
+        var (start, end) = (g.Start, g.End);
+        var local = Local(g);
+        Assert.Equal(("22:00", null), (local.Start, local.End));
+
+        GoogleSync.Fill(g, local with { Note = "Bring cake" });
+        Assert.Equal("Bring cake", g.Description);
+        Assert.Same(start, g.Start); // untouched: its own time zone stays too
+        Assert.Same(end, g.End);
+
+        GoogleSync.Fill(g, local with { Start = "21:00" }); // an hour earlier: still four hours
+        Assert.Equal(TimeSpan.FromHours(4), g.End.DateTimeDateTimeOffset - g.Start.DateTimeDateTimeOffset);
+
+        GoogleSync.Fill(g, local with { Start = "21:00", End = "23:00" }); // an end typed here is the end
+        Assert.Equal(TimeSpan.FromHours(2), g.End.DateTimeDateTimeOffset - g.Start.DateTimeDateTimeOffset);
+    }
+
+    [Fact]
+    public void ALongDescriptionIsNotCutAtGoogle()
+    {
+        var text = new string('x', 5000);
+        var g = new Google.Apis.Calendar.v3.Data.Event { Summary = "  " + new string('t', 300), Description = text, Start = Time("2026-12-05T10:00"), End = Time("2026-12-05T11:00") };
+        var title = g.Summary;
+        var local = Local(g);
+        Assert.Equal((200, 2000), (local.Title.Length, local.Note.Length));
+
+        GoogleSync.Fill(g, local with { Start = "12:00", End = "13:00" });
+        Assert.Equal(text, g.Description);
+        Assert.Equal(title, g.Summary);
+        Assert.Equal(12, g.Start.DateTimeDateTimeOffset!.Value.ToLocalTime().Hour);
+
+        GoogleSync.Fill(g, local with { Note = "Short now" }); // a note changed here does replace it
+        Assert.Equal("Short now", g.Description);
+    }
+
+    [Fact]
+    public void ANewEventGetsADayOrAnHour()
+    {
+        var day = GoogleSync.Fill(new(), new CalendarEvent("e1", "Day off", "2026-12-05", null, null, "n"));
+        Assert.Equal(("Day off", "n", "2026-12-05", "2026-12-06"), (day.Summary, day.Description, day.Start.Date, day.End.Date));
+        var timed = GoogleSync.Fill(new(), new CalendarEvent("e1", "Call", "2026-12-05", "09:00", null, ""));
+        Assert.Equal(TimeSpan.FromHours(1), timed.End.DateTimeDateTimeOffset - timed.Start.DateTimeDateTimeOffset);
+
+        // All day turned into a time, and back: the other kind of start is gone.
+        GoogleSync.Fill(day, new CalendarEvent("e1", "Day off", "2026-12-05", "09:00", "10:00", "n"));
+        Assert.Null(day.Start.Date);
+        GoogleSync.Fill(day, new CalendarEvent("e1", "Day off", "2026-12-07", null, null, "n"));
+        Assert.Equal(("2026-12-07", "2026-12-08", null), (day.Start.Date, day.End.Date, day.Start.DateTimeDateTimeOffset));
+    }
+
+    [Theory]
+    [InlineData(403, "forbiddenForNonOrganizer", true)]
+    [InlineData(400, "invalid", true)]
+    [InlineData(403, "rateLimitExceeded", false)]   // too many requests: every item would get it, the run ends
+    [InlineData(403, "quotaExceeded", false)]
+    [InlineData(429, "rateLimitExceeded", false)]
+    [InlineData(401, "authError", false)]           // the sign-in ran out
+    [InlineData(500, "backendError", false)]
+    public void OnlyARefusalOfTheItemItselfIsSkipped(int status, string reason, bool refused)
+    {
+        var ex = new Google.GoogleApiException("calendar", "no")
+        {
+            HttpStatusCode = (System.Net.HttpStatusCode)status,
+            Error = new() { Errors = [new() { Reason = reason }] },
+        };
+        Assert.Equal(refused, GoogleSync.IsRefused(ex));
+    }
 }
 
 public sealed class BirthDateTests
@@ -895,6 +1018,26 @@ public sealed class DeviceSyncTests : IDisposable
         {
             Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose();
         }
+    }
+
+    [Fact]
+    public void TheSameAccountSignedInAgainIsNotAnotherAccount()
+    {
+        var before = new GoogleAccount("key-1", "me@example.com");
+        var again = new GoogleAccount("key-2", "me@example.com"); // "Add the account again": a new key
+        Assert.True(DeviceSync.SameAccount("me@example.com", again));
+        Assert.True(DeviceSync.SameAccount("key-1", before));     // a state file from before held the key
+        Assert.False(DeviceSync.SameAccount("me@example.com", new GoogleAccount("key-3", "other@example.com")));
+        Assert.False(DeviceSync.SameAccount(null, again));
+    }
+
+    [Fact]
+    public void AFileNoDeviceWroteForAYearIsNotRead()
+    {
+        var now = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        Assert.False(DeviceSync.IsAbandoned(now.AddDays(-364), now));
+        Assert.True(DeviceSync.IsAbandoned(now.AddDays(-366), now));
+        Assert.False(DeviceSync.IsAbandoned(null, now)); // Drive gave no time: read it, as before
     }
 
     [Fact]

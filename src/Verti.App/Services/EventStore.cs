@@ -50,13 +50,18 @@ public sealed class EventStore : IDisposable
         return list;
     }
 
-    /// <summary>A change made here, in the UI.</summary>
+    /// <summary>
+    /// A change made here, in the UI. Only a change Google would see (title, day, times, note) queues the event for
+    /// Google: the early reminders are local, and a save that changes nothing must not rewrite Google's event.
+    /// </summary>
     public void Save(CalendarEvent e) => Exec("""
         INSERT INTO events (id, title, date, start_time, end_time, note, early, dirty)
         VALUES ($id, $title, $date, $start, $end, $note, $early, 1)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, date = excluded.date,
           start_time = excluded.start_time, end_time = excluded.end_time, note = excluded.note, early = excluded.early,
-          dirty = events.dirty + 1
+          dirty = events.dirty + (events.title IS NOT excluded.title OR events.date IS NOT excluded.date
+            OR events.start_time IS NOT excluded.start_time OR events.end_time IS NOT excluded.end_time
+            OR events.note IS NOT excluded.note)
         """, ("$id", e.Id), ("$title", e.Title), ("$date", e.Date), ("$start", e.Start), ("$end", e.End), ("$note", e.Note),
         ("$early", e.Early is { Length: > 0 } early ? string.Join(",", early) : null));
 
@@ -133,10 +138,18 @@ public sealed class EventStore : IDisposable
         return list;
     }
 
-    /// <summary>Pushed: takes off the edits that were sent, so an edit made during the push still goes next time.</summary>
-    public void MarkPushed(string id, string googleId, string account, long sent) => Exec(
-        "UPDATE events SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id",
-        ("$id", id), ("$g", googleId), ("$a", account), ("$sent", sent));
+    /// <summary>Pushed: takes off the edits that were sent, so an edit made during the push still goes next time.
+    /// False when the row is gone: it was deleted here while the push was on its way.</summary>
+    public bool MarkPushed(string id, string googleId, string account, long sent)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "UPDATE events SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$g", googleId);
+        cmd.Parameters.AddWithValue("$a", account);
+        cmd.Parameters.AddWithValue("$sent", sent);
+        return cmd.ExecuteNonQuery() > 0;
+    }
 
     /// <summary>Google has the delete (or never had the event): drop it for good.</summary>
     public void Purge(string id) => Exec("DELETE FROM events WHERE id = $id AND deleted = 1", ("$id", id));
