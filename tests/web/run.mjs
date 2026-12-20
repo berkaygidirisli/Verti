@@ -106,10 +106,12 @@ async function run({ width, height, query, ratio = 1 }) {
     const loaded = new Promise((done) => waiting.set('Page.loadEventFired', done));
     await call('Page.navigate', { url: `${origin}/tests/${query}${grep ? (query ? '&' : '?') + grep : ''}` });
     await loaded;
+    // The limit's timer is cleared once the tests are done: left running, it kept Node alive for 2 minutes after every run.
+    let limit;
     const result = await Promise.race([
       call('Runtime.evaluate', { expression: 'window.vertiTests', awaitPromise: true, returnByValue: true }),
-      sleep(120_000).then(() => { throw new Error('The tests took over 2 minutes.'); }),
-    ]);
+      new Promise((_, fail) => { limit = setTimeout(() => fail(new Error('The tests took over 2 minutes.')), 120_000); }),
+    ]).finally(() => clearTimeout(limit));
     ws.close();
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return { results: result.result.value, errors };

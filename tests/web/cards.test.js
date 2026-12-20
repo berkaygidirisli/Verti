@@ -958,10 +958,16 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
   host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'todo', x: 0, y: 0, w: 1, h: 12 }, { id: 'plans', x: 1, y: 0, w: 1, h: 12 }] }] } });
   host('todos', { items: Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, text: `To-do number ${i}`, done: false })) });
   host('plans', { items: [{ id: 'p1', title: 'One plan', milestones: [] }] });
-  await wait(150);
+  // No fixed waits here: with them this test failed on and off. The bar is placed, and the thumb moved, when the
+  // browser next draws a frame (scrollbars.js: requestAnimationFrame, the scroll event), and after a new layout the
+  // cards rise into place (app.css: rise), so a position measured too early is 12 px off by the end. How long
+  // either takes depends on the PC and on what else runs: each check waits for its result, up to 3 s.
   const list = $('todoList');
-  const bar = list.parentElement.querySelector(':scope > .vbar');
-  ok(bar && !bar.hidden, 'the long list has no scrollbar');
+  const shown = () => list.parentElement.querySelector(':scope > .vbar:not([hidden])');
+  await until(shown, 'the long list has no scrollbar');
+  const bar = shown();
+  const top = () => bar.getBoundingClientRect().top;
+  for (let i = 0, was = NaN; i < 60 && was !== (was = top()); i++) await wait(50); // until the card stands still
   const thumb = bar.firstElementChild;
   eq(list.offsetWidth - list.clientWidth, 0, "Chromium's own scrollbar still shows");
   const strip = bar.getBoundingClientRect();
@@ -987,8 +993,7 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
   const held = list.scrollTop;
   fire(bar, 'pointermove', x, y + 120, 0);
   eq(list.scrollTop, held, 'after the release the list still follows the pointer');
-  await wait(30);
-  ok(Math.abs(thumb.getBoundingClientRect().top - strip.top - 50) < 2, 'the thumb did not move with the list');
+  await until(() => Math.abs(thumb.getBoundingClientRect().top - strip.top - 50) < 2, 'the thumb did not move with the list');
 
   // A press on the strip's end brings the thumb there: the end of the list.
   fire(bar, 'pointerdown', x, strip.bottom - 2, 1);
@@ -997,13 +1002,11 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
   // The wheel still scrolls the list (as wallpaper it comes from the host).
   const [lx, ly] = mid(box);
   host('wheel', { x: lx * devicePixelRatio, y: ly * devicePixelRatio, delta: 360, horizontal: false });
-  await wait(500);
-  ok(list.scrollHeight - list.clientHeight - list.scrollTop > 100, 'the wheel no longer scrolls the list');
+  await until(() => list.scrollHeight - list.clientHeight - list.scrollTop > 100, 'the wheel no longer scrolls the list');
 
   // A list with nothing out of sight has no bar and keeps its whole width.
   const plans = $('plansList');
   ok(!plans.parentElement.querySelector(':scope > .vbar:not([hidden])'), 'a short list has a scrollbar');
   host('todos', { items: [{ id: 'a', text: 'One', done: false }] });
-  await wait(100);
-  ok(bar.hidden, 'the scrollbar stays when the list got short');
+  await until(() => bar.hidden, 'the scrollbar stays when the list got short');
 });
