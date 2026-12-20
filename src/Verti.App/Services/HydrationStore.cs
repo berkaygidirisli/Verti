@@ -24,7 +24,7 @@ public sealed class HydrationStore : IDisposable
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS drinks (
               id INTEGER PRIMARY KEY,
-              at TEXT NOT NULL, -- local time, yyyy-MM-ddTHH:mm:ss
+              at TEXT NOT NULL, -- local time, yyyy-MM-ddTHH:mm:ss.fff (rows from before: without the .fff)
               ml INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS drinks_at ON drinks (at);
@@ -32,11 +32,19 @@ public sealed class HydrationStore : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    public void Add(DateTime at, int ml) => Exec("INSERT INTO drinks (at, ml) VALUES ($at, $ml)", ("$at", Stamp(at)), ("$ml", ml));
+    /// <summary>
+    /// A drink, with its time to the millisecond: sync between devices tells drinks apart by time and size, so two
+    /// equal ones logged in the same second would otherwise travel as one.
+    /// </summary>
+    public void Add(DateTime at, int ml) => Exec("INSERT INTO drinks (at, ml) VALUES ($at, $ml)",
+        ("$at", at.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture)), ("$ml", ml));
 
-    /// <summary>Removes the last drink of `now`'s day, if there is one.</summary>
+    /// <summary>
+    /// Removes the last drink of `now`'s day, if there is one. The last by time, not by row: a drink that sync brought
+    /// from another device is a newer row, whenever it was drunk.
+    /// </summary>
     public void UndoLast(DateTime now) => Exec(
-        "DELETE FROM drinks WHERE id = (SELECT MAX(id) FROM drinks WHERE at >= $day)", ("$day", Stamp(now.Date)));
+        "DELETE FROM drinks WHERE id = (SELECT id FROM drinks WHERE at >= $day ORDER BY at DESC, id DESC LIMIT 1)", ("$day", Stamp(now.Date)));
 
     /// <summary>The ml drunk on each of `count` days from `from` (a date).</summary>
     public int[] Days(DateTime from, int count)
@@ -110,7 +118,8 @@ public sealed class HydrationStore : IDisposable
     public void Dispose() => _db.Dispose();
 
     private static string Stamp(DateTime t) => t.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
-    private static DateTime Parse(string s) => DateTime.ParseExact(s, s.Length == 10 ? "yyyy-MM-dd" : "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+    private static DateTime Parse(string s) => DateTime.ParseExact(s,
+        s.Length == 10 ? "yyyy-MM-dd" : s.Length == 19 ? "yyyy-MM-ddTHH:mm:ss" : "yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
 
     private void Exec(string sql, params (string Name, object Value)[] args)
     {

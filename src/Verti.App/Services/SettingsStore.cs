@@ -145,7 +145,12 @@ public static class SettingsStore
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Verti: settings unreadable, using defaults. {ex.Message}");
+            // Verti starts with defaults, and the next change saved would write them over the real file: keep a copy
+            // (accounts, folders, themes, hotkeys), and say so in error.log.
+            var kept = FilePath + ".bad";
+            try { File.Copy(FilePath, kept, overwrite: true); }
+            catch (Exception copy) when (copy is IOException or UnauthorizedAccessException) { kept = "(no copy could be made)"; }
+            ErrorLog.Write($"settings.json couldn't be read, so Verti started with default settings. The file as it was: {kept}. {ex.Message}");
         }
         if (File.Exists(FilePath)) return new AppSettings();
         // A new install: the setup shows, in Turkish on a Turkish Windows.

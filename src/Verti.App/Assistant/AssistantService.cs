@@ -32,6 +32,7 @@ public sealed class AssistantService : IDisposable
     private DateTime _lastUse = DateTime.Now;
     private string _state = "idle";
     private int _nextCall;
+    private int _listen; // counts the requests to listen and the cancels: a download that ends looks whether it is still wanted
 
     /// <summary>`post` sends a message to the page; `onUi` runs work on the UI thread (microphone events come from NAudio's).</summary>
     public AssistantService(AppSettings settings, Action<string, object?> post, Action<Action> onUi)
@@ -78,6 +79,7 @@ public sealed class AssistantService : IDisposable
 
     private async void StartListening()
     {
+        var request = ++_listen;
         _lastUse = DateTime.Now;
         _voice.Stop();
         // Whisper first: listening before the model is here would waste what's said.
@@ -87,9 +89,12 @@ public sealed class AssistantService : IDisposable
             try { await Fetch(ModelFiles.Whisper); }
             catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException)
             {
-                Failed(ModelFiles.Whisper, ex);
+                if (request == _listen) Failed(ModelFiles.Whisper, ex);
                 return;
             }
+            // Minutes later: cancelled meanwhile, or asked for again (that request opens the microphone itself). Opening
+            // it now would leave it on with nobody asking, or open it twice and close it once.
+            if (request != _listen) return;
         }
         if (!_mic.Open()) { SetState("idle", Strings.T("No microphone was found.")); return; }
         _recording = new Utterance();
@@ -227,6 +232,7 @@ public sealed class AssistantService : IDisposable
     /// <summary>Stops whatever runs: a recording, a request, the voice.</summary>
     public void Cancel()
     {
+        _listen++;
         _work?.Cancel();
         _work = null;
         StopRecording();

@@ -99,7 +99,8 @@
     <!-- The web UI is served to WebView2 from the output folder via a virtual host. -->
     <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- What the assistant's AI model is told about Verti (its system prompt). -->
-    <Content Include="assistant\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Only the guide: Windows takes assistant\ and Assistant\ for one folder, so a wildcard ships the C# sources too. -->
+    <Content Include="assistant\GUIDE.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

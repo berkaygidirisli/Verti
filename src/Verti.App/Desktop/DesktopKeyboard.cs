@@ -72,7 +72,8 @@ internal sealed class DesktopKeyboard : IDisposable
         bool Held(int key) => Win32.GetAsyncKeyState(key) < 0;
         var ctrl = Held(0x11);
         var alt = Held(0x12);
-        if (vk is >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 || Held(0x5B) || Held(0x5C) || alt && !ctrl)
+        if (vk is >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 || Held(0x5B) || Held(0x5C) || alt && !ctrl
+            || StaysWithWindows(vk, ctrl))
             return Win32.CallNextHookEx(_hook, code, wParam, lParam);
 
         if (ctrl && !alt) // Ctrl alone (Ctrl + Alt is AltGr, which makes characters)
@@ -106,6 +107,15 @@ internal sealed class DesktopKeyboard : IDisposable
             Win32.PostMessage(Target, Win32.WM_KEYUP, (IntPtr)vk, keyLParam | unchecked((IntPtr)0xC0000000));
         return 1; // the desktop doesn't get it (it would select icons by name)
     }
+
+    /// <summary>
+    /// Keys a text field has no use for and Windows (or another program) does: PrintScreen, Num Lock and Scroll Lock,
+    /// Sleep, the browser, volume, media and app keys, and with Ctrl held Escape (Ctrl + Esc opens Start,
+    /// Ctrl + Shift + Esc Task Manager). The other Ctrl shortcuts are still kept from the desktop, which would act on
+    /// them (Ctrl + D deletes the selected icon, Ctrl + Shift + N makes a folder).
+    /// </summary>
+    internal static bool StaysWithWindows(uint vk, bool ctrl) =>
+        vk is 0x2C or 0x90 or 0x91 or 0x5F or >= 0xA6 and <= 0xB7 || ctrl && vk == 0x1B;
 
     /// <summary>
     /// An accent key's character with the next one, as Windows would: ^ then a → â, ^ then space → ^, ^ then x → ^x.

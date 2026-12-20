@@ -156,8 +156,26 @@ public partial class MainWindow : Window
             _paused = paused;
             Post("paused", new { active = paused });
         }
-        if (!_paused) Post("stats", _stats.Sample());
+        if (!_paused) SendStats();
         ReattachIfLost();
+    }
+
+    internal static bool IsOwnPage(string? source) =>
+        Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Equals("verti.local", StringComparison.OrdinalIgnoreCase);
+
+    private bool _sampling;
+
+    /// <summary>
+    /// Samples off the UI thread (listing every process takes a while, every 2 s, on the thread that also passes the
+    /// mouse on) and posts the result. One at a time: the sampler keeps the last sample to compare with.
+    /// </summary>
+    private async void SendStats()
+    {
+        if (_sampling) return;
+        _sampling = true;
+        try { Post("stats", await Task.Run(_stats.Sample)); }
+        catch (Exception ex) { ErrorLog.Write(ex); }
+        finally { _sampling = false; }
     }
 
     /// <summary>
@@ -707,8 +725,8 @@ public partial class MainWindow : Window
     private async void FillCoinHistory(FinanceItem coin)
     {
         var today = DateTime.Today;
-        foreach (var (day, price) in await FinanceService.CoinHistory(coin.Code))
-            if (day < today && _finance.Has(coin.Id)) _finance.SetPrice(coin.Id, day, price, null, day);
+        var history = await FinanceService.CoinHistory(coin.Code);
+        if (_finance.Has(coin.Id)) _finance.SetPrices(coin.Id, history.Where(p => p.Day < today).Select(p => (p.Day, p.Price)));
         Post("finance", _finance.State(_financeError));
     }
 
@@ -792,6 +810,9 @@ public partial class MainWindow : Window
 
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        // Only Verti's own page gives orders (save settings, set the clipboard, keep a key, quit): not a frame from
+        // elsewhere, such as YouTube's player.
+        if (!IsOwnPage(e.Source)) return;
         using var doc = JsonDocument.Parse(e.WebMessageAsJson);
         var root = doc.RootElement;
         var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
@@ -802,7 +823,7 @@ public partial class MainWindow : Window
             case "ready":
                 Post("settings", SettingsMessage());
                 Post("mode", new { edit = _editMode, attach = AttachForUi });
-                Post("stats", _stats.Sample());
+                SendStats();
                 Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
                 Post("google", _google.State());
                 _google.SyncNow();
