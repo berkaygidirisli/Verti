@@ -20,6 +20,7 @@ let shuffle = false;
 let lastIndex = -1;    // playlist position of the song playing, for "repeat this song"
 let userSkip = false;  // next / previous was pressed, so a change of song is wanted
 let failures = 0;      // songs skipped in a row because they can't play
+let endTimer = 0;      // the check that the player went on after a song ended
 let api = null;
 
 function loadApi() {
@@ -124,6 +125,16 @@ function onPlayerState(e) {
     userSkip = false;
     failures = 0;
     document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'youtube' })); // My music pauses (local-music.js)
+  }
+  // The player should go on to the next song by itself when one ends, and sometimes doesn't (owner, 2026-12-21):
+  // if it is still at the end a moment later, send it on. After the list's last song this does nothing unless it repeats.
+  clearTimeout(endTimer);
+  if (e.data === window.YT.PlayerState.ENDED) {
+    endTimer = setTimeout(() => {
+      if (player.getPlayerState() !== window.YT.PlayerState.ENDED) return;
+      if (repeat === 'track' && lastIndex >= 0) player.playVideoAt(lastIndex);
+      else { userSkip = true; player.nextVideo(); }
+    }, 1500);
   }
   render();
 }
