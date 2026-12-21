@@ -62,7 +62,8 @@ function render() {
     ? t('Per month: {0}', Object.entries(totals).map(([c, v]) => money(v, c)).join(' + ')) : '';
   $('subsEmpty').hidden = items.length > 0;
   // The 1-block card has no list: it names the next renewal under the total (app.css).
-  $('subsNext').textContent = rows.length ? `${rows[0].s.name} · ${whenText(rows[0].next, today)}` : '';
+  // Two parts: beside the Settings button the line has to stay one line, and it is the name that gives way.
+  $('subsNext').replaceChildren(...(rows.length ? [rows[0].s.name, ` · ${whenText(rows[0].next, today)}`] : []).map((text) => Object.assign(document.createElement('span'), { textContent: text })));
   $('subsNext').classList.toggle('soon', rows.length > 0 && rows[0].next - noon(today) <= 3 * 864e5);
 
   $('subsList').replaceChildren(...rows.map(({ s, next }) => {

@@ -1160,6 +1160,11 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .subs-next { display: none; margin: 0; }
 .subs-next.soon { color: var(--accent); font-weight: 500; }
 .card[data-widget="subscriptions"][data-blocks="1"] .subs-next:not(:empty) { display: block; }
+/* Beside the Settings button the header takes two lines in one column: the renewal keeps to one line (its name
+   gives way), so it isn't cut at the card's edge. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-next:not(:empty) { display: flex; white-space: pre; }
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-next > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-next > :last-child { flex: none; }
 
 /* This PC and the home server: 1 block, the meters without drives or lists, closer together (the server, which has
    no GPU line, adds its fullest drive); one column puts the drives under each other, each on one line, and lists
