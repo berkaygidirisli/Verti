@@ -664,6 +664,31 @@ test('YouTube tab: connect step, then the playlists', () => {
   $('tabBrowser').click();
 }, once);
 
+// The check of 2026-12-21: at 2 × 3 the YouTube tab kept the player at the left while its details took their full
+// width, so the playlist and the buttons ran out of the card's right edge.
+test('YouTube tab at 3 blocks: the player above, the playlist and buttons inside the card', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  if (g.cols < 2 || g.rows < 18) return;
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 2, h: 18 }] }] } });
+  host('youtube', { configured: true, account: 'me@example.com', connected: true, connecting: false, busy: false, error: null,
+    playlists: [{ id: 'a', title: 'Liked videos', count: null }, { id: 'b', title: 'A playlist with a rather long name that goes on', count: 120 }] });
+  $('tabYoutube').click();
+  await wait(80);
+  const card = $('tabYoutube').closest('.card');
+  const box = card.getBoundingClientRect();
+  const player = card.querySelector('.yt-player').getBoundingClientRect();
+  ok(player.width >= 200 && player.height >= 200, `the player is ${player.width} × ${player.height}`);
+  for (const el of $('musicYoutube').querySelectorAll('button, .yt-playlist, .music-controls, .music-volume')) {
+    if (!el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    ok(r.right <= box.right - 1 && r.bottom <= box.bottom - 1 && r.top >= player.bottom - 1, `${el.id || el.className} is out of the card or beside the player`);
+  }
+  $('tabBrowser').click();
+  host('layout', { saved: null });
+});
+
 test('Hydration: today against the target, this week, quick add, undo and the goal', () => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -724,31 +749,6 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
     eq(getComputedStyle($('hydrationUndo')).visibility, 'hidden', 'Undo with nothing to undo');
     for (const id of ['hydrationAdd1', 'hydrationAdd2']) ok($(id).scrollWidth <= $(id).clientWidth, `${id}'s text is cut at ${h} rows`);
   }
-  host('layout', { saved: null });
-});
-
-// The check of 2026-12-21: at 2 × 3 the YouTube tab kept the player at the left while its details took their full
-// width, so the playlist and the buttons ran out of the card's right edge.
-test('YouTube tab at 3 blocks: the player above, the playlist and buttons inside the card', async () => {
-  const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
-  if (g.cols < 2 || g.rows < 18) return;
-  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 2, h: 18 }] }] } });
-  host('youtube', { configured: true, account: 'me@example.com', connected: true, connecting: false, busy: false, error: null,
-    playlists: [{ id: 'a', title: 'Liked videos', count: null }, { id: 'b', title: 'A playlist with a rather long name that goes on', count: 120 }] });
-  $('tabYoutube').click();
-  await wait(80);
-  const card = $('tabYoutube').closest('.card');
-  const box = card.getBoundingClientRect();
-  const player = card.querySelector('.yt-player').getBoundingClientRect();
-  ok(player.width >= 200 && player.height >= 200, `the player is ${player.width} × ${player.height}`);
-  for (const el of $('musicYoutube').querySelectorAll('button, .yt-playlist, .music-controls, .music-volume')) {
-    if (!el.getClientRects().length) continue;
-    const r = el.getBoundingClientRect();
-    ok(r.right <= box.right - 1 && r.bottom <= box.bottom - 1 && r.top >= player.bottom - 1, `${el.id || el.className} is out of the card or beside the player`);
-  }
-  $('tabBrowser').click();
   host('layout', { saved: null });
 });
 
