@@ -151,13 +151,25 @@ document.addEventListener('pointermove', (e) => {
   }
 });
 
+// The agenda's header on another day: the longest form of the date that leaves the buttons their room, down to
+// "2 Oca" in a one-column card (the owner, 2026-12-21: "2 Ocak Cumartesi" pushed the buttons out of the card).
+const DATE_FORMS = [{ weekday: 'long', day: 'numeric', month: 'long' }, { weekday: 'short', day: 'numeric', month: 'short' }, { day: 'numeric', month: 'short' }];
+function fitAgendaTitle() {
+  const title = $('agendaTitle');
+  if (selected === dayKey(today)) { title.textContent = t('Today'); return; }
+  for (const form of DATE_FORMS) {
+    title.textContent = fromKey(selected).toLocaleDateString(locale, form);
+    if (title.scrollWidth <= title.clientWidth) break; // also when the card isn't on screen (both 0): the long form
+  }
+}
+
 function renderAgenda() {
   const isToday = selected === dayKey(today);
-  $('agendaTitle').textContent = isToday
-    ? t('Today')
-    : fromKey(selected).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : $('agendaTitle').textContent));
+  $('addEvent').setAttribute('aria-label', t('Add an event on {0}', isToday ? t('today') : fromKey(selected).toLocaleDateString(locale, DATE_FORMS[0])));
   $('agendaToday').hidden = isToday && month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth();
+  // With "Today" in the header, one column has no room for two buttons with text: they show their icons (app.css).
+  for (const id of ['agendaToday', 'addEvent']) $(id).classList.toggle('compact', !$('agendaToday').hidden);
+  fitAgendaTitle(); // after the buttons: they come first
   // The highlighted Next line at the top (next.js) is about now: only on today (app.css).
   $('agendaTitle').closest('.card').classList.toggle('other-day', !isToday);
   const list = eventsOn(selected);
@@ -233,6 +245,13 @@ export function initCalendar(options) {
     clearTimeout(idle);
     idle = setTimeout(() => (document.querySelector('dialog[open]') ? backSoon() : showToday(new Date())), 60_000);
   };
+  // The card got another size (layout mode, Size, another screen): the date may fit in another form now.
+  let headWidth = 0;
+  new ResizeObserver(([entry]) => {
+    if (Math.abs(entry.contentRect.width - headWidth) < 1) return;
+    headWidth = entry.contentRect.width;
+    fitAgendaTitle();
+  }).observe($('agendaTitle').parentElement);
   $('agendaToday').addEventListener('click', () => { clearTimeout(idle); showToday(new Date()); });
   document.addEventListener('clock24', render);
   $('calPrev').addEventListener('click', () => step(-1));

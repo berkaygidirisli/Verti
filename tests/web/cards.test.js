@@ -727,6 +727,40 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   host('layout', { saved: null });
 });
 
+// The owner, 2026-12-21: in Turkish the agenda on another day ("2 Ocak Cumartesi") pushed "Bugün" and "+ Ekle" out of
+// the one-column card. The date takes the longest form that fits, and one column shows the buttons' icons; runs in every language, on both screens.
+test('One column: the agenda on another day keeps its date and both buttons inside the card', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const card = $('agendaTitle').closest('.card');
+  const days = [...$('calGrid').querySelectorAll('[data-date]')].filter((c) => c.dataset.date !== todayKey());
+  for (const [w, h, x] of [[1, 6, 0], [1, 12, 0], [1, 6, g.cols - 1], [2, 12, 0]]) { // the last 1 × 1 is by the Settings button
+    if (w > g.cols) continue;
+    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'today', x, y: 0, w, h }] }] } });
+    await wait(50);
+    eq(card.dataset.cols, String(w), 'columns');
+    const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+    for (const day of days.slice(0, 14)) { // two weeks: every weekday, short and long day numbers
+      day.click();
+      const title = $('agendaTitle');
+      const where = `${day.dataset.date} at ${w} × ${h / 6}${x ? ' by the Settings button' : ''}`;
+      ok(!$('agendaToday').hidden && title.textContent.trim().length > 0, `${where}: no way back or no date`);
+      ok(title.scrollWidth <= title.clientWidth + 1, `${where}: the date "${title.textContent}" is cut`);
+      for (const id of ['agendaToday', 'addEvent']) {
+        const b = $(id).getBoundingClientRect();
+        const a = title.getBoundingClientRect();
+        ok(b.width > 0 && b.right <= edge + 0.5, `${where}: ${id} runs past the card's edge`);
+        ok(!(a.right > b.left + 1 && b.right > a.left && a.bottom > b.top && b.bottom > a.top), `${where}: the date runs into ${id}`);
+        ok($(id).textContent.trim().length > 0 && $(id).scrollWidth <= $(id).clientWidth + 1, `${where}: ${id} lost its name or is cut`);
+      }
+    }
+  }
+  $('agendaToday').click();
+  ok($('agendaToday').hidden && !$('addEvent').classList.contains('compact'), 'back on today: "+ Add" with its text');
+  host('layout', { saved: null });
+});
+
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');
