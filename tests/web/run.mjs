@@ -102,6 +102,9 @@ async function run({ width, height, query, ratio = 1 }) {
     await call('Runtime.enable');
     await call('Page.enable');
     // The page gets exactly the monitor's size, as Verti's window does (the headless window's frame takes some).
+    // The tests look at animations, so the test machine's own "reduce motion" must not reach the page: a Windows
+    // server has animations off, and the page follows that by default (Follow reduce motion).
+    await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: ratio, mobile: false });
     const loaded = new Promise((done) => waiting.set('Page.loadEventFired', done));
     await call('Page.navigate', { url: `${origin}/tests/${query}${grep ? (query ? '&' : '?') + grep : ''}` });
