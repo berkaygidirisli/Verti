@@ -1274,3 +1274,23 @@ public sealed class DeviceSyncTests : IDisposable
         Assert.True(index.All(p => back[p.Key].At == p.Value.At && DeviceSyncData.Same(back[p.Key].D, p.Value.D)));
     }
 }
+
+public class DesktopWallpaperTests
+{
+    [Fact]
+    public void AWallpaperWhoseFileIsGoneIsShownFromWindowsCopy()
+    {
+        var dir = Directory.CreateTempSubdirectory("verti-wallpaper-").FullName;
+        try
+        {
+            var file = Path.Combine(dir, "picture.jpg");
+            var copy = Path.Combine(dir, "TranscodedWallpaper");
+            Assert.Null(DesktopWallpaper.Existing(file, copy));
+            File.WriteAllText(copy, "x");
+            Assert.Equal(copy, DesktopWallpaper.Existing(file, copy));
+            File.WriteAllText(file, "x");
+            Assert.Equal(file, DesktopWallpaper.Existing(file, copy));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
