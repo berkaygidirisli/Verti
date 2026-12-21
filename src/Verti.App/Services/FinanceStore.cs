@@ -20,7 +20,6 @@ public sealed record DayPrice(string Date, double Price, double? Change, string 
 /// </summary>
 public sealed partial class FinanceStore : IDisposable
 {
-    public static readonly string[] Kinds = ["currency", "gold", "crypto", "fund"];
     /// <summary>Truncgil's names for the gold the card offers.</summary>
     public static readonly string[] Golds = ["gram-altin", "ceyrek-altin", "yarim-altin", "tam-altin", "cumhuriyet-altini"];
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Verti.Desktop;
 using Verti.Services;
 
@@ -157,6 +158,12 @@ public sealed class MediaNameTests
     [InlineData("MSEdge", "Edge")]
     [InlineData("Brave.DB32KZSFNC2IPUHHKYCRROBXSU", "Brave")]
     public void NamesThePlayer(string aumid, string name) => Assert.Equal(name, MediaService.AppName(aumid));
+
+    [Theory]
+    [InlineData("msedgewebview2.exe", "msedgewebview2")] // Verti's own sound, not the Edge browser's
+    [InlineData("MSEdge", "msedge")]
+    [InlineData("Brave.DB32KZSFNC2IPUHHKYCRROBXSU", "brave")]
+    public void FindsThePlayersProcess(string aumid, string process) => Assert.Equal(process, MediaService.ProcessOf(aumid));
 
     private static string? Pick(string? shown, string[] sessions, string[] playing, string? current) =>
         MediaService.Pick(shown, sessions, playing, () => current);
@@ -1144,6 +1151,89 @@ public sealed class DeviceSyncTests : IDisposable
         {
             Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose();
         }
+    }
+
+    [Fact]
+    public void EachAccountKeepsItsOwnStateSoSwitchingBackDoesNotStartOver()
+    {
+        var dir = Directory.CreateTempSubdirectory("verti-test-").FullName;
+        try
+        {
+            var (first, second) = (new GoogleAccount("key-1", "Me@Example.com"), new GoogleAccount("key-2", "other@example.com"));
+            var fresh = DeviceSync.LoadState(dir, first);
+            Assert.False(fresh.Synced);
+            fresh.Index["plans/a"] = new(5, new JsonObject { ["title"] = "A" });
+            DeviceSync.SaveState(dir, fresh with { Synced = true });
+
+            var other = DeviceSync.LoadState(dir, second); // the second account: its own, empty set, on the same device
+            Assert.Equal(fresh.Device, other.Device);
+            Assert.False(other.Synced);
+            Assert.Empty(other.Index);
+            DeviceSync.SaveState(dir, other with { Synced = true });
+
+            var back = DeviceSync.LoadState(dir, new GoogleAccount("key-3", "me@example.com")); // back, even signed in anew
+            Assert.True(back.Synced);
+            Assert.Equal(5, back.Index["plans/a"].At);
+            Assert.Equal(fresh.Device, back.Device);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void TheOneStateFileOfBeforeMovesToItsAccount()
+    {
+        var dir = Directory.CreateTempSubdirectory("verti-test-").FullName;
+        try
+        {
+            var legacy = Path.Combine(dir, "device-sync.json");
+            File.WriteAllText(legacy, """{"device":"d1","account":"me@example.com","synced":true,"records":{"plans/a":{"at":5,"d":{"title":"A"}}}}""");
+            var other = DeviceSync.LoadState(dir, new GoogleAccount("k", "other@example.com"));
+            Assert.Equal(("d1", false, 0), (other.Device, other.Synced, other.Index.Count)); // the device id is kept, the records aren't the other account's
+            DeviceSync.SaveState(dir, other);
+            Assert.True(File.Exists(legacy)); // still there for its own account
+
+            var mine = DeviceSync.LoadState(dir, new GoogleAccount("k2", "me@example.com"));
+            Assert.Equal(("d1", true, 1), (mine.Device, mine.Synced, mine.Index.Count));
+            DeviceSync.SaveState(dir, mine);
+            Assert.False(File.Exists(legacy));
+            Assert.Single(DeviceSync.LoadState(dir, new GoogleAccount("k2", "me@example.com")).Index);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void DailyRowsStopCarryingAfterAboutAYearWithoutBeingDeleted()
+    {
+        using var pc = new Device("pc", _pc);
+        using var laptop = new Device("laptop", _laptop);
+        pc.Water.Add(new DateTime(2025, 3, 1, 8, 0, 0), 250);
+        pc.Water.Add(new DateTime(2026, 12, 10, 8, 0, 0), 300);
+        const string old = "drinks/2025-03-01T08:00:00.000|250", recent = "drinks/2026-12-10T08:00:00.000|300";
+
+        // While the old drink was young it was in the index (and in the laptop's, which never updated Verti).
+        var before = new DateTime(2025, 6, 1);
+        DeviceSyncData.Record(pc.Index, DeviceSyncData.Collect(pc.Db, pc.Settings, before), 10, true, false);
+        Assert.Contains(old, pc.Index.Keys);
+        var stale = new Dictionary<string, SyncEntry> { [old] = new(10, new JsonObject()), ["drinks/2025-02-01T08:00:00.000|100"] = new(10, new JsonObject()) };
+
+        var today = new DateTime(2026, 12, 15);
+        var local = DeviceSyncData.Collect(pc.Db, pc.Settings, today);
+        Assert.DoesNotContain(old, local.Keys);
+        Assert.Contains(recent, local.Keys);
+        DeviceSyncData.DropAged(pc.Index, today);
+        DeviceSyncData.Record(pc.Index, local, 20, false, false);
+        Assert.DoesNotContain(old, pc.Index.Keys); // gone from what is synced, and not as a deletion
+        Assert.Empty(DeviceSyncData.Merge(pc.Index, "pc", [("laptop", stale)], today)); // an old file's old rows don't come back in
+        Assert.DoesNotContain(old, pc.Index.Keys);
+
+        // The laptop, syncing the same day, isn't told to delete anything, and both drinks are still on the PC.
+        DeviceSyncData.Record(laptop.Index, DeviceSyncData.Collect(laptop.Db, laptop.Settings, today), 30, true, true);
+        var changes = DeviceSyncData.Merge(laptop.Index, "laptop", [("pc", pc.Index)], today);
+        Assert.DoesNotContain(changes, c => c.Value is null);
+        Assert.Contains(recent, changes.Keys);
+        using var count = pc.Db.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM drinks";
+        Assert.Equal(2L, count.ExecuteScalar());
     }
 
     [Fact]

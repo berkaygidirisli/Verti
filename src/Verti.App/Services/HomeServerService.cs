@@ -137,7 +137,8 @@ public sealed class HomeServerService
                 .OrderByDescending(x => x.Status == "running").ThenByDescending(x => x.Cpu).ThenBy(x => x.Name)
                 .Select(x => (object)new { name = x.Name, status = x.Status, cpu = Math.Round(x.Cpu, 1) }).ToList();
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException) { return null; }
+        // A slow Docker answer (a timeout) too: the containers are optional, the rest of the server was read.
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException) { return null; }
     }
 
     private static string? Text(JsonElement e, string name) =>

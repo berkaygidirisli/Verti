@@ -115,7 +115,7 @@ function load(play) {
   if (play) audio.play().catch(() => {}); // a song that can't play reports an error, which moves on
   save();
   render();
-  renderList();
+  if (!$('localLibrary').hidden) renderList(); // a hidden list is drawn when it is shown; no sort of the whole library per song
   if ('mediaSession' in navigator) {
     const art = artUrl(track.url);
     navigator.mediaSession.metadata = new MediaMetadata({

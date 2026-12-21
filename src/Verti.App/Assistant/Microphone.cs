@@ -15,6 +15,9 @@ public sealed class Microphone : IDisposable
     private int _users;
     private readonly Lock _lock = new();
 
+    /// <summary>Whether Windows has any recording device now.</summary>
+    public static bool Any => WaveIn.DeviceCount > 0;
+
     public event Action<short[]>? Samples;
     /// <summary>The microphone stopped by itself (unplugged, taken away by Windows).</summary>
     public event Action<string>? Failed;
@@ -56,14 +59,11 @@ public sealed class Microphone : IDisposable
         }
     }
 
-    private void OnData(object? sender, WaveInEventArgs e)
-    {
-        var samples = new short[e.BytesRecorded / 2];
-        Buffer.BlockCopy(e.Buffer, 0, samples, 0, samples.Length * 2);
-        Samples?.Invoke(samples);
-    }
-
-    public void Dispose()
+    /// <summary>
+    /// After `Failed`: lets the dead device go and forgets its users, so the next `Open` starts a microphone again.
+    /// Without it a user that never closed (the wake word) would keep the count up and nothing would ever reopen it.
+    /// </summary>
+    public void Reset()
     {
         lock (_lock)
         {
@@ -72,6 +72,15 @@ public sealed class Microphone : IDisposable
             _wave = null;
         }
     }
+
+    private void OnData(object? sender, WaveInEventArgs e)
+    {
+        var samples = new short[e.BytesRecorded / 2];
+        Buffer.BlockCopy(e.Buffer, 0, samples, 0, samples.Length * 2);
+        Samples?.Invoke(samples);
+    }
+
+    public void Dispose() => Reset();
 }
 
 /// <summary>

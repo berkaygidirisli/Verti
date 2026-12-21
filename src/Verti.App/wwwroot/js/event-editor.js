@@ -58,7 +58,7 @@ form.addEventListener('submit', (e) => {
   const error =
     !title ? t('Give the event a title.') :
     !f.date.value ? t('Pick a date.') :
-    !allDay && !start ? 'Pick a start time, or tick All day.' :
+    !allDay && !start ? t('Pick a start time, or tick All day.') :
     end && end <= start ? t('The end time has to be after the start time.') : '';
   $('eventError').textContent = error;
   if (error) return;
