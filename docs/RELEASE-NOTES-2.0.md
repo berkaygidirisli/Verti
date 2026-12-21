@@ -24,7 +24,7 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 - The grid takes the columns and blocks whose tiles are closest to the size the cards are drawn for, and the tiles
   use the whole screen less a 28 px edge. Card contents scale with the tile (88% to 125%), so a card looks the same
   at any Windows scaling and Size.
-- Each card has fixed sizes, each drawn to be filled. One-column cards show whole rows and say how many more there are.
+- Each card has fixed sizes, each drawn to be filled.
 - Verti's own scrollbars: wide enough to press and drag on the wallpaper.
 - Text and buttons no longer leave their cards in Turkish or English at any size.
 

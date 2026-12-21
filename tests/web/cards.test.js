@@ -741,10 +741,8 @@ test('YouTube tab: connect step, then the playlists', () => {
   $('tabBrowser').click();
 }, once);
 
-// The check of 2026-12-21: at 2 × 3 the YouTube tab kept the player at the left while its details took their full
-// width, so the playlist and the buttons ran out of the card's right edge.
-test('YouTube tab at 3 blocks: the player above, the playlist and buttons inside the card', async () => {
-  const grid = document.querySelector('.grid');
+// The music card has no 2 × 3 since 2026-12-21 (owner): one saved at it comes back at 2 × 2, its YouTube tab inside it.
+test('A music card saved at 2 × 3 takes 2 × 2, the YouTube tab inside the card', async () => {
   const g = gridNow();
   if (g.cols < 2 || g.rows < 18) return;
   host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 2, h: 18 }] }] } });
@@ -753,13 +751,14 @@ test('YouTube tab at 3 blocks: the player above, the playlist and buttons inside
   $('tabYoutube').click();
   await wait(80);
   const card = $('tabYoutube').closest('.card');
+  eq([card.dataset.cols, card.dataset.blocks], ['2', '2'], 'size');
   const box = card.getBoundingClientRect();
   const player = card.querySelector('.yt-player').getBoundingClientRect();
   ok(player.width >= 200 && player.height >= 200, `the player is ${player.width} × ${player.height}`);
   for (const el of $('musicYoutube').querySelectorAll('button, .yt-playlist, .music-controls, .music-volume')) {
     if (!el.getClientRects().length) continue;
     const r = el.getBoundingClientRect();
-    ok(r.right <= box.right - 1 && r.bottom <= box.bottom - 1 && r.top >= player.bottom - 1, `${el.id || el.className} is out of the card or beside the player`);
+    ok(r.right <= box.right - 1 && r.bottom <= box.bottom - 1, `${el.id || el.className} is out of the card`);
   }
   $('tabBrowser').click();
   host('layout', { saved: null });
@@ -1243,17 +1242,18 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
 });
 
 // M3 (2026-12-21): a list of rows ends on a whole row, with a line that counts the rest; it still scrolls.
-/** Scrolls a trimmed list down in steps, as the wheel does: its last row comes into sight whole and nothing is left to count. */
+/** Scrolls a list down in steps, as the wheel does: its last row comes into sight whole. */
 async function toTheEnd(id, list) {
   for (let n = 0; n < 40; n++) { list.scrollTop += 60; await wait(20); }
   await wait(60);
   const box = list.getBoundingClientRect();
   const last = [...list.children].filter((r) => r.getClientRects().length).at(-1).getBoundingClientRect();
   ok(last.bottom <= box.bottom + 1.5, `${id}: the last row ends ${Math.round(last.bottom - box.bottom)}px below the list at the end of its scroll`);
-  ok(list.nextElementSibling.classList.contains('none'), `${id}: still counts more at the end`);
 }
 
-test('Lists of rows end on a whole row and say how many more there are', async () => {
+// The owner, 2026-12-21: no unused space at a card's foot. A list longer than its room takes all of it (the row it
+// cuts fades, which says there is more), and scrolls to its last row.
+test('A long list fills its room in the card and scrolls to its last row', async () => {
   const g = gridNow();
   if (g.rows < 12) return;
   const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
@@ -1262,47 +1262,34 @@ test('Lists of rows end on a whole row and say how many more there are', async (
   host('todos', { items: many(12, (i) => ({ id: `w${i}`, text: i % 3 ? `Task ${i}` : `A task with a name long enough to wrap ${i}`, done: false, remind: null, repeat: 'none', snooze: null })) });
   host('events', { from: key, to: key, items: many(9, (i) => ({ id: `we${i}`, title: `Event ${i}`, date: key, start: `${String(8 + i).padStart(2, '0')}:00`, end: null, note: '', early: [] })) });
   host('subscriptions', { items: many(8, (i) => ({ id: `ws${i}`, name: `Service ${i}`, price: 10 + i, currency: 'TRY', period: 'month', start: key })) });
-  const ids = ['today', 'todo', 'subscriptions'].slice(0, g.cols);
-  host('layout', { saved: { page: 0, grid: g, pages: [{ items: ids.map((id, x) => ({ id, x, y: 0, w: 1, h: 12 })) }] } });
-  for (const id of ids) {
-    const card = document.querySelector(`.card[data-widget="${id}"]`);
-    const list = card.querySelector(':scope > :is(.agenda, .todo-list, .subs)');
-    list.scrollTop = 0; // an earlier test may have left it scrolled
-    await wait(150);
-    const more = list.nextElementSibling;
-    ok(more?.classList.contains('list-more') && !more.hidden && /\d/.test(more.textContent), `${id}: no line that counts the rest`);
-    const box = list.getBoundingClientRect();
-    const rows = [...list.children].filter((r) => r.getClientRects().length).map((r) => r.getBoundingClientRect());
-    const cut = rows.filter((r) => r.top < box.bottom - 1 && r.bottom > box.bottom + 1.5);
-    eq(cut.length, 0, `${id}: rows cut by the list's end`);
-    ok(rows.some((r) => r.bottom <= box.bottom + 1.5), `${id}: no whole row shown`);
-    ok(more.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom, `${id}: the line is out of the card`);
-    ok(!list.classList.contains('more-below'), `${id}: faded at its top`);
-    list.scrollTop = 30;
-    await wait(60);
-    ok(list.scrollTop > 0, `${id}: the list no longer scrolls`);
-    await toTheEnd(id, list);
-    list.scrollTop = 0;
-  }
-  // Each of them at 2 × 2, as the owner has the finance and subscriptions cards: the last row can be reached.
-  if (g.cols >= 2) {
-    host('finance', { items: many(7, (i) => ({ id: `crypto:c${i}`, kind: 'crypto', code: `c${i}`, name: `Coin ${i}`, price: 100 + i, change: i - 3, date: key, at: `${key}T10:00` })), holdings: [], error: null });
-    host('plans', { items: many(7, (i) => ({ id: `wp${i}`, title: `Plan ${i}`, milestones: [{ id: `wm${i}`, text: 'A step', done: false }] })) });
+  host('finance', { items: many(7, (i) => ({ id: `crypto:c${i}`, kind: 'crypto', code: `c${i}`, name: `Coin ${i}`, price: 100 + i, change: i - 3, date: key, at: `${key}T10:00` })), holdings: [], error: null });
+  host('plans', { items: many(7, (i) => ({ id: `wp${i}`, title: `Plan ${i}`, milestones: [{ id: `wm${i}`, text: 'A step', done: false }] })) });
+  for (const w of [1, 2].filter((n) => n <= g.cols)) {
     for (const id of ['today', 'todo', 'plans', 'subscriptions', 'finance']) {
-      host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id, x: 0, y: 0, w: 2, h: 12 }] }] } });
-      const list = document.querySelector(`.card[data-widget="${id}"]`).querySelector(':scope > :is(.agenda, .todo-list, .plans, .subs), :scope > .fin-main > .subs');
+      host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id, x: 0, y: 0, w, h: 12 }] }] } });
+      const card = document.querySelector(`.card[data-widget="${id}"]`);
+      const list = card.querySelector(':scope > :is(.agenda, .todo-list, .plans, .subs), :scope > .fin-main > .subs');
       list.scrollTop = 0;
       await wait(150);
-      ok(list.style.maxHeight, `${id} at 2 × 2: the list is not trimmed (the test needs more rows)`);
-      await toTheEnd(`${id} at 2 × 2`, list);
+      const name = `${id} ${w} × 2`;
+      ok(list.scrollHeight > list.clientHeight + 1, `${name}: the list is not long enough for the test`);
+      // What follows the list (the to-do field, the prices' source) is all that may be between it and the card's foot.
+      const after = [...(list.closest('.fin-main') ?? list).parentElement.children].filter((e) => e.getClientRects().length && (list.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && !list.contains(e) && getComputedStyle(e).position !== 'absolute');
+      const used = after.reduce((sum, e) => sum + e.getBoundingClientRect().height + parseFloat(getComputedStyle(e).marginTop), 0);
+      const foot = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom) * (card.currentCSSZoom ?? 1);
+      const spare = foot - list.getBoundingClientRect().bottom - used * (card.currentCSSZoom ?? 1);
+      ok(spare < 6, `${name}: ${Math.round(spare)}px unused under the list`);
+      ok(list.classList.contains('more-below'), `${name}: no fade while more is below`);
+      await toTheEnd(name, list);
+      ok(!list.classList.contains('more-below'), `${name}: faded at its end`);
       list.scrollTop = 0;
     }
-    host('finance', { items: [], holdings: [], error: null });
-    host('plans', { items: [] });
   }
   await wait(60);
   host('layout', { saved: null });
   host('todos', { items: [] });
   host('events', { from: key, to: key, items: [] });
   host('subscriptions', { items: [] });
+  host('finance', { items: [], holdings: [], error: null });
+  host('plans', { items: [] });
 });

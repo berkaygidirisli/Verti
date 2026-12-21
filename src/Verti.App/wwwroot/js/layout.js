@@ -43,7 +43,7 @@ export const PRESETS = {
   week: { sizes: [[2, 1], [4, 1], [4, 2]], d: 1 },
   todo: { sizes: [[1, 2], [2, 2], [2, 3]], d: 0 }, // no 1 × 1: too few tasks to go through (owner, 2026-12-16)
   plans: { sizes: [[1, 1], [1, 2], [2, 2], [2, 4]], d: 1 },
-  music: { sizes: [[1, 1], [2, 1], [2, 2], [2, 3]], d: 2 },
+  music: { sizes: [[1, 1], [2, 1], [2, 2]], d: 2 }, // no 2 × 3 (owner, 2026-12-21); a card saved at it takes 2 × 2
   photos: { sizes: [[1, 1], [2, 1], [2, 2], [2, 3], [4, 2]], d: 1 },
   pc: { sizes: [[1, 1], [1, 2], [2, 2]], d: 1 },
   server: { sizes: [[1, 1], [1, 2], [2, 2], [2, 3]], d: 1 },
@@ -74,8 +74,8 @@ export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', calenda
 // trackers and the machines, start on page 2 and go on to further pages when it is full, so no card is left in the
 // catalog. The clock comes first, top left, with the Agenda beside it.
 const MORE = ['hydration', 'diet', 'pc', 'server', 'subscriptions', 'finance', 'astrology'];
-// Upright, the goals go with the trackers: the two pages then fill a 4 × 10 screen to the last tile.
-const TALL = { first: [['clock', [2, 2]], ['today', [2, 2]], ['week', [4, 2]], ['todo', [2, 3]], ['calendar', [2, 3]], ['music', [2, 3]], ['photos', [2, 3]]], more: ['plans', ...MORE] };
+// Upright, the goals close page 1 under the music: it then fills a 4 × 10 screen to the last tile.
+const TALL = { first: [['clock', [2, 2]], ['today', [2, 2]], ['week', [4, 2]], ['todo', [2, 2]], ['calendar', [2, 3]], ['music', [2, 2]], ['photos', [2, 3]], ['plans', [2, 2]]], more: MORE };
 const WIDE = { first: [['clock', [2, 2]], ['today', [2, 2]], ['todo', [2, 2]], ['calendar', [2, 2]], ['week', [4, 1]], ['music', [2, 2]], ['photos', [2, 2]], 'plans'], more: MORE };
 // The largest size a default layout grows a card to, where its largest only adds empty room (the owner can still pick it).
 const GROW_TO = { plans: [2, 2] };
