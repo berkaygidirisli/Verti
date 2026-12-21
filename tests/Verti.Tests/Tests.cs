@@ -1134,7 +1134,10 @@ public sealed class DeviceSyncTests : IDisposable
             DeviceSyncData.Record(Index, DeviceSyncData.Collect(Db, Settings, new DateTime(2026, 12, 15)), now, !_synced, others.Any(o => o._synced));
             _synced = true;
             var changes = DeviceSyncData.Merge(Index, Id, others.Select(o => (o.Id, new Dictionary<string, SyncEntry>(o.Index))));
-            return DeviceSyncData.Apply(Db, Settings, changes);
+            var skipped = new List<string>();
+            var changed = DeviceSyncData.Apply(Db, Settings, changes, skipped);
+            foreach (var key in skipped) Index.Remove(key); // as DeviceSync does
+            return changed;
         }
 
         public void Dispose()
@@ -1259,6 +1262,21 @@ public sealed class DeviceSyncTests : IDisposable
         laptop.Sync(6000, pc);
         Assert.Equal("Space Grotesk", laptop.Settings.HeadingFont);
         Assert.Null(laptop.Settings.MonitorDevice);
+    }
+
+    [Fact]
+    public void ARowThatCannotBeWrittenHereIsNotSentOnAsDeleted()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Sync(1000);
+        var row = new System.Text.Json.Nodes.JsonObject { ["name"] = "Netflix" };
+        pc.Index["subscriptions/one|part|too|many"] = new(5000, row.DeepClone()); // a key this version can't write
+        pc.Index["some_newer_table/x"] = new(5000, row.DeepClone());              // a table this version doesn't have
+        laptop.Sync(6000, pc);
+        laptop.Sync(7000, pc);
+        foreach (var key in new[] { "subscriptions/one|part|too|many", "some_newer_table/x" })
+            Assert.False(laptop.Index.TryGetValue(key, out var e) && e.D is null, key + " became a deletion");
     }
 
     [Fact]
