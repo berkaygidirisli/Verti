@@ -1132,10 +1132,12 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="music"][data-blocks="1"] .music-controls { margin: 0; }
 .card[data-widget="music"][data-blocks="1"] .music-btn { width: 34px; height: 34px; }
 .card[data-widget="music"][data-cols="1"] .music-art { display: none; }
-.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music {
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) :is(.music, .yt) {
   --square: min(100cqw, 100cqh - 200px); flex-direction: column; align-items: stretch; justify-content: center;
 }
-.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-art { align-self: center; }
+/* The YouTube tab too: it had only the details' part of this, which pushed them out of the card's right edge. */
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .yt { --square: max(200px, min(100cqw, 100cqh - 220px)); }
+.card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) :is(.music-art, .yt-player) { align-self: center; }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-info { height: auto; flex: none; }
 .card[data-widget="music"]:is([data-blocks="3"], [data-blocks="4"]) .music-controls { margin: 8px 0; }
 
