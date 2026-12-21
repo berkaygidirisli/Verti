@@ -2,7 +2,7 @@
 // something to show. For design work, reviews and screenshots, where empty cards hide the problems.
 // It stands where WebView2 puts window.chrome.webview and answers the page's messages as MainWindow does, so the page
 // runs exactly as it does in Verti. Inside Verti (a real host) and without ?demo it does nothing.
-// ?demo&theme=ember&lang=tr&name=Berkay pick the theme, language and name.
+// ?demo&theme=ember&lang=tr&name=Berkay pick the theme, language and name; &still turns the animations off.
 const query = new URLSearchParams(location.search);
 
 if (query.has('demo') && !window.chrome?.webview) {
@@ -143,4 +143,6 @@ if (query.has('demo') && !window.chrome?.webview) {
     },
   };
   setInterval(() => post('stats', stats()), 2000);
+  // From the console or a capture script: any host message, e.g. vertiDemo.post('layout', { saved: … }).
+  window.vertiDemo = { post };
 }

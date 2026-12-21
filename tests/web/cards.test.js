@@ -1241,3 +1241,41 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
   host('todos', { items: [{ id: 'a', text: 'One', done: false }] });
   await until(() => bar.hidden, 'the scrollbar stays when the list got short');
 });
+
+// M3 (2026-12-21): a list of rows ends on a whole row, with a line that counts the rest; it still scrolls.
+test('Lists of rows end on a whole row and say how many more there are', async () => {
+  const g = gridNow();
+  if (g.rows < 12) return;
+  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+  const today = new Date();
+  const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  host('todos', { items: many(12, (i) => ({ id: `w${i}`, text: i % 3 ? `Task ${i}` : `A task with a name long enough to wrap ${i}`, done: false, remind: null, repeat: 'none', snooze: null })) });
+  host('events', { from: key, to: key, items: many(9, (i) => ({ id: `we${i}`, title: `Event ${i}`, date: key, start: `${String(8 + i).padStart(2, '0')}:00`, end: null, note: '', early: [] })) });
+  host('subscriptions', { items: many(8, (i) => ({ id: `ws${i}`, name: `Service ${i}`, price: 10 + i, currency: 'TRY', period: 'month', start: key })) });
+  const ids = ['today', 'todo', 'subscriptions'].slice(0, g.cols);
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: ids.map((id, x) => ({ id, x, y: 0, w: 1, h: 12 })) }] } });
+  for (const id of ids) {
+    const card = document.querySelector(`.card[data-widget="${id}"]`);
+    const list = card.querySelector(':scope > :is(.agenda, .todo-list, .subs)');
+    list.scrollTop = 0; // an earlier test may have left it scrolled
+    await wait(150);
+    const more = list.nextElementSibling;
+    ok(more?.classList.contains('list-more') && !more.hidden && /\d/.test(more.textContent), `${id}: no line that counts the rest`);
+    const box = list.getBoundingClientRect();
+    const rows = [...list.children].filter((r) => r.getClientRects().length).map((r) => r.getBoundingClientRect());
+    const cut = rows.filter((r) => r.top < box.bottom - 1 && r.bottom > box.bottom + 1.5);
+    eq(cut.length, 0, `${id}: rows cut by the list's end`);
+    ok(rows.some((r) => r.bottom <= box.bottom + 1.5), `${id}: no whole row shown`);
+    ok(more.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom, `${id}: the line is out of the card`);
+    ok(!list.classList.contains('more-below'), `${id}: faded at its top`);
+    list.scrollTop = 30;
+    await wait(60);
+    ok(list.scrollTop > 0, `${id}: the list no longer scrolls`);
+    list.scrollTop = 0;
+  }
+  await wait(60);
+  host('layout', { saved: null });
+  host('todos', { items: [] });
+  host('events', { from: key, to: key, items: [] });
+  host('subscriptions', { items: [] });
+});

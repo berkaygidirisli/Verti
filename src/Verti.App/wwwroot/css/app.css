@@ -306,7 +306,8 @@ body.no-anim .vbar-thumb { transition: none; }
   border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .plan-open:hover, .plan-open.hovered, .plan-open:focus-visible { background: var(--soft); }
-.plan-open .meter-row { font-size: 15px; margin-bottom: 8px; }
+.plan-open .meter-row { font-size: 15px; margin-bottom: 8px; gap: 10px; } /* the percent never touches a long title */
+.plan-open .meter-label { min-width: 0; overflow-wrap: anywhere; }
 .plan-open .meter-track { height: 8px; border-radius: 4px; }
 .plan-open .meter-track, .plan-open .meter-fill { display: block; }
 .plan-next { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1077,6 +1078,11 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .past-end { display: none !important; }
 .list-more { flex: none; margin: 4px 0 0; }
+.list-more.none { visibility: hidden; } /* a list scrolled to its end: the line keeps its room */
+/* Under a list that ends on a whole row (lists.js, trim), what follows stays at the card's foot. */
+.list-more + :is(.todo-form, .fin-source) { margin-top: auto; }
+/* One column: only the soonest renewal (and any within 3 days) says when; the others are a name and a price. */
+.card[data-cols="1"] .subs > li:not(:first-child) .sub-when:not(.soon) { display: none; }
 .card[data-widget="plans"] > .list-more { padding-left: 0; }
 
 /* A short form for one column (.narrow-only) beside the usual one (.wide-only): the to-do count as "2/7", the
@@ -1117,7 +1123,9 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 /* The month: its weeks share the height. */
 .card > .cal-grid { grid-auto-rows: minmax(0, 1fr); }
 
-/* To-do: a narrow card keeps the text its width (the × shows on hover). */
+/* To-do: a narrow card keeps the text its width (the × shows on hover, and so does the bell of a task without a
+   reminder; one that has a reminder keeps its bell). */
+.card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-bell:not(.on, :focus-visible) { display: none; }
 .card[data-cols="1"] .todo-item, .card[data-cols="1"] .todo-item label { gap: 8px; align-items: flex-start; }
 .card[data-cols="1"] .todo-item input[type="checkbox"] { margin-top: 2px; }
 .card[data-cols="1"] .todo-bell { width: 24px; height: 24px; }
