@@ -682,6 +682,25 @@ test('Diet: a new food, then change or remove an entry, and set the goal', () =>
   eq(lastSent('saveDietGoal'), { kcal: 2200, protein: 100, carbs: 250, fat: 0 }, 'goal saved');
 }, once);
 
+// The check of 2026-12-21: in a one-column card a meal's calories broke in two ("150" over "kcal") beside its name.
+test("One column: a meal's calories stay on one line in the diet card", async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'diet', x: 0, y: 0, w: 1, h: 12 }] }] } });
+  host('diet', dietDay({ entries: ['breakfast', 'lunch', 'dinner', 'snack'].map((meal, i) => ({ id: `e${i}`, date: todayKey(), meal, food: 'bread', name: 'Bread', amount: 400, unit: 'g', kcal: 1070, protein: 36, carbs: 196, fat: 12.8 })) }));
+  await wait(50);
+  const heads = [...$('dietMeals').querySelectorAll('.diet-meal-head')];
+  ok(heads.length >= 3, 'the meals are listed');
+  for (const head of heads) {
+    const [name, kcal, add] = head.children;
+    ok(kcal.textContent.length > 0 && kcal.getClientRects().length === 1, `"${kcal.textContent}" takes more than one line beside "${name.textContent}"`);
+    ok(add.getBoundingClientRect().right <= head.getBoundingClientRect().right + 0.5 && name.getBoundingClientRect().right <= kcal.getBoundingClientRect().left + 1, `"${name.textContent}": the line's parts run into each other`);
+  }
+  host('diet', dietDay({ entries: [] }));
+  host('layout', { saved: null });
+});
+
 test('Calendar: weeks start on Monday, events show in the day list', () => {
   const first = $('calGrid').querySelector('[data-date]').dataset.date;
   eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');
