@@ -37,7 +37,7 @@
     <!-- GPU load and temperatures (and CPU temperature when running as admin). -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" /> <!-- pinned: a floating version made builds differ from day to day -->
     <!-- DPAPI, to keep Google tokens encrypted for this Windows user. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
