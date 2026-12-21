@@ -43,6 +43,14 @@ export function createMeters(container) {
       set(`disk:${disk.name}`, disk.name, (disk.usedGb / disk.totalGb) * 100,
         `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`, 4);
     }
+    // A drive that is gone (unplugged, unmounted) takes its bar with it, instead of keeping its last numbers.
+    const shown = new Set((data.disks ?? []).map((d) => `disk:${d.name}`));
+    for (const [key, m] of meters) {
+      if (key.startsWith('disk:') && !shown.has(key)) {
+        m.root.remove();
+        meters.delete(key);
+      }
+    }
     // The fullest drive: the one a 1-block server card has room for (app.css).
     const share = (d) => (d.totalGb ? d.usedGb / d.totalGb : 0);
     const fullest = (data.disks ?? []).reduce((a, d) => (!a || share(d) > share(a) ? d : a), null);

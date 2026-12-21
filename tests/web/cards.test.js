@@ -54,6 +54,12 @@ test('This PC: meters, temperatures, GPU and top processes', () => {
   eq(texts('#pcStats .meter-label'), ['CPU', 'RAM', 'C:', 'GPU'], 'meters');
   eq(texts('#pcStats .meter .meter-value'), ['24% · 34°C', '14.2 / 32 GB', '400 / 466 GB', '50%'], 'values');
   eq(texts('#pcStats .item-name'), ['game', 'browser'], 'processes');
+  // A drive that is unplugged takes its bar with it.
+  host('stats', {
+    machine: 'DESK', cpu: 24, cpuTemp: 34.4, gpu: { name: 'GPU', load: 50, temp: null },
+    ram: { usedGb: 14.2, totalGb: 32 }, disks: [{ name: 'D:', usedGb: 1, totalGb: 2 }], processes: [],
+  });
+  eq(texts('#pcStats .meter-label'), ['CPU', 'RAM', 'D:', 'GPU'], 'the drive that is gone still has its bar');
 }, once);
 
 test('Home server: no address, offline, online with containers', () => {
@@ -270,6 +276,27 @@ test('My music: repeat cycles, shuffle keeps the song, the end of the album stop
   $('tabBrowser').click();
 }, once);
 
+test('My music: when no song can play (the drive is unplugged) it stops instead of skipping forever', async () => {
+  $('tabLocal').click();
+  const gone = Array.from({ length: 30 }, (_, i) => song(`Gone ${pad(i)}`, 'Z', 'Unplugged', i + 1, '', { url: `/tests/no-such-song-${i}.wav` }));
+  host('music', { folders: ['C:\\Music'], scanning: false, tracks: gone });
+  $('localRepeat').click(); // repeat all: without a limit this never ends
+  $('localBrowse').click();
+  choose('localMode', 'albums');
+  pick('Unplugged');
+  $('localPlayAll').click();
+  await wait(1500);
+  const title = $('localTitle').textContent;
+  await wait(500);
+  eq($('localTitle').textContent, title, 'still skipping');
+  ok(Number(title.slice(5)) <= 10, `skipped past ten songs: ${title}`);
+  eq($('localPlay').getAttribute('aria-label'), 'Play', 'not stopped');
+  $('localRepeat').click();
+  $('localRepeat').click();
+  host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
+  $('tabBrowser').click();
+}, once);
+
 test('Settings: music folders are listed and can be removed', () => {
   host('settings', { musicFolders: ['C:\\Music', 'D:\\More music'] });
   eq(texts('#musicFolders .setting-path'), ['C:\\Music', 'D:\\More music'], 'folders');
@@ -340,6 +367,15 @@ test('Finance: an item\'s graph by range, its holdings, add one, stop following'
 
   $('finUnfollow').click();
   ok(!sent.some((m) => m.type === 'deleteFinanceItem'), 'stopped following on one click');
+  // Asked, not answered, and on to another item: its one click must not stop following that one.
+  $('finBack').click();
+  finRow('USD · US Dollar').click();
+  eq([$('finUnfollow').textContent, $('finUnfollow').dataset.armed], ['Stop following', undefined], 'the question was still open on the next item');
+  $('finUnfollow').click();
+  ok(!sent.some((m) => m.type === 'deleteFinanceItem'), 'the next item was stopped on one click');
+  $('finBack').click();
+  finRow('Gram gold').click();
+  $('finUnfollow').click();
   $('finUnfollow').click();
   eq(lastSent('deleteFinanceItem'), { id: 'gold:gram-altin' }, 'stop following');
   ok(!$('finMain').hidden, 'list not shown again');
@@ -589,6 +625,8 @@ test('Calendar: weeks start on Monday, events show in the day list', () => {
   eq(new Date(`${first}T12:00`).getDay(), 1, 'weekday of the first cell');
   const asked = lastSent('getEvents');
   ok(asked && asked.from <= todayKey() && asked.to >= todayKey(), 'events not asked for this month');
+  // Tomorrow's events are loaded on any day, also a Sunday that ends the month (the grid and the week both end today).
+  ok(asked.to >= todayKey(new Date(Date.now() + 7 * 86_400_000)), `the days after the grid and the week not asked for: ${asked.to}`);
   host('events', { ...asked, items: [{ id: 'e1', title: 'Dentist', date: todayKey(), start: '09:00', end: '10:00', note: '' }] });
   ok($('agenda').textContent.includes('09:00–10:00') && $('agenda').textContent.includes('Dentist'), 'event not in the day list');
 }, once);
@@ -831,6 +869,16 @@ test('To-do reminders: set one, due first with Snooze, a repeating one moves on 
   $('remindForm').requestSubmit();
   eq(lastSent('saveTodo'), { id: 'a', text: 'Call mum', done: false, remind: `${todayKey()}T23:59`, repeat: 'week', snooze: null }, 'set');
   ok(!$('remindDialog').open, 'dialog still open');
+}, once);
+
+test('To-do reminders: a repeating one checked off before it rings moves to its next time', async () => {
+  const { nextReminder } = await import('/js/widgets/todo.js');
+  const now = new Date(2026, 11, 20, 19, 0);
+  eq(nextReminder('2026-12-20T20:00', 'day', now), '2026-12-21T20:00', 'the 20:00 pills taken at 19:00');
+  eq(nextReminder('2026-12-20T18:00', 'day', now), '2026-12-21T18:00', 'checked off after it rang');
+  eq(nextReminder('2026-12-10T18:00', 'day', now), '2026-12-21T18:00', 'days late');
+  eq(nextReminder('2026-12-21T09:00', 'week', now), '2026-12-28T09:00', 'a weekly one, a day early');
+  eq(nextReminder('2026-01-31T09:00', 'month', new Date(2026, 0, 31, 8, 0)), '2026-02-28T09:00', 'from the 31st: the month\'s last day');
 }, once);
 
 test('Event reminders: the setting, and early reminders chosen per event', () => {

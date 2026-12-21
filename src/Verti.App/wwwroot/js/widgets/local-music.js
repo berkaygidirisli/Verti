@@ -33,6 +33,8 @@ let view = { group: null, album: null }; // the group open (null = the list of g
 let more = [];         // rows not added to the list yet
 let seeking = false;
 let restored = false;
+let wanted = false;    // the owner asked for sound: a song that fails then moves on to the next
+let failures = 0;      // songs in a row that couldn't play
 let savedAt = 0;
 let resumeAt = 0;      // where the restored song goes once its length is known
 
@@ -109,6 +111,7 @@ function load(play) {
   if (!track) return;
   resumeAt = 0;
   audio.src = track.url;
+  wanted = play;
   if (play) audio.play().catch(() => {}); // a song that can't play reports an error, which moves on
   save();
   render();
@@ -156,7 +159,10 @@ function playPause() {
     if (music.tracks.length) playAll();
     return;
   }
-  if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+  if (!audio.paused) { audio.pause(); return; }
+  wanted = true;
+  if (audio.error) next(true); // the song waiting couldn't load: try the next
+  else audio.play().catch(() => {});
 }
 
 /** All songs, or the artist's or album's shown in the library: shuffled when shuffle is on. */
@@ -420,7 +426,14 @@ export function initLocalMusic() {
   audio.addEventListener('play', () => document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'local' })));
   document.addEventListener('verti-playing', (e) => { if (e.detail !== 'local') audio.pause(); });
   audio.addEventListener('ended', () => next(true));
-  audio.addEventListener('error', () => { if (audio.src) next(true); }); // a song that can't play: on to the next
+  // A song that can't play: on to the next. But not through the whole library when none plays (the music drive is
+  // unplugged), and a song that only waits, paused, after a restart starts nothing.
+  audio.addEventListener('playing', () => { failures = 0; });
+  audio.addEventListener('error', () => {
+    if (!audio.src || !wanted) return;
+    if (++failures < 10) next(true);
+    else { failures = 0; wanted = false; audio.pause(); render(); }
+  });
   $('localArt').addEventListener('load', (e) => { e.target.hidden = false; });
 
   $('localAddFolder').addEventListener('click', () => bridge.send('addMusicFolder'));
