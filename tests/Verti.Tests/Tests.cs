@@ -157,6 +157,35 @@ public sealed class MediaNameTests
     [InlineData("MSEdge", "Edge")]
     [InlineData("Brave.DB32KZSFNC2IPUHHKYCRROBXSU", "Brave")]
     public void NamesThePlayer(string aumid, string name) => Assert.Equal(name, MediaService.AppName(aumid));
+
+    private static string? Pick(string? shown, string[] sessions, string[] playing, string? current) =>
+        MediaService.Pick(shown, sessions, playing, () => current);
+
+    [Fact]
+    public void StaysWithTheShownPlayerUntilAnotherPlays()
+    {
+        Assert.Equal("a", Pick("a", ["a", "b"], [], "b"));         // paused, nothing else playing: stays
+        Assert.Equal("a", Pick("a", ["b", "a"], ["b", "a"], "b")); // both playing: stays
+        Assert.Equal("b", Pick("a", ["a", "b"], ["b"], "a"));      // it is paused and another plays: moves
+    }
+
+    [Fact]
+    public void PicksAPlayerWhenTheShownOneIsGone()
+    {
+        Assert.Equal("c", Pick("a", ["b", "c"], ["c"], "b"));  // the one playing first
+        Assert.Equal("b", Pick("a", ["c", "b"], [], "b"));     // else Windows' current one
+        Assert.Equal("c", Pick(null, ["c", "b"], [], null));   // else any
+        Assert.Null(Pick("a", [], [], null));                  // none left
+    }
+
+    [Fact]
+    public void AsksWindowsForItsCurrentPlayerOnlyWhenNeeded()
+    {
+        var asked = 0;
+        MediaService.Pick("a", ["a"], [], () => { asked++; return "a"; });
+        MediaService.Pick<string>(null, ["a", "b"], ["b"], () => { asked++; return "a"; });
+        Assert.Equal(0, asked);
+    }
 }
 
 /// <summary>The finance card's sources (saved answers, so no network) and its store.</summary>
