@@ -727,6 +727,28 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   host('layout', { saved: null });
 });
 
+// The check of 2026-12-21: in one column "Week Month Year" ran out of the card beside Back, and the name had no room.
+test("One column: an item's graph range stays in the finance card, under its name", async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('finance', FINANCE);
+  for (const h of [6, 12]) {
+    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'finance', x: 0, y: 0, w: 1, h }] }] } });
+    await wait(50);
+    if ($('finDetail').hidden) $('finList').querySelector('.fin-row').click();
+    const box = $('finDetail').getBoundingClientRect();
+    for (const pill of $('finDetail').querySelectorAll('.pill-group .pill')) {
+      ok(pill.getBoundingClientRect().right <= box.right + 0.5, `"${pill.textContent}" runs out of the card at ${h} rows`);
+    }
+    ok($('finName').getBoundingClientRect().width > 60, `the item's name has no room at ${h} rows`);
+    ok($('finPrice').getBoundingClientRect().bottom <= box.bottom + 0.5, `the price is cut at ${h} rows`);
+  }
+  $('finBack').click();
+  host('finance', { items: [], holdings: [], error: null });
+  host('layout', { saved: null });
+});
+
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');

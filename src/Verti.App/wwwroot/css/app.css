@@ -355,6 +355,11 @@ body.no-anim .vbar-thumb { transition: none; }
 .fin-name { flex: 1; min-width: 0; font: 600 16px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill-group { display: flex; gap: 4px; }
 .pill-group .pill { padding: 3px 9px; font-size: 12px; }
+/* One column: the name beside Back, the range under them ("Week Month Year" ran out of the card beside Back). */
+.card[data-cols="1"] .fin-detail-head { flex-wrap: wrap; row-gap: 2px; }
+.card[data-cols="1"] .fin-detail-head .pill-group { flex: 1 0 100%; }
+.card[data-cols="1"][data-blocks="1"] .fin-detail-head { row-gap: 0; }
+.card[data-cols="1"][data-blocks="1"] #finBack { height: 24px; min-height: 0; } /* so the price under them still fits */
 .fin-price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .fin-price { font: 600 20px var(--font-display); }
 .fin-chart { width: 100%; height: 90px; flex: none; overflow: visible; }
