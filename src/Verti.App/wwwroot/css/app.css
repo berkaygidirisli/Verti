@@ -519,7 +519,9 @@ body.no-anim .marquee > span { display: inline; }
    moves the song (with the time gone and the song's length under it) and the buttons right below it, as one group. */
 .music-times { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .music-seek:disabled { cursor: default; }
-.music-controls { display: flex; justify-content: space-between; margin: 4px 0 auto; }
+.music-controls { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 auto; }
+/* In a row too narrow for five 40 px buttons they get smaller together and stay round. */
+.music-controls .music-btn { flex: 0 1 40px; width: auto; height: auto; aspect-ratio: 1; min-width: 0; }
 .music-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .music-btn:is(:hover, .hovered):not(:disabled) { background: var(--soft); }
 .music-btn.play { background: var(--accent); color: var(--on-accent); }
@@ -1095,9 +1097,8 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .past-end { display: none !important; }
 .list-more { flex: none; margin: 4px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--muted); text-align: left; align-self: flex-start; cursor: pointer; }
 .list-more:is(:hover, .hovered, :focus-visible) { color: var(--text); text-decoration: underline; }
-/* On cards whose list has no room at 1 block the line sits in the card's bottom edge, so it takes no room from what shows. */
-.list-more.counted { position: absolute; left: 24px; bottom: 3px; margin: 0; line-height: 18px; }
-.card[data-cols="1"] > .list-more.counted { left: var(--card-pad, 18px); }
+/* On cards whose list doesn't show at 1 block the line follows what does show, as under a list; that gives way to it. */
+.card[data-blocks="1"]:has(> .list-more.counted:not([hidden])) > :not(.card-head, .list-more, .pop-close) { min-height: 0; overflow: hidden; }
 .card:not([data-blocks="1"]) > .list-more.counted { display: none; }
 .card:has(.fin-detail:not([hidden])) > .list-more.counted { display: none; } /* an item's graph is open: no list to count */
 /* A 1-block card brought forward by its "+N more" (layout.js, popCard): over its neighbours, which stay put. */
@@ -1163,7 +1164,7 @@ body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
 .card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-bell:not(.on, :focus-visible) { display: none; }
 .card[data-cols="1"] .todo-item, .card[data-cols="1"] .todo-item label { gap: 8px; align-items: flex-start; }
 .card[data-cols="1"] .todo-item input[type="checkbox"] { margin-top: 2px; }
-.card[data-cols="1"] .todo-bell { width: 24px; height: 24px; }
+.card[data-cols="1"] .todo-bell { width: 24px; height: 24px; padding: 0; }
 .card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-remove:not(:focus-visible, [data-armed]) { display: none; }
 
 /* Plans: 1 block, each plan's title and progress. */
@@ -1183,7 +1184,7 @@ body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
 .card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
 .card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
 .card[data-widget="music"][data-blocks="1"] .music-controls { margin: 0; }
-.card[data-widget="music"][data-blocks="1"] .music-btn { width: 34px; height: 34px; }
+.card[data-widget="music"][data-blocks="1"] .music-btn { flex-basis: 34px; }
 .card[data-widget="music"][data-cols="1"] .music-art { display: none; }
 
 /* Hydration: 1 block, today and the quick buttons. One column: "Set goal" and Undo are icons, the quick buttons
@@ -1262,3 +1263,6 @@ body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
 /* Astrology: 1 block, the moon (or the birth date question). */
 .card[data-widget="astrology"][data-blocks="1"] .astro > :not(.astro-moon, #astroSetup) { display: none; }
 .card[data-widget="astrology"][data-blocks="1"] .astro:has(> #astroSetup:not([hidden])) > .astro-moon { display: none; }
+/* A 1-block music card with nothing to play yet: the note gives way (two lines) so the button under it stays whole. */
+.card[data-widget="music"][data-blocks="1"] .yt-setup { gap: 6px; }
+.card[data-widget="music"][data-blocks="1"] .yt-setup .empty { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
