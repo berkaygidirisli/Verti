@@ -105,6 +105,11 @@ test('Music: nothing playing, a track, disabled controls, buttons send controls'
   $('musicSeek').dispatchEvent(new Event('change', { bubbles: true }));
   eq(lastSent('mediaSeek'), { positionMs: 100000 }, 'seek sent');
   eq($('musicSeek').value, '500', 'the bar after letting go');
+  // Buttons stay round however narrow their row is.
+  for (const b of $('musicPlay').parentElement.children) {
+    const r = b.getBoundingClientRect();
+    ok(Math.abs(r.width - r.height) < 1, `${b.id} is ${Math.round(r.width)} × ${Math.round(r.height)}, not round`);
+  }
 }, once);
 
 /** A short silent WAV, as a URL the audio element can play. */
