@@ -1243,6 +1243,16 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
 });
 
 // M3 (2026-12-21): a list of rows ends on a whole row, with a line that counts the rest; it still scrolls.
+/** Scrolls a trimmed list down in steps, as the wheel does: its last row comes into sight whole and nothing is left to count. */
+async function toTheEnd(id, list) {
+  for (let n = 0; n < 40; n++) { list.scrollTop += 60; await wait(20); }
+  await wait(60);
+  const box = list.getBoundingClientRect();
+  const last = [...list.children].filter((r) => r.getClientRects().length).at(-1).getBoundingClientRect();
+  ok(last.bottom <= box.bottom + 1.5, `${id}: the last row ends ${Math.round(last.bottom - box.bottom)}px below the list at the end of its scroll`);
+  ok(list.nextElementSibling.classList.contains('none'), `${id}: still counts more at the end`);
+}
+
 test('Lists of rows end on a whole row and say how many more there are', async () => {
   const g = gridNow();
   if (g.rows < 12) return;
@@ -1271,7 +1281,24 @@ test('Lists of rows end on a whole row and say how many more there are', async (
     list.scrollTop = 30;
     await wait(60);
     ok(list.scrollTop > 0, `${id}: the list no longer scrolls`);
+    await toTheEnd(id, list);
     list.scrollTop = 0;
+  }
+  // Each of them at 2 × 2, as the owner has the finance and subscriptions cards: the last row can be reached.
+  if (g.cols >= 2) {
+    host('finance', { items: many(7, (i) => ({ id: `crypto:c${i}`, kind: 'crypto', code: `c${i}`, name: `Coin ${i}`, price: 100 + i, change: i - 3, date: key, at: `${key}T10:00` })), holdings: [], error: null });
+    host('plans', { items: many(7, (i) => ({ id: `wp${i}`, title: `Plan ${i}`, milestones: [{ id: `wm${i}`, text: 'A step', done: false }] })) });
+    for (const id of ['today', 'todo', 'plans', 'subscriptions', 'finance']) {
+      host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id, x: 0, y: 0, w: 2, h: 12 }] }] } });
+      const list = document.querySelector(`.card[data-widget="${id}"]`).querySelector(':scope > :is(.agenda, .todo-list, .plans, .subs), :scope > .fin-main > .subs');
+      list.scrollTop = 0;
+      await wait(150);
+      ok(list.style.maxHeight, `${id} at 2 × 2: the list is not trimmed (the test needs more rows)`);
+      await toTheEnd(`${id} at 2 × 2`, list);
+      list.scrollTop = 0;
+    }
+    host('finance', { items: [], holdings: [], error: null });
+    host('plans', { items: [] });
   }
   await wait(60);
   host('layout', { saved: null });

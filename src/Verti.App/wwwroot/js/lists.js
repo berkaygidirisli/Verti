@@ -21,6 +21,9 @@ function moreLine(list) {
 
 /** A scrolling list of rows: as tall as the rows that fit whole, with "+N more" under it. False = everything fits. */
 function trim(list, rows) {
+  // Measuring needs the list at its full height for a moment. Taller, it can't be scrolled as far, so the browser
+  // would pull a list scrolled to its end back up: where it was is put back once it is trimmed again.
+  const at = list.scrollTop;
   list.style.maxHeight = '';
   if (getComputedStyle(list).overflowY === 'hidden' || list.scrollHeight <= list.clientHeight + 1) return false;
   const more = moreLine(list);
@@ -32,10 +35,22 @@ function trim(list, rows) {
   const fit = rows.filter((r) => r.offsetHeight > 0 && bottom(r) <= room + 1);
   if (!fit.length) { more.hidden = true; return true; } // one row taller than the list: it scrolls, cut
   list.style.maxHeight = `${bottom(fit.at(-1))}px`;
+  if (list.scrollTop !== at) list.scrollTop = at; // only when it was pulled back: setting it would stop a wheel's glide
+  count(list, rows, more);
+  return true;
+}
+/** The "+N more" line of a trimmed list, for where it is scrolled to. */
+function count(list, rows, more) {
   const below = rows.filter((r) => r.offsetHeight > 0 && r.offsetTop - list.offsetTop - list.scrollTop >= list.clientHeight - 1).length;
   more.textContent = t('+{0} more', Math.max(1, below));
   more.classList.toggle('none', below === 0); // scrolled to the end: the line keeps its room, empty
-  return true;
+}
+/** After a scroll: a trimmed list keeps its height (measuring it again would pull it back from its end); only the count and the fade follow. */
+function scrolled(list) {
+  const more = list.nextElementSibling;
+  if (!list.style.maxHeight || !more?.classList.contains('list-more') || more.hidden) return check(list);
+  count(list, [...list.children], more);
+  list.classList.toggle('more-below', list.scrollHeight - list.scrollTop - list.clientHeight > 4 && list.scrollTop >= 2);
 }
 
 function check(list) {
@@ -65,7 +80,7 @@ export function initLists() {
   const sizes = new ResizeObserver((entries) => { for (const e of entries) check(e.target); });
   for (const list of document.querySelectorAll(LISTS)) {
     sizes.observe(list);
-    list.addEventListener('scroll', () => check(list), { passive: true });
+    list.addEventListener('scroll', () => scrolled(list), { passive: true });
     new MutationObserver(() => check(list)).observe(list, { childList: true, subtree: true, characterData: true });
   }
 }
