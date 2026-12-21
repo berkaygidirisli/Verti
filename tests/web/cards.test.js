@@ -760,6 +760,46 @@ test('YouTube tab: connect step, then the playlists', () => {
   $('tabBrowser').click();
 }, once);
 
+// Audit 2026-12-22, finding 4: YouTube's own script no longer runs in the page; the page talks to the player's frame.
+test('YouTube player: commands wait for the frame, and only the frame at YouTube is heard', async () => {
+  const { YoutubeFrame, State } = await import('/js/youtube-frame.js');
+  ok(!document.querySelector('script[src*="youtube"]'), "a script of YouTube's is in the page");
+  const holder = Object.assign(document.createElement('div'), { id: 'ytTest', hidden: true });
+  document.body.append(holder);
+  const heard = [];
+  const player = new YoutubeFrame(holder, { width: 200, height: 200, vars: { rel: 0 }, events: { onReady: () => heard.push('ready'), onStateChange: (s) => heard.push(s) } });
+  try {
+    const out = [];
+    player.post = (m) => out.push(m);
+    const url = new URL(player.frame.src);
+    eq([url.origin, url.pathname, url.searchParams.get('enablejsapi'), url.searchParams.get('origin'), url.searchParams.get('widgetid')],
+      ['https://www.youtube.com', '/embed/', '1', location.origin, String(player.id)], 'the frame\'s address');
+    player.setVolume(40);
+    eq(out.filter((m) => m.event === 'command'), [], 'a command went out before the frame answered');
+    const from = (origin, source, message) => dispatchEvent(new MessageEvent('message', { origin, source, data: JSON.stringify({ channel: 'widget', id: player.id, ...message }) }));
+    const frame = player.frame.contentWindow;
+    // Someone else's message with the frame's words: another address, or another window.
+    from('https://evil.example', frame, { event: 'onReady', info: null });
+    from('https://www.youtube.com', window, { event: 'onReady', info: null });
+    from('https://www.youtube.com', frame, { event: 'onReady', info: null, id: player.id + 1 });
+    eq([heard, out.filter((m) => m.event === 'command')], [[], []], 'a stranger was heard');
+    from('https://www.youtube.com', frame, { event: 'initialDelivery', info: { playerState: State.CUED, playlist: ['a', 'b'], playlistIndex: 1, duration: 90, currentTime: 12, videoData: { title: 'Song', author: 'Band' } } });
+    eq(out.filter((m) => m.event === 'command').map((m) => [m.func, ...m.args]),
+      [['addEventListener', 'onReady'], ['addEventListener', 'onStateChange'], ['addEventListener', 'onError'], ['setVolume', 40]], 'the waiting commands');
+    eq([player.getPlayerState(), player.getPlaylist(), player.getPlaylistIndex(), player.getDuration(), player.getCurrentTime(), player.getVideoData()],
+      [State.CUED, ['a', 'b'], 1, 90, 12, { title: 'Song', author: 'Band' }], 'what the frame told');
+    from('https://www.youtube.com', frame, { event: 'onReady', info: null });
+    from('https://www.youtube.com', frame, { event: 'infoDelivery', info: { playerState: State.PLAYING } });
+    from('https://www.youtube.com', frame, { event: 'onStateChange', info: State.PLAYING });
+    from('https://www.youtube.com', frame, { event: 'toString', info: null }); // not an event we asked for
+    eq([heard, player.getPlayerState(), player.getPlaylistIndex()], [['ready', State.PLAYING], State.PLAYING, 1], 'events and news');
+    player.loadPlaylist(['c']);
+    eq([out.at(-1).func, out.at(-1).args, player.getPlaylist()], ['loadPlaylist', [['c']], null], 'a new playlist');
+  } finally {
+    player.destroy();
+  }
+}, once);
+
 // The music card has no 2 × 3 since 2026-12-21 (owner): one saved at it comes back at 2 × 2, its YouTube tab inside it.
 test('A music card saved at 2 × 3 takes 2 × 2, the YouTube tab inside the card', async () => {
   const g = gridNow();

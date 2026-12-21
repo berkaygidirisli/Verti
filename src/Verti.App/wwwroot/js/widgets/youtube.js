@@ -1,9 +1,11 @@
 // Music card, YouTube tab: the Google account's YouTube playlists (listed by the host, YouTubeLibrary.cs),
-// played in YouTube's embedded player (IFrame API), which handles the playlist, shuffle, loop and volume itself.
+// played in YouTube's embedded player, which handles the playlist, shuffle, loop and volume itself. The player is
+// a frame Verti talks to with messages (js/youtube-frame.js); no script of YouTube's runs in Verti's own page.
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
 import { clock } from './local-music.js';
 import { t } from '../i18n.js';
+import { YoutubeFrame, State } from '../youtube-frame.js';
 
 const $ = (id) => document.getElementById(id);
 const PLAY = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>';
@@ -21,17 +23,6 @@ let lastIndex = -1;    // playlist position of the song playing, for "repeat thi
 let userSkip = false;  // next / previous was pressed, so a change of song is wanted
 let failures = 0;      // songs skipped in a row because they can't play
 let endTimer = 0;      // the check that the player went on after a song ended
-let api = null;
-
-function loadApi() {
-  api ??= new Promise((resolve) => {
-    window.onYouTubeIframeAPIReady = resolve;
-    const script = document.createElement('script');
-    script.src = 'https://www.youtube.com/iframe_api';
-    document.head.append(script);
-  });
-  return api;
-}
 
 function setStatus(text, button) {
   $('ytStatus').textContent = text;
@@ -64,14 +55,12 @@ function renderState(s) {
   if (visible) ensurePlayer();
 }
 
-async function ensurePlayer() {
+function ensurePlayer() {
   if (player) return;
-  await loadApi();
-  if (player) return;
-  player = new window.YT.Player('ytPlayer', {
+  player = new YoutubeFrame($('ytPlayer'), {
     width: 200,
     height: 200,
-    playerVars: { origin: location.origin, playsinline: 1, rel: 0 },
+    vars: { playsinline: 1, rel: 0 },
     events: {
       onReady: () => {
         playerReady = true;
@@ -80,7 +69,7 @@ async function ensurePlayer() {
         render();
       },
       onStateChange: onPlayerState,
-      onError: (e) => {
+      onError: () => {
         $('ytArtist').textContent = t("YouTube won't play this video here.");
         // Skip it (e.g. its owner blocked playing it outside YouTube), but don't spin through a list where none plays.
         if (++failures < 10) { userSkip = true; player.nextVideo(); }
@@ -113,8 +102,8 @@ function showVideos({ id, items, error }) {
   if (playOnLoad) player.loadPlaylist(list); else player.cuePlaylist(list);
 }
 
-function onPlayerState(e) {
-  if (e.data === window.YT.PlayerState.PLAYING) {
+function onPlayerState(now) {
+  if (now === State.PLAYING) {
     const index = player.getPlaylistIndex();
     // "Repeat this song": the player moved on by itself, so go back to the song that just ended.
     if (repeat === 'track' && !userSkip && lastIndex >= 0 && index !== lastIndex) {
@@ -130,9 +119,9 @@ function onPlayerState(e) {
   // if it is still at the end a moment later, send it on. Not after the list's last song, where it rightly stops
   // unless it repeats (nextVideo would start that song again).
   clearTimeout(endTimer);
-  if (e.data === window.YT.PlayerState.ENDED) {
+  if (now === State.ENDED) {
     endTimer = setTimeout(() => {
-      if (player.getPlayerState() !== window.YT.PlayerState.ENDED) return;
+      if (player.getPlayerState() !== State.ENDED) return;
       if (repeat === 'track' && lastIndex >= 0) player.playVideoAt(lastIndex);
       else if (repeat !== 'none' || player.getPlaylistIndex() < (player.getPlaylist()?.length ?? 0) - 1) { userSkip = true; player.nextVideo(); }
     }, 1500);
@@ -140,7 +129,7 @@ function onPlayerState(e) {
   render();
 }
 
-const playing = () => playerReady && player.getPlayerState() === window.YT.PlayerState.PLAYING;
+const playing = () => playerReady && player.getPlayerState() === State.PLAYING;
 
 function setText(id, text) {
   setMarqueeText($(id), text);
@@ -148,7 +137,7 @@ function setText(id, text) {
 
 function render() {
   if (!playerReady) return;
-  const data = player.getVideoData?.() ?? {};
+  const data = player.getVideoData();
   setText('ytTitle', data.title || '—');
   setText('ytArtist', data.author || '');
   const isPlaying = playing();
@@ -166,8 +155,8 @@ let seeking = false; // the bar is being dragged
 
 function tick() {
   if (!playerReady) return;
-  const duration = player.getDuration?.() || 0;
-  const now = seeking ? (Number($('ytSeek').value) / 1000) * duration : player.getCurrentTime?.() || 0;
+  const duration = player.getDuration();
+  const now = seeking ? (Number($('ytSeek').value) / 1000) * duration : player.getCurrentTime();
   $('ytSeek').disabled = !duration;
   if (!seeking) $('ytSeek').value = duration ? Math.round((now / duration) * 1000) : 0;
   $('ytElapsed').textContent = duration ? clock(now) : '';
@@ -203,7 +192,7 @@ export function initYoutube() {
   $('ytSeek').addEventListener('input', () => { seeking = true; tick(); });
   $('ytSeek').addEventListener('change', (e) => {
     seeking = false;
-    const duration = playerReady ? player.getDuration?.() || 0 : 0;
+    const duration = playerReady ? player.getDuration() : 0;
     if (duration) player.seekTo((Number(e.target.value) / 1000) * duration, true);
   });
   $('ytNext').addEventListener('click', () => { if (playerReady) { userSkip = true; player.nextVideo(); } });
