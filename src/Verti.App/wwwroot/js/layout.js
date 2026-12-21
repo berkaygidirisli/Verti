@@ -370,6 +370,29 @@ function toScreen(list) {
   return list;
 }
 
+// A 1-block card can't scroll, so its "+N more" line brings the card forward (owner, 2026-12-21): it takes a bigger
+// size of its own over its neighbours, with its whole list, and no card moves. The next draw puts it back.
+let popped = null;
+export const poppedCard = () => popped;
+export function popCard(id) {
+  closePop();
+  const it = items.find((i) => i.id === id && !i.hidden);
+  if (!it || cancelDrag || document.body.classList.contains('editing')) return;
+  const [w, h] = sizesOf(id).filter(([sw, sh]) => sw <= 2 && sh <= Math.min(3 * BLOCK, ROWS())).at(-1) ?? [it.w, it.h];
+  if (w * h <= it.w * it.h) return;
+  // Where it is, moved left or up only as far as it needs to stay on the screen.
+  const at = { x: Math.min(it.x, COLS() - w), y: Math.min(it.y, ROWS() - h), w, h };
+  const card = cards.get(id);
+  place(card, at);
+  Object.assign(card.dataset, { cols: w, blocks: Math.round(h / BLOCK) });
+  card.classList.toggle('by-gear', at.y < 2 && at.x + at.w === COLS());
+  card.classList.add('popped');
+  popped = id;
+}
+export function closePop() {
+  if (popped) draw();
+}
+
 function place(el, it) {
   el.style.gridColumn = `${it.x + 1} / span ${it.w}`;
   el.style.gridRow = `${it.y + 1} / span ${it.h}`;
@@ -501,6 +524,7 @@ function resized(card, was, now) {
 
 function draw() {
   fit();
+  if (popped) { cards.get(popped).classList.remove('popped'); popped = null; }
   for (const it of items) {
     const card = cards.get(it.id);
     card.hidden = Boolean(it.hidden);
@@ -801,8 +825,17 @@ export function initLayout(onSave) {
   };
   for (const card of cards.values()) {
     card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div><span class="size-label" aria-hidden="true"></span>'
-      + `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`);
+      + `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`
+      + `<button type="button" class="pop-close" aria-label="${t('Close')}">×</button>`);
   }
+  // "+N more" on a 1-block card brings it forward; × , Escape or a press anywhere else puts it back.
+  grid.addEventListener('click', (e) => {
+    if (e.target.closest('.pop-close')) return closePop();
+    const more = e.target.closest('.card[data-blocks="1"] .list-more');
+    if (more) popCard(more.closest('.card').dataset.widget);
+  });
+  document.addEventListener('pointerdown', (e) => { if (popped && !cards.get(popped).contains(e.target)) closePop(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popped) closePop(); });
   hint.dataset.label = t("Doesn't fit");
   grid.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-hide');

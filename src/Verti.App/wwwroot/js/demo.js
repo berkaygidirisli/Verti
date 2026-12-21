@@ -98,7 +98,7 @@ if (query.has('demo') && !window.chrome?.webview) {
     containers: [{ name: 'jellyfin', status: 'running', cpu: 2.1 }, { name: 'immich', status: 'running', cpu: 1.2 }, { name: 'pihole', status: 'running', cpu: 0.3 }, { name: 'nextcloud', status: 'running', cpu: 0.3 }, { name: 'home-assistant', status: 'running', cpu: 0.2 }, { name: 'vaultwarden', status: 'running', cpu: 0.1 }, { name: 'syncthing', status: 'running', cpu: 0.1 }, { name: 'backup', status: 'exited', cpu: 0 }],
   };
   const media = {
-    app: 'YouTube Music', title: 'Weightless', artist: 'Marconi Union', playing: true, canPlayPause: true, canNext: true, canPrevious: true,
+    app: 'YouTube Music', title: 'Weightless', artist: 'Marconi Union', playing: true, canPlayPause: true, canSeek: true, canNext: true, canPrevious: true,
     canRepeat: true, repeat: 'none', canShuffle: true, shuffle: false, volume: 0.6, positionMs: 95_000, durationMs: 480_000, updatedAt: new Date().toISOString(), art: null,
   };
   const hour = new Date().getHours();

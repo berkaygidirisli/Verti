@@ -91,6 +91,20 @@ test('Music: nothing playing, a track, disabled controls, buttons send controls'
   ok($('musicVolumeRow').hidden, 'volume shown without sound output');
   $('musicNext').click();
   eq(lastSent('mediaControl'), { action: 'next' }, 'next');
+  // The progress bar moves the song where the player lets Windows do that (owner, 2026-12-21).
+  ok($('musicSeek').disabled, 'the bar can be dragged though the player has no seeking');
+  host('media', {
+    app: 'Spotify', title: 'Song', artist: 'Band', playing: false, canPlayPause: true, canNext: true, canPrevious: false, canSeek: true,
+    canRepeat: false, repeat: 'none', canShuffle: false, shuffle: false, volume: null, positionMs: 50000, durationMs: 200000,
+    updatedAt: null, art: null,
+  });
+  eq([$('musicSeek').disabled, $('musicSeek').value, $('musicElapsed').textContent, $('musicLength').textContent], [false, '250', '0:50', '3:20'], 'the bar and its times');
+  $('musicSeek').value = 500;
+  $('musicSeek').dispatchEvent(new Event('input', { bubbles: true }));
+  eq($('musicElapsed').textContent, '1:40', 'the time while dragging');
+  $('musicSeek').dispatchEvent(new Event('change', { bubbles: true }));
+  eq(lastSent('mediaSeek'), { positionMs: 100000 }, 'seek sent');
+  eq($('musicSeek').value, '500', 'the bar after letting go');
 }, once);
 
 /** A short silent WAV, as a URL the audio element can play. */

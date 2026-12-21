@@ -515,11 +515,11 @@ body.no-anim .vbar-thumb { transition: none; }
 @keyframes marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(var(--shift)); } }
 body.no-anim .marquee { text-overflow: ellipsis; }
 body.no-anim .marquee > span { display: inline; }
-.music-track { height: 4px; border-radius: 2px; margin-top: 4px; }
-.music-track .meter-fill { transition: transform 1s linear; }
-/* Volume sits at the bottom, level with the square's bottom; the controls are centred between the progress bar
-   and the volume bar, and the buttons span the bars' width. */
-.music-controls { display: flex; justify-content: space-between; margin: auto 0; }
+/* The song's name at the top, the volume at the bottom, level with the square's ends; between them the bar that
+   moves the song (with the time gone and the song's length under it) and the buttons right below it, as one group. */
+.music-times { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.music-seek:disabled { cursor: default; }
+.music-controls { display: flex; justify-content: space-between; margin: 4px 0 auto; }
 .music-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .music-btn:is(:hover, .hovered):not(:disabled) { background: var(--soft); }
 .music-btn.play { background: var(--accent); color: var(--on-accent); }
@@ -534,7 +534,7 @@ body.no-anim .marquee > span { display: inline; }
 .music-source:has(.local-browse) { justify-content: space-between; gap: 8px; }
 .local-browse { display: inline-flex; align-items: center; gap: 6px; padding-inline: 6px; }
 .local-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.music-seek { width: 100%; height: 20px; margin: 0; accent-color: var(--accent); }
+.music-seek { width: 100%; height: 20px; margin: auto 0 0; accent-color: var(--accent); }
 .local-library { height: 100%; display: flex; flex-direction: column; gap: 4px; }
 .local-bar { display: flex; align-items: center; gap: 6px; }
 .local-bar .text-input { flex: 1; min-width: 0; padding: 6px 10px; }
@@ -1093,7 +1093,25 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 /* Lists (js/lists.js): a fade at the bottom edge while more is below; in a 1-block card whole rows, then "+N more". */
 .more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .past-end { display: none !important; }
-.list-more { flex: none; margin: 4px 0 0; }
+.list-more { flex: none; margin: 4px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--muted); text-align: left; align-self: flex-start; cursor: pointer; }
+.list-more:is(:hover, .hovered, :focus-visible) { color: var(--text); text-decoration: underline; }
+.list-more.counted { margin-top: auto; }
+.card:not([data-blocks="1"]) > .list-more.counted { display: none; }
+.card:has(.fin-detail:not([hidden])) > .list-more.counted { display: none; } /* an item's graph is open: no list to count */
+/* A 1-block card brought forward by its "+N more" (layout.js, popCard): over its neighbours, which stay put. */
+.card.popped { z-index: 4; border-color: var(--muted); box-shadow: 0 16px 48px color-mix(in srgb, var(--bg) 55%, transparent), 0 0 0 9999px color-mix(in srgb, var(--bg) 35%, transparent); }
+.pop-close { display: none; }
+body:not(.editing) .card.popped > .pop-close {
+  display: flex; align-items: center; justify-content: center; position: absolute; top: 18px; right: 18px;
+  width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 18px; cursor: pointer;
+}
+body:not(.editing) .card.popped > .card-head { padding-right: 40px; }
+/* Under the Settings button the × sits beside it. */
+body:not(.editing) .card.popped.by-gear > .pop-close { right: 66px; }
+body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
+/* Room for the "+N more" line on the smallest cards: the next renewal on one line, the diet without its cut-off protein row. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"] .subs-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="diet"][data-blocks="1"][data-cols="1"] .diet-macros { display: none; }
 /* Under a 1-block list's count (lists.js), what follows stays at the card's foot. */
 .list-more + :is(.todo-form, .fin-source) { margin-top: auto; }
 /* One column: only the soonest renewal (and any within 3 days) says when; the others are a name and a price. */
@@ -1159,7 +1177,7 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="music"][data-cols="1"] > .card-head h2 { display: none; }
 .card[data-widget="music"][data-cols="1"] .tab { padding-inline: 7px; }
 .card[data-widget="music"][data-blocks="1"] .music-source:not(:has(.local-browse)),
-.card[data-widget="music"][data-blocks="1"] .music-volume { display: none; }
+.card[data-widget="music"][data-blocks="1"] .music-volume, .card[data-widget="music"][data-blocks="1"] .music-times { display: none; }
 .card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
 .card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
 .card[data-widget="music"][data-blocks="1"] .music-controls { margin: 0; }

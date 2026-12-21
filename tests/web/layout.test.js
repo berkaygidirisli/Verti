@@ -708,6 +708,38 @@ test("Cards that don't fit even at their smallest go onto a new page, not off th
   ok(!card('clock').hidden && card('today').hidden, 'spilled page without the clock');
 }, () => once() && tall());
 
+// Owner, 2026-12-21: a 1 × 1 card can't scroll, so its "+N more" brings it forward with the whole list, over its
+// neighbours, and nothing in the layout moves.
+test('"+N more" on a 1 × 1 card brings it forward over its neighbours; a press elsewhere puts it back', async () => {
+  if (COLS() < 2 || ROWS() < 18) return;
+  const subs = ['A', 'B', 'C', 'D'].map((name, i) => ({ id: 's' + i, name, price: 10, currency: 'TRY', period: 'month', start: '2026-01-0' + (i + 1) }));
+  host('subscriptions', { items: subs });
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'subscriptions', x: COLS() - 1, y: 6, w: 1, h: 6 }, { id: 'pc', x: COLS() - 2, y: 6, w: 1, h: 6 }, { id: 'hydration', x: COLS() - 1, y: 12, w: 1, h: 6 }] }] });
+  await wait(50);
+  const where = (id) => [card(id).style.gridColumn, card(id).style.gridRow].join(' | ');
+  const before = ['subscriptions', 'pc', 'hydration'].map(where);
+  const more = card('subscriptions').querySelector('.list-more:not([hidden])');
+  ok(/^\+3 /.test(more?.textContent ?? ''), `the line: ${more?.textContent}`);
+  const count = sent.length;
+  more.click();
+  await wait(50);
+  const c = card('subscriptions');
+  ok(c.classList.contains('popped') && c.dataset.cols === '2' && c.dataset.blocks === '2', `forward at 2 × 2: ${c.dataset.cols} × ${c.dataset.blocks}`);
+  const box = c.getBoundingClientRect();
+  ok(box.right <= grid.getBoundingClientRect().right + 1 && box.left >= grid.getBoundingClientRect().left - 1, 'on the screen');
+  const pc = card('pc').getBoundingClientRect();
+  ok(box.left < pc.right && pc.left < box.right && +getComputedStyle(c).zIndex > 0, 'over its neighbour');
+  eq(['pc', 'hydration'].map(where), before.slice(1), 'the other cards stay');
+  eq(c.querySelectorAll('#subsList > li').length, 4, 'the whole list');
+  ok(getComputedStyle($('subsList')).display !== 'none', 'the list shows');
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await wait(50);
+  ok(!c.classList.contains('popped') && c.dataset.blocks === '1', 'back at 1 × 1');
+  eq(['subscriptions', 'pc', 'hydration'].map(where), before, 'everything where it was');
+  ok(!sent.slice(count).some((m) => m.type === 'saveLayout'), 'the layout was saved');
+  load(null);
+});
+
 test('A card added on one Size is there on the others, though their arrangements are older', async () => {
   // The owner's landscape file: last saved at 5 columns, with arrangements kept for 6 and 8. This PC was added on the
   // 8-column grid (Size 70%) after the other two were made, and Plans removed there.
