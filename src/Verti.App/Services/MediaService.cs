@@ -120,6 +120,21 @@ public sealed class MediaService
         catch (Exception ex) { DebugLog.Write($"media control failed: {ex.Message}"); }
     }
 
+    /// <summary>Moves the shown player to `ms` into its track, where the player lets Windows do that.</summary>
+    public async void Seek(long ms)
+    {
+        if (_session is not { } s) return;
+        try
+        {
+            var timeline = s.GetTimelineProperties();
+            var length = timeline.EndTime - timeline.StartTime;
+            if (length <= TimeSpan.Zero) return;
+            var at = timeline.StartTime + TimeSpan.FromMilliseconds(Math.Clamp(ms, 0, (long)length.TotalMilliseconds));
+            await s.TryChangePlaybackPositionAsync(at.Ticks);
+        }
+        catch (Exception ex) { DebugLog.Write($"media seek failed: {ex.Message}"); }
+    }
+
     /// <summary>The player volume (0..1) in the Windows mixer. For a browser this is every tab of it.</summary>
     public void SetVolume(float level)
     {
@@ -281,6 +296,7 @@ public sealed class MediaService
                     MediaPlaybackAutoRepeatMode.Track => "track",
                     _ => "none",
                 },
+                canSeek = controls.IsPlaybackPositionEnabled && duration > TimeSpan.Zero,
                 canShuffle = controls.IsShuffleEnabled,
                 shuffle = playback.IsShuffleActive == true,
                 volume = _volume, // null = the player has no sound output right now

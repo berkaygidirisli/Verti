@@ -2,7 +2,7 @@
 // played in YouTube's embedded player (IFrame API), which handles the playlist, shuffle, loop and volume itself.
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
-import { setFill } from '../fill.js';
+import { clock } from './local-music.js';
 import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -162,10 +162,17 @@ function render() {
   tick();
 }
 
+let seeking = false; // the bar is being dragged
+
 function tick() {
   if (!playerReady) return;
   const duration = player.getDuration?.() || 0;
-  setFill($('ytFill'), duration ? (player.getCurrentTime() / duration) * 100 : 0);
+  const now = seeking ? (Number($('ytSeek').value) / 1000) * duration : player.getCurrentTime?.() || 0;
+  $('ytSeek').disabled = !duration;
+  if (!seeking) $('ytSeek').value = duration ? Math.round((now / duration) * 1000) : 0;
+  $('ytElapsed').textContent = duration ? clock(now) : '';
+  $('ytLength').textContent = duration ? clock(duration) : '';
+  $('ytSeek').setAttribute('aria-valuetext', t('{0} of {1}', clock(now), clock(duration)));
 }
 
 /** Called by the card when this tab is shown or hidden. Leaving the tab pauses: YouTube's player must stay visible. */
@@ -192,6 +199,12 @@ export function initYoutube() {
   $('ytPlay').addEventListener('click', () => {
     if (!playerReady) return;
     if (playing()) player.pauseVideo(); else player.playVideo();
+  });
+  $('ytSeek').addEventListener('input', () => { seeking = true; tick(); });
+  $('ytSeek').addEventListener('change', (e) => {
+    seeking = false;
+    const duration = playerReady ? player.getDuration?.() || 0 : 0;
+    if (duration) player.seekTo((Number(e.target.value) / 1000) * duration, true);
   });
   $('ytNext').addEventListener('click', () => { if (playerReady) { userSkip = true; player.nextVideo(); } });
   $('ytPrev').addEventListener('click', () => { if (playerReady) { userSkip = true; player.previousVideo(); } });

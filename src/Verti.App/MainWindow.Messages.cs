@@ -47,6 +47,11 @@ public partial class MainWindow
                     _media.Control(action.GetString()!);
                 break;
 
+            case "mediaSeek" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("positionMs", out var seekTo) && seekTo.ValueKind == JsonValueKind.Number && seekTo.TryGetDouble(out var seekMs) && double.IsFinite(seekMs) && seekMs >= 0 && seekMs <= 86_400_000)
+                    _media.Seek((long)seekMs);
+                break;
+
             case "mediaVolume" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("level", out var level) && level.ValueKind == JsonValueKind.Number && level.TryGetSingle(out var v) && float.IsFinite(v))
                     _media.SetVolume(v); // clamped to 0..1 there

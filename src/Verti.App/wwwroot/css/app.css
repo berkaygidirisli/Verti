@@ -515,11 +515,11 @@ body.no-anim .vbar-thumb { transition: none; }
 @keyframes marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(var(--shift)); } }
 body.no-anim .marquee { text-overflow: ellipsis; }
 body.no-anim .marquee > span { display: inline; }
-.music-track { height: 4px; border-radius: 2px; margin-top: 4px; }
-.music-track .meter-fill { transition: transform 1s linear; }
-/* Volume sits at the bottom, level with the square's bottom; the controls are centred between the progress bar
-   and the volume bar, and the buttons span the bars' width. */
-.music-controls { display: flex; justify-content: space-between; margin: auto 0; }
+/* The song's name at the top, the volume at the bottom, level with the square's ends; between them the bar that
+   moves the song (with the time gone and the song's length under it) and the buttons right below it, as one group. */
+.music-times { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.music-seek:disabled { cursor: default; }
+.music-controls { display: flex; justify-content: space-between; margin: 4px 0 auto; }
 .music-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .music-btn:is(:hover, .hovered):not(:disabled) { background: var(--soft); }
 .music-btn.play { background: var(--accent); color: var(--on-accent); }
@@ -534,7 +534,7 @@ body.no-anim .marquee > span { display: inline; }
 .music-source:has(.local-browse) { justify-content: space-between; gap: 8px; }
 .local-browse { display: inline-flex; align-items: center; gap: 6px; padding-inline: 6px; }
 .local-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.music-seek { width: 100%; height: 20px; margin: 0; accent-color: var(--accent); }
+.music-seek { width: 100%; height: 20px; margin: auto 0 0; accent-color: var(--accent); }
 .local-library { height: 100%; display: flex; flex-direction: column; gap: 4px; }
 .local-bar { display: flex; align-items: center; gap: 6px; }
 .local-bar .text-input { flex: 1; min-width: 0; padding: 6px 10px; }
@@ -1159,7 +1159,7 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="music"][data-cols="1"] > .card-head h2 { display: none; }
 .card[data-widget="music"][data-cols="1"] .tab { padding-inline: 7px; }
 .card[data-widget="music"][data-blocks="1"] .music-source:not(:has(.local-browse)),
-.card[data-widget="music"][data-blocks="1"] .music-volume { display: none; }
+.card[data-widget="music"][data-blocks="1"] .music-volume, .card[data-widget="music"][data-blocks="1"] .music-times { display: none; }
 .card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
 .card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
 .card[data-widget="music"][data-blocks="1"] .music-controls { margin: 0; }
