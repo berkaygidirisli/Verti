@@ -1192,7 +1192,9 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-widget="astrology"][data-cols="1"] .astro-moon { order: -1; }
 .card[data-widget="astrology"][data-cols="1"] #astroReadingText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 .card[data-widget="astrology"][data-cols="1"] .astro-reading .muted { display: none; }
-.card[data-widget="astrology"][data-cols="1"] .astro-bodies { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+/* One planet a line: side by side, "Jüpiter Aslan R" and "Mercury Sagittarius" ran into the next one. */
+.card[data-widget="astrology"][data-cols="1"] .astro-bodies { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.card[data-widget="astrology"][data-cols="1"] .astro-bodies li > .muted { margin-left: auto; }
 .card[data-widget="astrology"][data-cols="1"] .astro-events li { flex-direction: column; gap: 0; }
 
 /* Astrology: 1 block, the moon (or the birth date question). */
