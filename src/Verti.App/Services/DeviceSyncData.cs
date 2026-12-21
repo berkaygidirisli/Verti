@@ -169,15 +169,19 @@ public static class DeviceSyncData
             if (e.D is null && e.At < before) index.Remove(key);
     }
 
-    /// <summary>Applies other devices' changes to verti.db and the settings. Returns which areas changed.</summary>
-    public static HashSet<string> Apply(SqliteConnection db, AppSettings settings, Dictionary<string, JsonNode?> changes)
+    /// <summary>
+    /// Applies other devices' changes to verti.db and the settings. Returns which areas changed. `skipped` gets the
+    /// keys of rows that could not be written here: the caller takes them out of its index, or the next sync would
+    /// see a row the index has and verti.db lacks, and send it to the other devices as deleted.
+    /// </summary>
+    public static HashSet<string> Apply(SqliteConnection db, AppSettings settings, Dictionary<string, JsonNode?> changes, ICollection<string>? skipped = null)
     {
         var changed = new HashSet<string>();
         // One write to the disk for all of it: a device's first sync brings thousands of rows, on the UI thread.
         using var begin = db.CreateCommand();
         begin.CommandText = "BEGIN";
         begin.ExecuteNonQuery();
-        try { ApplyAll(db, settings, changes, changed); }
+        try { ApplyAll(db, settings, changes, changed, skipped); }
         finally
         {
             using var commit = db.CreateCommand();
@@ -187,7 +191,7 @@ public static class DeviceSyncData
         return changed;
     }
 
-    private static void ApplyAll(SqliteConnection db, AppSettings settings, Dictionary<string, JsonNode?> changes, HashSet<string> changed)
+    private static void ApplyAll(SqliteConnection db, AppSettings settings, Dictionary<string, JsonNode?> changes, HashSet<string> changed, ICollection<string>? skipped)
     {
         // Custom themes first, so a theme that comes with them passes its check.
         foreach (var (key, value) in changes.OrderBy(c => c.Key == "settings/" + nameof(AppSettings.CustomThemes) ? 0 : 1))
@@ -204,10 +208,12 @@ public static class DeviceSyncData
                     else if (value is JsonObject row) UpsertRow(db, table, id, row);
                     changed.Add(area);
                 }
+                else if (value is not null) skipped?.Add(key); // a table this version doesn't have
             }
             catch (Exception ex) when (ex is SqliteException or JsonException or InvalidOperationException or FormatException)
             {
                 DebugLog.Write($"device sync: skipped {key}: {ex.Message}");
+                if (value is not null) skipped?.Add(key);
             }
         }
     }
@@ -228,7 +234,7 @@ public static class DeviceSyncData
     private static void UpsertRow(SqliteConnection db, Table table, string key, JsonObject row)
     {
         var keys = key.Split('|');
-        if (keys.Length != table.Keys.Length) return;
+        if (keys.Length != table.Keys.Length) throw new FormatException("key parts"); // skipped, not taken for a row that was written
         using var cmd = db.CreateCommand();
         var cols = table.Keys.Concat(table.Columns).ToArray();
         if (table.Unique)

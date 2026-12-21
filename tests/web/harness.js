@@ -22,6 +22,11 @@ export const lastSent = (type) => sent.findLast((m) => m.type === type)?.data;
 export const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 export const $ = (id) => document.getElementById(id);
 export const tall = () => innerHeight > innerWidth;
+/** The grid on screen as saveLayout has it: columns, rows (6 to a block) and a row's height (layout.js sets them on .grid). */
+export function gridNow() {
+  const style = getComputedStyle(document.querySelector('.grid'));
+  return { cols: Number(style.getPropertyValue('--cols')), rows: Number(style.getPropertyValue('--blocks')) * 6, row: parseFloat(style.getPropertyValue('--row')) };
+}
 export const english = () => document.documentElement.lang !== 'tr';
 /** A run of the screen matrix (run.mjs, VERTI_SCREENS=1): another resolution, Windows scaling and Size. */
 export const matrix = () => query.has('matrix');

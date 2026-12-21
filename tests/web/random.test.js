@@ -1,12 +1,12 @@
 // Random layouts: cards at random sizes and places, over several pages, filled with real-looking data. Every page
 // is checked for cards off the screen or on top of each other, content cut off at a card's edge, a crowded card
 // header, and (portrait) text under 14px. The seed is fixed, so a failure can be reproduced.
-import { test, host, eq, tall, english, matrix, $ } from './harness.js';
+import { test, host, eq, tall, english, matrix, $, gridNow } from './harness.js';
 import { PRESETS } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
 const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
-const ROWS = () => { const r = Math.floor((grid.clientHeight / 10 + 2) / 3); return r - (r % 6); }; // whole blocks
+const ROWS = () => gridNow().rows; // whole blocks
 const G = () => ({ cols: COLS(), rows: ROWS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 });
 const CARDS = ['calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
 

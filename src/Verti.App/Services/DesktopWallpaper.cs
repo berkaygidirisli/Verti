@@ -12,7 +12,8 @@ internal static class DesktopWallpaper
 {
     /// <summary>
     /// The wallpaper file of the monitor whose top-left corner is at (left, top), and its fit as a CSS keyword
-    /// (cover, contain, stretch, center, tile); null when Windows shows a solid color or the file is gone.
+    /// (cover, contain, stretch, center, tile); null when Windows shows a solid color. When the file itself is gone
+    /// (moved or deleted after it was set), Windows goes on showing its own copy of it, and so does Verti.
     /// </summary>
     public static (string Path, string Fit)? For(int left, int top)
     {
@@ -28,7 +29,9 @@ internal static class DesktopWallpaper
                 if (r.Left == left && r.Top == top) { monitor = id; break; }
             }
             var path = shell.GetWallpaper(monitor); // null: the picture all monitors share
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            if (string.IsNullOrEmpty(path)) return null;
+            if (Existing(path, CachedCopy) is not { } file) return null;
+            path = file;
             var fit = shell.GetPosition() switch
             {
                 0 => "center",
@@ -49,6 +52,14 @@ internal static class DesktopWallpaper
             if (shell is not null) Marshal.ReleaseComObject(shell);
         }
     }
+
+    /// <summary>Windows' own copy of the wallpaper (a JPEG without an extension), which it draws the desktop from.</summary>
+    private static string CachedCopy => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Windows", "Themes", "TranscodedWallpaper");
+
+    /// <summary>The wallpaper's file, or Windows' copy of it when the file is gone; null when neither is there.</summary>
+    internal static string? Existing(string path, string cached) =>
+        File.Exists(path) ? path : File.Exists(cached) ? cached : null;
 
     [ComImport, Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")]
     private class DesktopWallpaperClass;

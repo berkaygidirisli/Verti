@@ -157,7 +157,7 @@ Every color is a theme token, and the user can make their own themes, so the sys
 Each theme is ten role tokens; the hex values live in the frontmatter (`cream-*`, `ember-*`, `vice-*`) and in `js/themes.js`, which sets them as CSS variables at runtime.
 
 ### Primary
-- **Accent** (Cream: Walnut Brown, Ember: Ember Orange, Vice: Neon Pink): today in the calendar, the play button, the primary button, pressed pills, a due reminder, the current page dot, meter fills and focus outlines. It is the only saturated color on screen.
+- **Accent** (Cream: Walnut Brown, Ember: Ember Orange, Vice: Neon Pink): today in the calendar and the week, the Agenda's Next line (filled), the play button, the primary button, pressed pills, a due reminder, the current page dot, a meter at 90% or more and focus outlines. Meter fills and progress bars are neutral (`--meter`, the muted color). It is the only saturated color on screen.
 - **On-accent**: text and icons placed on the accent.
 - **Clock**: the big clock's color. It equals the text color in Cream and Ember; Vice lights it in the accent pink.
 

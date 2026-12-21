@@ -157,6 +157,35 @@ public sealed class MediaNameTests
     [InlineData("MSEdge", "Edge")]
     [InlineData("Brave.DB32KZSFNC2IPUHHKYCRROBXSU", "Brave")]
     public void NamesThePlayer(string aumid, string name) => Assert.Equal(name, MediaService.AppName(aumid));
+
+    private static string? Pick(string? shown, string[] sessions, string[] playing, string? current) =>
+        MediaService.Pick(shown, sessions, playing, () => current);
+
+    [Fact]
+    public void StaysWithTheShownPlayerUntilAnotherPlays()
+    {
+        Assert.Equal("a", Pick("a", ["a", "b"], [], "b"));         // paused, nothing else playing: stays
+        Assert.Equal("a", Pick("a", ["b", "a"], ["b", "a"], "b")); // both playing: stays
+        Assert.Equal("b", Pick("a", ["a", "b"], ["b"], "a"));      // it is paused and another plays: moves
+    }
+
+    [Fact]
+    public void PicksAPlayerWhenTheShownOneIsGone()
+    {
+        Assert.Equal("c", Pick("a", ["b", "c"], ["c"], "b"));  // the one playing first
+        Assert.Equal("b", Pick("a", ["c", "b"], [], "b"));     // else Windows' current one
+        Assert.Equal("c", Pick(null, ["c", "b"], [], null));   // else any
+        Assert.Null(Pick("a", [], [], null));                  // none left
+    }
+
+    [Fact]
+    public void AsksWindowsForItsCurrentPlayerOnlyWhenNeeded()
+    {
+        var asked = 0;
+        MediaService.Pick("a", ["a"], [], () => { asked++; return "a"; });
+        MediaService.Pick<string>(null, ["a", "b"], ["b"], () => { asked++; return "a"; });
+        Assert.Equal(0, asked);
+    }
 }
 
 /// <summary>The finance card's sources (saved answers, so no network) and its store.</summary>
@@ -1105,7 +1134,10 @@ public sealed class DeviceSyncTests : IDisposable
             DeviceSyncData.Record(Index, DeviceSyncData.Collect(Db, Settings, new DateTime(2026, 12, 15)), now, !_synced, others.Any(o => o._synced));
             _synced = true;
             var changes = DeviceSyncData.Merge(Index, Id, others.Select(o => (o.Id, new Dictionary<string, SyncEntry>(o.Index))));
-            return DeviceSyncData.Apply(Db, Settings, changes);
+            var skipped = new List<string>();
+            var changed = DeviceSyncData.Apply(Db, Settings, changes, skipped);
+            foreach (var key in skipped) Index.Remove(key); // as DeviceSync does
+            return changed;
         }
 
         public void Dispose()
@@ -1233,6 +1265,21 @@ public sealed class DeviceSyncTests : IDisposable
     }
 
     [Fact]
+    public void ARowThatCannotBeWrittenHereIsNotSentOnAsDeleted()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Sync(1000);
+        var row = new System.Text.Json.Nodes.JsonObject { ["name"] = "Netflix" };
+        pc.Index["subscriptions/one|part|too|many"] = new(5000, row.DeepClone()); // a key this version can't write
+        pc.Index["some_newer_table/x"] = new(5000, row.DeepClone());              // a table this version doesn't have
+        laptop.Sync(6000, pc);
+        laptop.Sync(7000, pc);
+        foreach (var key in new[] { "subscriptions/one|part|too|many", "some_newer_table/x" })
+            Assert.False(laptop.Index.TryGetValue(key, out var e) && e.D is null, key + " became a deletion");
+    }
+
+    [Fact]
     public void TheFileReadsBackAsWritten()
     {
         var index = new Dictionary<string, SyncEntry>
@@ -1243,5 +1290,25 @@ public sealed class DeviceSyncTests : IDisposable
         var back = DeviceSync.ReadIndex(System.Text.Json.Nodes.JsonNode.Parse(DeviceSync.WriteIndex("a", index))!["records"] as System.Text.Json.Nodes.JsonObject);
         Assert.Equal(index.Keys.Order(), back.Keys.Order());
         Assert.True(index.All(p => back[p.Key].At == p.Value.At && DeviceSyncData.Same(back[p.Key].D, p.Value.D)));
+    }
+}
+
+public class DesktopWallpaperTests
+{
+    [Fact]
+    public void AWallpaperWhoseFileIsGoneIsShownFromWindowsCopy()
+    {
+        var dir = Directory.CreateTempSubdirectory("verti-wallpaper-").FullName;
+        try
+        {
+            var file = Path.Combine(dir, "picture.jpg");
+            var copy = Path.Combine(dir, "TranscodedWallpaper");
+            Assert.Null(DesktopWallpaper.Existing(file, copy));
+            File.WriteAllText(copy, "x");
+            Assert.Equal(copy, DesktopWallpaper.Existing(file, copy));
+            File.WriteAllText(file, "x");
+            Assert.Equal(file, DesktopWallpaper.Existing(file, copy));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

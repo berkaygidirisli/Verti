@@ -1,5 +1,5 @@
 // Layout (js/layout.js): loading saved layouts, card sizes, the grid, snapping, the catalog, pages, dragging, resizing.
-import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
+import { test, host, sent, lastSent, eq, ok, wait, tall, english, gridNow, $ } from './harness.js';
 import { PRESETS, bestScale, pagesNow, showPage } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
@@ -7,13 +7,13 @@ const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
 const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
 const IDS = ['clock', 'calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', ...MORE];
 const BLOCK = 6; // rows in a block
-// The grid: columns of at least 220 CSS px, rows of 10 (a row gap is 2 rows), as many whole blocks as fit.
-const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
-const ROWS = () => { const r = Math.floor((grid.clientHeight / 10 + 2) / 3); return r - (r % BLOCK); };
+// The grid: the columns and blocks whose tiles come closest to 232 × 168 CSS px (layout.js, gridFor).
+const COLS = () => gridNow().cols;
+const ROWS = () => gridNow().rows;
 const G = () => ({ cols: COLS(), rows: ROWS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 }); // as saveLayout has it
 const once = () => english(); // layout doesn't depend on the language: skip the Turkish run
 
-// The default portrait layout on a 1080 × 1920 screen at 100% (4 columns, 60 rows: 10 blocks).
+// An arrangement of every card on a 1080 × 1920 screen at 100% (4 columns, 60 rows: 10 blocks), as the owner might save it.
 const TALL = {
   clock: { x: 0, y: 0, w: 2, h: 12 }, calendar: { x: 2, y: 0, w: 2, h: 12 }, today: { x: 0, y: 12, w: 1, h: 12 },
   week: { x: 0, y: 24, w: 4, h: 6 }, todo: { x: 1, y: 12, w: 1, h: 12 }, plans: { x: 2, y: 12, w: 1, h: 12 },
@@ -21,6 +21,16 @@ const TALL = {
   server: { x: 0, y: 42, w: 1, h: 12 }, hydration: { x: 1, y: 42, w: 1, h: 12 }, subscriptions: { x: 2, y: 42, w: 1, h: 12 },
   finance: { x: 3, y: 42, w: 1, h: 12 }, diet: { x: 0, y: 54, w: 1, h: 6 }, astrology: { x: 1, y: 54, w: 1, h: 6 },
 };
+// The default layout on that screen: page 1 is the day (the clock with the Agenda beside it, the week, to-do and
+// calendar, music, photos and goals), filled to the last tile; page 2 the trackers and machines.
+const DEFAULT_TALL = [{
+  clock: { x: 0, y: 0, w: 2, h: 12 }, today: { x: 2, y: 0, w: 2, h: 12 }, week: { x: 0, y: 12, w: 4, h: 12 },
+  todo: { x: 0, y: 24, w: 2, h: 12 }, calendar: { x: 2, y: 24, w: 2, h: 18 }, music: { x: 0, y: 36, w: 2, h: 12 }, photos: { x: 2, y: 42, w: 2, h: 18 },
+  plans: { x: 0, y: 48, w: 2, h: 12 },
+}, {
+  hydration: { x: 0, y: 0, w: 2, h: 12 }, diet: { x: 2, y: 0, w: 2, h: 18 }, pc: { x: 0, y: 12, w: 2, h: 12 },
+  server: { x: 2, y: 18, w: 2, h: 18 }, subscriptions: { x: 0, y: 24, w: 2, h: 12 }, finance: { x: 0, y: 36, w: 2, h: 18 }, astrology: { x: 2, y: 36, w: 2, h: 18 },
+}];
 // The owner's portrait layout as saved before the grid followed the page (4 columns, 64 rows: no `grid` in the file),
 // with the clock, date and greeting as they were before the clock card.
 const OLD_TALL = {
@@ -91,24 +101,36 @@ const colStep = () => {
 };
 const rowStep = () => (parseFloat(getComputedStyle(grid).gridAutoRows) + parseFloat(getComputedStyle(grid).rowGap)) * zoom();
 
-test('Default layout: every card on screen at one of its sizes, none overlapping, filling the rows', () => {
+test('Default layout: every card on a page at one of its sizes, none overlapping, filling the rows', () => {
+  still(); // no page slide: the next test would measure cards on their way
   load(null);
-  const p = placed();
-  checkFits(p);
-  const bottom = Math.max(...Object.values(p).filter((i) => !i.hidden).map((i) => i.y + i.h));
-  // Room left over only on a screen bigger than every card at its largest.
-  const largest = (id, i) => { const [w, b] = PRESETS[id].sizes.at(-1); return i.w === Math.min(w, COLS()) && i.h === b * BLOCK; };
-  const all = Object.entries(p).every(([id, i]) => !i.hidden && largest(id, i));
-  ok(ROWS() - bottom < BLOCK || all, `${ROWS() - bottom} empty rows at the bottom`);
+  const all = pagesNow().pages;
+  eq([...new Set(all.flat())].sort(), [...IDS].sort(), 'cards on the pages (none left in the catalog)');
+  all.forEach((_, n) => {
+    showPage(n);
+    const p = placed();
+    checkFits(p);
+    if (n > 0) return;
+    const bottom = Math.max(...Object.values(p).filter((i) => !i.hidden).map((i) => i.y + i.h));
+    // Room left at the bottom of page 1 only on a screen bigger than every card at its largest.
+    ok(ROWS() - bottom < BLOCK || all.length === 1, `${ROWS() - bottom} empty rows at the bottom of page 1 of ${all.length}`);
+  });
+  showPage(0);
 }, once);
 
 test('Default portrait layout', () => {
+  still();
   load(null);
   eq([COLS(), ROWS()], [4, 60], 'grid');
-  eq(placed(), TALL, 'layout');
+  const sorted = (o) => Object.fromEntries(Object.entries(o).filter(([, i]) => !i.hidden).sort(([a], [b]) => a.localeCompare(b)));
+  eq(sorted(placed()), sorted(DEFAULT_TALL[0]), 'page 1');
+  showPage(1);
+  eq(sorted(placed()), sorted(DEFAULT_TALL[1]), 'page 2');
+  showPage(0);
   // The blocks stretch so the last one ends at the bottom of the grid: the tiles and cards fill the screen.
   // In the grid's own pixels (offsets): the cards' load animation moves them on screen for a moment.
-  const end = card('diet').offsetTop + card('diet').offsetHeight;
+  const last = Object.entries(DEFAULT_TALL[0]).find(([, i]) => i.y + i.h === 60)[0];
+  const end = card(last).offsetTop + card(last).offsetHeight;
   ok(Math.abs(end - grid.clientHeight) < 1.5, `last block ends ${grid.clientHeight - end}px above the bottom`);
 }, () => once() && tall());
 
@@ -250,14 +272,14 @@ test('Remove a card with its ×, add it back from the catalog', () => {
   load(null);
   const on = IDS.filter((id) => !card(id).hidden);
   editing(true);
-  card('server').querySelector('.card-hide').click();
-  ok(card('server').hidden, 'server still shown');
-  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), on.filter((id) => id !== 'server').sort(), 'saved page');
+  card('photos').querySelector('.card-hide').click();
+  ok(card('photos').hidden, 'photos still shown');
+  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), on.filter((id) => id !== 'photos').sort(), 'saved page');
   ok(!$('catalog').querySelector('button[data-widget="calendar"]'), 'a card on the page is in the catalog');
-  const back = $('catalog').querySelector('button[data-widget="server"]');
-  ok(back, 'server not in the catalog');
+  const back = $('catalog').querySelector('button[data-widget="photos"]');
+  ok(back, 'photos not in the catalog');
   back.click();
-  ok(!card('server').hidden, 'server not back');
+  ok(!card('photos').hidden, 'photos not back');
   checkFits();
   editing(false);
 }, once);
@@ -345,7 +367,8 @@ test("The tiles line up with the cards; a size change doesn't fade the card's te
   const box = grid.querySelector('.grid-tiles');
   const tiles = [...box.children].map((s) => ({ top: box.offsetTop + s.offsetTop, left: box.offsetLeft + s.offsetLeft }));
   for (const id of ['plans', 'calendar']) {
-    const r = { top: card(id).offsetTop, left: card(id).offsetLeft };
+    const z = card(id).currentCSSZoom ?? 1; // a card's offsets are in its own zoom (--tile-zoom)
+    const r = { top: card(id).offsetTop * z, left: card(id).offsetLeft * z };
     ok(tiles.some((t) => Math.abs(t.top - r.top) < 1.5 && Math.abs(t.left - r.left) < 1.5), `${id} not on a tile's corner (top ${r.top}, tiles ${tiles.slice(0, 12).map((t) => Math.round(t.top))})`);
   }
   drag(card('plans').querySelector('.resize-handle'), colStep(), 0, { release: false });
@@ -579,8 +602,13 @@ test('The month fits the calendar card, the device lists scroll, and a card unde
 test('Landscape: a new page keeps the clock too', () => {
   still();
   load(null);
-  const items = Object.entries(placed()).filter(([id, i]) => id !== 'server' && !i.hidden).map(([id, i]) => ({ id, ...i, ...(id === 'pc' ? { w: 2 } : {}) }));
-  load({ page: 0, grid: G(), pages: [{ items }] }); // full: no room for the server
+  // Page 1 of the default layout, its free tiles taken by page 2's cards at 1 × 1: full, no room for the server.
+  const items = Object.entries(placed()).filter(([, i]) => !i.hidden).map(([id, i]) => ({ id, ...i }));
+  const taken = (x, y) => items.some((i) => x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h);
+  const small = ['pc', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
+  for (let y = 0; y < ROWS(); y += BLOCK) for (let x = 0; x < COLS(); x++) if (!taken(x, y) && small.length) items.push({ id: small.shift(), x, y, w: 1, h: BLOCK });
+  for (let y = 0; y < ROWS(); y += BLOCK) for (let x = 0; x < COLS(); x++) if (!taken(x, y)) return; // a screen with room to spare
+  load({ page: 0, grid: G(), pages: [{ items }] });
   editing(true);
   $('catalog').querySelector('button[data-widget="server"]').click();
   eq(shown(), ['clock', 'server'], 'cards on the new page');
@@ -653,7 +681,7 @@ test('A size picked in the catalog is the size the card comes in', () => {
 test('The first time there are pages, a hint says how to turn them; only once', () => {
   localStorage.removeItem('verti.pageHint');
   $('pageHint').hidden = true; // shown by an earlier test's pages
-  load(null);
+  load(saved(TALL));
   ok($('pageHint').hidden, 'hint with one page');
   twoPages();
   ok(!$('pageHint').hidden, 'no hint with two pages');
@@ -679,6 +707,38 @@ test("Cards that don't fit even at their smallest go onto a new page, not off th
   dots()[1].click();
   ok(!card('clock').hidden && card('today').hidden, 'spilled page without the clock');
 }, () => once() && tall());
+
+// Owner, 2026-12-21: a 1 × 1 card can't scroll, so its "+N more" brings it forward with the whole list, over its
+// neighbours, and nothing in the layout moves.
+test('"+N more" on a 1 × 1 card brings it forward over its neighbours; a press elsewhere puts it back', async () => {
+  if (COLS() < 2 || ROWS() < 18) return;
+  const subs = ['A', 'B', 'C', 'D'].map((name, i) => ({ id: 's' + i, name, price: 10, currency: 'TRY', period: 'month', start: '2026-01-0' + (i + 1) }));
+  host('subscriptions', { items: subs });
+  load({ page: 0, grid: G(), pages: [{ items: [{ id: 'subscriptions', x: COLS() - 1, y: 6, w: 1, h: 6 }, { id: 'pc', x: COLS() - 2, y: 6, w: 1, h: 6 }, { id: 'hydration', x: COLS() - 1, y: 12, w: 1, h: 6 }] }] });
+  await wait(50);
+  const where = (id) => [card(id).style.gridColumn, card(id).style.gridRow].join(' | ');
+  const before = ['subscriptions', 'pc', 'hydration'].map(where);
+  const more = card('subscriptions').querySelector('.list-more:not([hidden])');
+  ok(/^\+3 /.test(more?.textContent ?? ''), `the line: ${more?.textContent}`);
+  const count = sent.length;
+  more.click();
+  await wait(50);
+  const c = card('subscriptions');
+  ok(c.classList.contains('popped') && c.dataset.cols === '2' && c.dataset.blocks === '2', `forward at 2 × 2: ${c.dataset.cols} × ${c.dataset.blocks}`);
+  const box = c.getBoundingClientRect();
+  ok(box.right <= grid.getBoundingClientRect().right + 1 && box.left >= grid.getBoundingClientRect().left - 1, 'on the screen');
+  const pc = card('pc').getBoundingClientRect();
+  ok(box.left < pc.right && pc.left < box.right && +getComputedStyle(c).zIndex > 0, 'over its neighbour');
+  eq(['pc', 'hydration'].map(where), before.slice(1), 'the other cards stay');
+  eq(c.querySelectorAll('#subsList > li').length, 4, 'the whole list');
+  ok(getComputedStyle($('subsList')).display !== 'none', 'the list shows');
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await wait(50);
+  ok(!c.classList.contains('popped') && c.dataset.blocks === '1', 'back at 1 × 1');
+  eq(['subscriptions', 'pc', 'hydration'].map(where), before, 'everything where it was');
+  ok(!sent.slice(count).some((m) => m.type === 'saveLayout'), 'the layout was saved');
+  load(null);
+});
 
 test('A card added on one Size is there on the others, though their arrangements are older', async () => {
   // The owner's landscape file: last saved at 5 columns, with arrangements kept for 6 and 8. This PC was added on the

@@ -219,7 +219,8 @@
             <div class="music-source" id="musicApp"></div>
             <div class="music-title marquee"><span id="musicTitle"></span></div>
             <div class="music-artist marquee"><span id="musicArtist"></span></div>
-            <div class="meter-track music-track" id="musicTrack"><div class="meter-fill" id="musicFill"></div></div>
+            <input type="range" class="music-seek" id="musicSeek" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+            <div class="music-times" id="musicTimes"><span id="musicElapsed"></span><span id="musicLength"></span></div>
             <div class="music-controls">
               <button type="button" class="music-btn toggle" id="musicShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
               <button type="button" class="music-btn" id="musicPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
@@ -247,7 +248,8 @@
             <select id="ytPlaylist" class="text-input yt-playlist"></select>
             <div class="music-title marquee"><span id="ytTitle"></span></div>
             <div class="music-artist marquee"><span id="ytArtist"></span></div>
-            <div class="meter-track music-track"><div class="meter-fill" id="ytFill"></div></div>
+            <input type="range" class="music-seek" id="ytSeek" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+            <div class="music-times"><span id="ytElapsed"></span><span id="ytLength"></span></div>
             <div class="music-controls">
               <button type="button" class="music-btn toggle" id="ytShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
               <button type="button" class="music-btn" id="ytPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
@@ -468,7 +470,7 @@
     <label class="setting-row" for="birthDate">Birth date
       <input id="birthDate" type="date" class="text-input" min="1900-01-01">
     </label>
-    <p class="muted">Only your sun sign is worked out from it. It stays on this PC.</p>
+    <p class="muted">Only your sun sign is worked out from it. It goes no further than your own devices, if you sync them.</p>
   </section>
   <section class="setting-group">
     <h3>Home server</h3>
@@ -953,6 +955,8 @@
   </form>
 </dialog>
 
+<!-- Sample data for a browser preview (index.html?demo); does nothing inside Verti. Before app.js: it stands in for the host. -->
+<script type="module" src="js/demo.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // The clock card: the time, the date and the greeting (which of them shows depends on its size, app.css). Ticks on
 // the minute; calls onDayChange at start and at midnight.
 // The returned tick() redraws at once, e.g. after the 12/24-hour or date format setting changed.
-import { t, locale } from '../i18n.js';
+import { t, locale, timeLocale } from '../i18n.js';
 
 const DATE_FORMATS = {
   long: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, // Friday, December 4, 2026
@@ -18,7 +18,7 @@ export const dateSamples = () => Object.fromEntries(Object.entries(DATE_FORMATS)
  * sets smaller. In Turkish the period comes first ("ÖS 9:00"); it is taken out wherever it is.
  */
 export function timeParts(now, clock24) {
-  const parts = new Intl.DateTimeFormat(locale, clock24
+  const parts = new Intl.DateTimeFormat(clock24 ? locale : timeLocale, clock24
     ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
     : { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(now);
   return {

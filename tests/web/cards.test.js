@@ -1,5 +1,5 @@
 // The cards, fed the messages the host sends (CLAUDE.md, "Host ↔ UI message protocol"), and what they send back.
-import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
+import { test, host, sent, lastSent, eq, ok, wait, tall, english, $, gridNow } from './harness.js';
 
 const once = () => tall() && english(); // cards look the same on every screen: run them once
 const texts = (selector) => [...document.querySelectorAll(selector)].map((n) => n.textContent.trim());
@@ -91,6 +91,25 @@ test('Music: nothing playing, a track, disabled controls, buttons send controls'
   ok($('musicVolumeRow').hidden, 'volume shown without sound output');
   $('musicNext').click();
   eq(lastSent('mediaControl'), { action: 'next' }, 'next');
+  // The progress bar moves the song where the player lets Windows do that (owner, 2026-12-21).
+  ok($('musicSeek').disabled, 'the bar can be dragged though the player has no seeking');
+  host('media', {
+    app: 'Spotify', title: 'Song', artist: 'Band', playing: false, canPlayPause: true, canNext: true, canPrevious: false, canSeek: true,
+    canRepeat: false, repeat: 'none', canShuffle: false, shuffle: false, volume: null, positionMs: 50000, durationMs: 200000,
+    updatedAt: null, art: null,
+  });
+  eq([$('musicSeek').disabled, $('musicSeek').value, $('musicElapsed').textContent, $('musicLength').textContent], [false, '250', '0:50', '3:20'], 'the bar and its times');
+  $('musicSeek').value = 500;
+  $('musicSeek').dispatchEvent(new Event('input', { bubbles: true }));
+  eq($('musicElapsed').textContent, '1:40', 'the time while dragging');
+  $('musicSeek').dispatchEvent(new Event('change', { bubbles: true }));
+  eq(lastSent('mediaSeek'), { positionMs: 100000 }, 'seek sent');
+  eq($('musicSeek').value, '500', 'the bar after letting go');
+  // Buttons stay round however narrow their row is.
+  for (const b of $('musicPlay').parentElement.children) {
+    const r = b.getBoundingClientRect();
+    ok(Math.abs(r.width - r.height) < 1, `${b.id} is ${Math.round(r.width)} × ${Math.round(r.height)}, not round`);
+  }
 }, once);
 
 /** A short silent WAV, as a URL the audio element can play. */
@@ -300,8 +319,7 @@ test('My music: when no song can play (the drive is unplugged) it stops instead 
 // The check of 2026-12-21: at 1 × 1 "Tümünü çal" was pushed out of the card by the two lists beside it.
 test('One column: My music keeps "Play all" and its two lists inside the card', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 1, h: 6 }] }] } });
   host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
   $('tabLocal').click();
@@ -452,8 +470,7 @@ test('Finance: follow a currency, gold, a coin found by search, or a fund', asyn
 // The check of 2026-12-21: in one column "Week Month Year" ran out of the card beside Back, and the name had no room.
 test("One column: an item's graph range stays in the finance card, under its name", async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('finance', FINANCE);
   for (const h of [6, 12]) {
     host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'finance', x: 0, y: 0, w: 1, h }] }] } });
@@ -549,8 +566,7 @@ test('Astrology: the reading follows the Moon from your sign, its phase, then a 
 // The check of 2026-12-21: two planets a line ran into each other in one column ("Jüpiter Aslan RSatürn Koç").
 test('One column: the astrology card lists each planet and its sign without running into the next', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'astrology', x: 0, y: 0, w: 1, h: 12 }] }] } });
   await wait(50);
   const planets = [...$('astroBodies').children];
@@ -685,8 +701,7 @@ test('Diet: a new food, then change or remove an entry, and set the goal', () =>
 // The check of 2026-12-21: in a one-column card a meal's calories broke in two ("150" over "kcal") beside its name.
 test("One column: a meal's calories stay on one line in the diet card", async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'diet', x: 0, y: 0, w: 1, h: 12 }] }] } });
   host('diet', dietDay({ entries: ['breakfast', 'lunch', 'dinner', 'snack'].map((meal, i) => ({ id: `e${i}`, date: todayKey(), meal, food: 'bread', name: 'Bread', amount: 400, unit: 'g', kcal: 1070, protein: 36, carbs: 196, fat: 12.8 })) }));
   await wait(50);
@@ -745,6 +760,29 @@ test('YouTube tab: connect step, then the playlists', () => {
   $('tabBrowser').click();
 }, once);
 
+// The music card has no 2 × 3 since 2026-12-21 (owner): one saved at it comes back at 2 × 2, its YouTube tab inside it.
+test('A music card saved at 2 × 3 takes 2 × 2, the YouTube tab inside the card', async () => {
+  const g = gridNow();
+  if (g.cols < 2 || g.rows < 18) return;
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 2, h: 18 }] }] } });
+  host('youtube', { configured: true, account: 'me@example.com', connected: true, connecting: false, busy: false, error: null,
+    playlists: [{ id: 'a', title: 'Liked videos', count: null }, { id: 'b', title: 'A playlist with a rather long name that goes on', count: 120 }] });
+  $('tabYoutube').click();
+  await wait(80);
+  const card = $('tabYoutube').closest('.card');
+  eq([card.dataset.cols, card.dataset.blocks], ['2', '2'], 'size');
+  const box = card.getBoundingClientRect();
+  const player = card.querySelector('.yt-player').getBoundingClientRect();
+  ok(player.width >= 200 && player.height >= 200, `the player is ${player.width} × ${player.height}`);
+  for (const el of $('musicYoutube').querySelectorAll('button, .yt-playlist, .music-controls, .music-volume')) {
+    if (!el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    ok(r.right <= box.right - 1 && r.bottom <= box.bottom - 1, `${el.id || el.className} is out of the card`);
+  }
+  $('tabBrowser').click();
+  host('layout', { saved: null });
+});
+
 test('Hydration: today against the target, this week, quick add, undo and the goal', () => {
   const monday = new Date();
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -785,8 +823,7 @@ test('Hydration: today against the target, this week, quick add, undo and the go
 // the button's icon instead; runs in every language and on both screens.
 test('One column: the water and diet cards keep "Set goal" inside the card, the quick buttons on one line', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   for (const h of [6, 12]) {
     host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'hydration', x: 0, y: 0, w: 1, h }, { id: 'diet', x: 1, y: 0, w: 1, h }] }] } });
     host('hydration', { target: 2500, sizes: [250, 500], remind: 0, today: 0, canUndo: false, weekStart: todayKey(), week: [0, 0, 0, 0, 0, 0, 0] });
@@ -812,8 +849,7 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
 // the one-column card. The date takes the longest form that fits, and one column shows the buttons' icons; runs in every language, on both screens.
 test('One column: the agenda on another day keeps its date and both buttons inside the card', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   const card = $('agendaTitle').closest('.card');
   const days = [...$('calGrid').querySelectorAll('[data-date]')].filter((c) => c.dataset.date !== todayKey());
   for (const [w, h, x] of [[1, 6, 0], [1, 12, 0], [1, 6, g.cols - 1], [2, 12, 0]]) { // the last 1 × 1 is by the Settings button
@@ -845,8 +881,7 @@ test('One column: the agenda on another day keeps its date and both buttons insi
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
   const show = async (...items) => { host('layout', { saved: { page: 0, grid: g, pages: [{ items }] } }); await wait(80); };
   const shown = (el) => el.getClientRects().length > 0;
@@ -956,8 +991,7 @@ test('Subscriptions: next renewal first, the monthly total per currency, add, ed
 // beside the Settings button the next renewal was cut at the bottom of the 1 × 1 card.
 test('One column: subscriptions keep "+ Add" in the card, and the next renewal beside the Settings button', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('subscriptions', { items: [
     { id: 's1', name: 'iCloud 2 TB storage', price: 200, currency: 'TRY', period: 'month', start: todayKey() },
     { id: 's2', name: 'Domain', price: 20, currency: 'USD', period: 'year', start: todayKey() },
@@ -1077,8 +1111,7 @@ test('Next line: a due reminder first, then the event on now, the next one today
 // and at 1 block that pushed the last meter out of the card.
 test('One column beside the Settings button: This PC and Home server show their meters whole at 1 block', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('stats', { machine: 'GEEDOW11', cpu: 24, cpuTemp: 34.4, gpu: { name: 'GPU', load: 50, temp: 61 }, ram: { usedGb: 14.2, totalGb: 32 }, disks: [{ name: 'C:', usedGb: 400, totalGb: 466 }], processes: [] });
   host('server', { address: 'x', online: true, error: null, machine: 'casaos-home-server', uptime: '5 days, 3:22:11', cpu: 5, cpuTemp: 48, ram: { usedGb: 1, totalGb: 8 },
     disks: [{ name: '/', usedGb: 10, totalGb: 100 }, { name: '/big', usedGb: 90, totalGb: 100 }], containers: null });
@@ -1170,8 +1203,7 @@ test('One event form: + Add and a double-clicked day open the event editor on th
 // Asked by the owner 2026-12-20: the scrollbars were too thin to catch, and as wallpaper a press on one never arrived.
 test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as wallpaper, the thumb drags, the strip jumps', async () => {
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  const g = gridNow();
   host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'todo', x: 0, y: 0, w: 1, h: 12 }, { id: 'plans', x: 1, y: 0, w: 1, h: 12 }] }] } });
   host('todos', { items: Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, text: `To-do number ${i}`, done: false })) });
   host('plans', { items: [{ id: 'p1', title: 'One plan', milestones: [] }] });
@@ -1203,7 +1235,7 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
   // Drag the thumb down by 50 px: the list moves on by that share of what is out of sight.
   fire(thumb, 'pointerdown', x, y, 1);
   fire(bar, 'pointermove', x, y + 50, 1);
-  const room = strip.height - thumb.offsetHeight;
+  const room = strip.height - thumb.getBoundingClientRect().height; // as drawn: the card's contents can be zoomed
   const expected = 50 / room * (list.scrollHeight - list.clientHeight);
   ok(Math.abs(list.scrollTop - expected) < 2, `dragged 50px: scrolled ${list.scrollTop}, expected ${expected}`);
   fire(bar, 'pointerup', x, y + 50, 0);
@@ -1226,4 +1258,57 @@ test('A long list has Verti\'s own scrollbar: wide enough to press, clickable as
   ok(!plans.parentElement.querySelector(':scope > .vbar:not([hidden])'), 'a short list has a scrollbar');
   host('todos', { items: [{ id: 'a', text: 'One', done: false }] });
   await until(() => bar.hidden, 'the scrollbar stays when the list got short');
+});
+
+// M3 (2026-12-21): a list of rows ends on a whole row, with a line that counts the rest; it still scrolls.
+/** Scrolls a list down in steps, as the wheel does: its last row comes into sight whole. */
+async function toTheEnd(id, list) {
+  for (let n = 0; n < 40; n++) { list.scrollTop += 60; await wait(20); }
+  await wait(60);
+  const box = list.getBoundingClientRect();
+  const last = [...list.children].filter((r) => r.getClientRects().length).at(-1).getBoundingClientRect();
+  ok(last.bottom <= box.bottom + 1.5, `${id}: the last row ends ${Math.round(last.bottom - box.bottom)}px below the list at the end of its scroll`);
+}
+
+// The owner, 2026-12-21: no unused space at a card's foot. A list longer than its room takes all of it (the row it
+// cuts fades, which says there is more), and scrolls to its last row.
+test('A long list fills its room in the card and scrolls to its last row', async () => {
+  const g = gridNow();
+  if (g.rows < 12) return;
+  const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+  const today = new Date();
+  const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  host('todos', { items: many(12, (i) => ({ id: `w${i}`, text: i % 3 ? `Task ${i}` : `A task with a name long enough to wrap ${i}`, done: false, remind: null, repeat: 'none', snooze: null })) });
+  host('events', { from: key, to: key, items: many(9, (i) => ({ id: `we${i}`, title: `Event ${i}`, date: key, start: `${String(8 + i).padStart(2, '0')}:00`, end: null, note: '', early: [] })) });
+  host('subscriptions', { items: many(8, (i) => ({ id: `ws${i}`, name: `Service ${i}`, price: 10 + i, currency: 'TRY', period: 'month', start: key })) });
+  host('finance', { items: many(7, (i) => ({ id: `crypto:c${i}`, kind: 'crypto', code: `c${i}`, name: `Coin ${i}`, price: 100 + i, change: i - 3, date: key, at: `${key}T10:00` })), holdings: [], error: null });
+  host('plans', { items: many(7, (i) => ({ id: `wp${i}`, title: `Plan ${i}`, milestones: [{ id: `wm${i}`, text: 'A step', done: false }] })) });
+  for (const w of [1, 2].filter((n) => n <= g.cols)) {
+    for (const id of ['today', 'todo', 'plans', 'subscriptions', 'finance']) {
+      host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id, x: 0, y: 0, w, h: 12 }] }] } });
+      const card = document.querySelector(`.card[data-widget="${id}"]`);
+      const list = card.querySelector(':scope > :is(.agenda, .todo-list, .plans, .subs), :scope > .fin-main > .subs');
+      list.scrollTop = 0;
+      await wait(150);
+      const name = `${id} ${w} × 2`;
+      ok(list.scrollHeight > list.clientHeight + 1, `${name}: the list is not long enough for the test`);
+      // What follows the list (the to-do field, the prices' source) is all that may be between it and the card's foot.
+      const after = [...(list.closest('.fin-main') ?? list).parentElement.children].filter((e) => e.getClientRects().length && (list.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) && !list.contains(e) && getComputedStyle(e).position !== 'absolute');
+      const used = after.reduce((sum, e) => sum + e.getBoundingClientRect().height + parseFloat(getComputedStyle(e).marginTop), 0);
+      const foot = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom) * (card.currentCSSZoom ?? 1);
+      const spare = foot - list.getBoundingClientRect().bottom - used * (card.currentCSSZoom ?? 1);
+      ok(spare < 6, `${name}: ${Math.round(spare)}px unused under the list`);
+      ok(list.classList.contains('more-below'), `${name}: no fade while more is below`);
+      await toTheEnd(name, list);
+      ok(!list.classList.contains('more-below'), `${name}: faded at its end`);
+      list.scrollTop = 0;
+    }
+  }
+  await wait(60);
+  host('layout', { saved: null });
+  host('todos', { items: [] });
+  host('events', { from: key, to: key, items: [] });
+  host('subscriptions', { items: [] });
+  host('finance', { items: [], holdings: [], error: null });
+  host('plans', { items: [] });
 });

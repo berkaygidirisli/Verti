@@ -2,9 +2,8 @@
 // next / repeat and the player's volume.
 import * as bridge from '../bridge.js';
 import { fitMarquee, setMarqueeText } from '../marquee.js';
-import { setFill } from '../fill.js';
 import { initYoutube, setYoutubeVisible } from './youtube.js';
-import { initLocalMusic, refreshLocalMusic } from './local-music.js';
+import { initLocalMusic, refreshLocalMusic, clock } from './local-music.js';
 import { t } from '../i18n.js';
 import { defineTools } from '../tools.js';
 
@@ -54,10 +53,17 @@ function progress() {
   return Math.min(1, Math.max(0, (state.positionMs + Math.max(0, since)) / state.durationMs));
 }
 
+let seeking = false; // the bar is being dragged: don't move it from under the pointer
+
 function tick() {
   const p = progress();
-  $('musicTrack').hidden = p === null;
-  if (p !== null) setFill($('musicFill'), p * 100);
+  $('musicSeek').hidden = $('musicTimes').hidden = p === null;
+  if (p === null) return;
+  if (!seeking) $('musicSeek').value = Math.round(p * 1000);
+  const at = (seeking ? Number($('musicSeek').value) / 1000 : p) * state.durationMs / 1000;
+  $('musicElapsed').textContent = clock(at);
+  $('musicLength').textContent = clock(state.durationMs / 1000);
+  $('musicSeek').setAttribute('aria-valuetext', t('{0} of {1}', clock(at), clock(state.durationMs / 1000)));
 }
 
 export function renderMusic(s) {
@@ -93,6 +99,9 @@ export function renderMusic(s) {
   toggle($('musicRepeat'), s.canRepeat, repeat !== 'none', REPEAT_LABEL[repeat] ?? REPEAT_LABEL.none);
   $('musicRepeat').classList.toggle('track', repeat === 'track');
 
+  // Many players (most browsers' tabs included) don't let Windows move the song: the bar then only shows.
+  $('musicSeek').disabled = !s.canSeek;
+  $('musicSeek').title = s.canSeek ? '' : NOT_SUPPORTED;
   // No volume while the player has no sound output (e.g. paused for a while).
   $('musicVolumeRow').hidden = s.volume == null;
   if (s.volume != null && Date.now() - volumeTouchedAt > 1500) $('musicVolume').value = Math.round(s.volume * 100);
@@ -108,6 +117,17 @@ export function initMusic() {
   $('musicVolume').addEventListener('input', (e) => {
     volumeTouchedAt = Date.now(); // don't let a report from the host snap the slider back mid-drag
     bridge.send('mediaVolume', { level: Number(e.target.value) / 100 });
+  });
+  $('musicSeek').addEventListener('input', () => { seeking = true; tick(); });
+  $('musicSeek').addEventListener('change', (e) => {
+    seeking = false;
+    if (!state?.durationMs) return;
+    const positionMs = Math.round((Number(e.target.value) / 1000) * state.durationMs);
+    bridge.send('mediaSeek', { positionMs });
+    // Shown there at once; the player's own report follows.
+    state = { ...state, positionMs, updatedAt: null };
+    receivedAt = Date.now();
+    tick();
   });
   const card = document.querySelector('[data-widget="music"]');
   const youtubeFits = () => card.dataset.blocks !== '1'; // its player needs 200 x 200: no YouTube tab at 1 block (app.css)
@@ -137,7 +157,7 @@ export function initMusic() {
   // Browser preview: a made-up track so the card can be styled without the host.
   renderMusic({ app: 'Browser preview', title: '[A track title long enough not to fit in the card]', artist: '[Artist]', playing: true,
     canPlayPause: true, canNext: true, canPrevious: true, canRepeat: true, repeat: 'track', canShuffle: false, shuffle: false,
-    volume: 0.6, positionMs: 60000, durationMs: 200000, updatedAt: null, art: null });
+    volume: 0.6, positionMs: 60000, durationMs: 200000, updatedAt: null, art: null, canSeek: true });
 }
 
 // ---------- The assistant's actions (js/tools.js) ----------

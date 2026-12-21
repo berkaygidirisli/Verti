@@ -2,7 +2,7 @@
 // played in YouTube's embedded player (IFrame API), which handles the playlist, shuffle, loop and volume itself.
 import * as bridge from '../bridge.js';
 import { setMarqueeText } from '../marquee.js';
-import { setFill } from '../fill.js';
+import { clock } from './local-music.js';
 import { t } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +20,7 @@ let shuffle = false;
 let lastIndex = -1;    // playlist position of the song playing, for "repeat this song"
 let userSkip = false;  // next / previous was pressed, so a change of song is wanted
 let failures = 0;      // songs skipped in a row because they can't play
+let endTimer = 0;      // the check that the player went on after a song ended
 let api = null;
 
 function loadApi() {
@@ -125,6 +126,17 @@ function onPlayerState(e) {
     failures = 0;
     document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'youtube' })); // My music pauses (local-music.js)
   }
+  // The player should go on to the next song by itself when one ends, and sometimes doesn't (owner, 2026-12-21):
+  // if it is still at the end a moment later, send it on. Not after the list's last song, where it rightly stops
+  // unless it repeats (nextVideo would start that song again).
+  clearTimeout(endTimer);
+  if (e.data === window.YT.PlayerState.ENDED) {
+    endTimer = setTimeout(() => {
+      if (player.getPlayerState() !== window.YT.PlayerState.ENDED) return;
+      if (repeat === 'track' && lastIndex >= 0) player.playVideoAt(lastIndex);
+      else if (repeat !== 'none' || player.getPlaylistIndex() < (player.getPlaylist()?.length ?? 0) - 1) { userSkip = true; player.nextVideo(); }
+    }, 1500);
+  }
   render();
 }
 
@@ -150,10 +162,17 @@ function render() {
   tick();
 }
 
+let seeking = false; // the bar is being dragged
+
 function tick() {
   if (!playerReady) return;
   const duration = player.getDuration?.() || 0;
-  setFill($('ytFill'), duration ? (player.getCurrentTime() / duration) * 100 : 0);
+  const now = seeking ? (Number($('ytSeek').value) / 1000) * duration : player.getCurrentTime?.() || 0;
+  $('ytSeek').disabled = !duration;
+  if (!seeking) $('ytSeek').value = duration ? Math.round((now / duration) * 1000) : 0;
+  $('ytElapsed').textContent = duration ? clock(now) : '';
+  $('ytLength').textContent = duration ? clock(duration) : '';
+  $('ytSeek').setAttribute('aria-valuetext', t('{0} of {1}', clock(now), clock(duration)));
 }
 
 /** Called by the card when this tab is shown or hidden. Leaving the tab pauses: YouTube's player must stay visible. */
@@ -180,6 +199,12 @@ export function initYoutube() {
   $('ytPlay').addEventListener('click', () => {
     if (!playerReady) return;
     if (playing()) player.pauseVideo(); else player.playVideo();
+  });
+  $('ytSeek').addEventListener('input', () => { seeking = true; tick(); });
+  $('ytSeek').addEventListener('change', (e) => {
+    seeking = false;
+    const duration = playerReady ? player.getDuration?.() || 0 : 0;
+    if (duration) player.seekTo((Number(e.target.value) / 1000) * duration, true);
   });
   $('ytNext').addEventListener('click', () => { if (playerReady) { userSkip = true; player.nextVideo(); } });
   $('ytPrev').addEventListener('click', () => { if (playerReady) { userSkip = true; player.previousVideo(); } });

@@ -1,0 +1,33 @@
+# Runs both test suites on Windows for every push to main and the wip branches, and for every pull request:
+# the host's (dotnet test) and the page's (the real page in headless Edge behind a fake host).
+name: Tests
+
+on:
+  push:
+    branches: [main, 'wip/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No Google client file here: the build warns and can't sign in, which the tests don't need.
+      - name: Host tests
+        run: dotnet test
+      - name: Page tests
+        run: node tests/web/run.mjs

@@ -258,16 +258,20 @@ The hotkey (Win + Shift + D, changeable in Settings) arrives as `WM_HOTKEY` in `
 normal topmost window, so it gets the mouse directly. The page gets `mode { edit: true }` and shows the banner,
 drag handles and resize corners (`js/layout.js`). **Done** or the hotkey again re-attaches it.
 
-`js/layout.js` keeps the cards on a grid whose units follow the page's text: columns at least **220 CSS px** wide and
-rows of **10 CSS px** (a row gap is two rows), as many as fit the screen. Windows scaling and Verti's Size zoom the
-page, so they zoom the cards with their content: zoomed in, fewer cards fit; zoomed out, more do. Each card is
-`{ id, x, y, w, h }` in grid units. The rows come in whole blocks (6 rows), stretched a little (less than a block in
-all) so the last block ends at the bottom of the screen: the cards and layout mode's tiles fill it. The cards
+`js/layout.js` keeps the cards on a grid of **tiles**: of the columns and blocks that fit the screen it takes the
+ones whose 1 × 1 tile comes closest to **232 × 168 CSS px** (`gridFor`), the tile the cards are drawn for, and the
+tiles take the whole screen less a 28 px edge (`--edge`), so no room is lost to margins. A tile that comes out a
+little smaller or bigger scales its card's contents with it (`--tile-zoom`, 88% to 125%, CSS `zoom` on `.card`).
+Windows scaling and Verti's Size zoom the page, so they zoom the cards with their content: zoomed in, fewer cards
+fit; zoomed out, more do. Each card is `{ id, x, y, w, h }` in grid units (columns, and rows of which 6 make a block;
+a row gap is two rows), and the last block ends at the bottom of the screen: the cards and layout mode's tiles fill it. The cards
 are spread over **pages**, each with its own arrangement; a card is on one page at most, while the clock can be on
 any. The pages go to the host as `saveLayout { page, grid, pages }` (`grid` is `{ cols, row }`, the
 grid it was made on), which stores them **per monitor
-and orientation**. If no saved layout exists, a default is used (one page): `TALL` for portrait, `WIDE` for
-landscape, each packed for the grid at hand (cards that don't fit wait in the catalog). A file from before pages (one list) becomes page 1.
+and orientation**. If no saved layout exists, a default is made for the grid at hand (`defaultPages`): `TALL` for portrait,
+`WIDE` for landscape. Page 1 is the day (clock, Agenda, week, to-do, calendar, music, photos); the goals, trackers
+and machines start on page 2, so every card is on a page and none waits in the catalog. Cards then step up a size
+while their page's cards still fit. Only a screen so big that page 1 would keep an empty block gets them all on page 1. A file from before pages (one list) becomes page 1.
 
 × takes a card off its page, back into the **catalog** (the banner's "Add card", grouped by category). A card added
 from the catalog goes into free space on the page on screen, at the size it comes in at; with no room, a new page is made for
@@ -314,7 +318,11 @@ All under `src/Verti.App/`.
 | File | Job |
 |---|---|
 | `App.xaml.cs` | Start-up, single instance, restart after Explorer crashes. |
-| `MainWindow.xaml.cs` | The heart: WebView2 setup, wallpaper/layout modes, mouse forwarding, the message `switch`, the timers. |
+| `MainWindow.xaml.cs` | The heart: WebView2 setup, wallpaper/layout modes, settings, the timers. The same class goes on in the files below. |
+| `MainWindow.Input.cs` | As wallpaper: the mouse, wheel, touchpad and keys over Verti handed to WebView2. |
+| `MainWindow.Messages.cs` | The page's messages: the `switch` that checks and answers each one. |
+| `MainWindow.Cards.cs` | Photos and music served, prices and the server polled, the reminders. |
+| `MainWindow.Assistant.cs` | The assistant's hotkey, messages and settings. |
 | `Native/Win32.cs` | Every Win32 function, struct and constant Verti uses (P/Invoke). |
 | **Desktop/** | |
 | `WallpaperHost.cs` | Attach behind the icons, detach, "is the desktop under this point?". |
@@ -437,7 +445,9 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | 1 min | Clock text; at midnight the calendar moves on | `js/widgets/clock.js` |
 | 30 s | Next photo (shown whole over a blurred copy when filling the card would crop more than a quarter) | `js/widgets/photos.js` |
 
-Media changes (new song, play/pause) don't poll: Windows raises events and `MediaService` reacts.
+Media changes (new song, play/pause) don't poll: Windows raises events and `MediaService` reacts. Events that come
+in a burst (a song change raises several) are answered by one read 80 ms later; a position event reads only the
+position, not the title and art again. `Stop()` (on closing) lets go of every session it listened to.
 
 ---
 
@@ -476,6 +486,13 @@ node tests/web/run.mjs
 `window.chrome.webview`, loads the real `index.html` and `app.js`, then runs `layout.test.js`, `cards.test.js` and
 `general.test.js`. A test sends what MainWindow would (`host('stats', {...})`) and checks the page, or what the page
 sent back (`lastSent('saveTodo')`). Nothing to install but Node.js; Edge comes with Windows.
+
+On GitHub both suites run on Windows for every push to `main` and `wip/**` and for every pull request
+(`.github/workflows/tests.yml`).
+
+**See the page with sample data** in any browser: serve `wwwroot` and open `index.html?demo` (`js/demo.js`, a fake
+host with a realistic day; add `&theme=ember`, `&lang=tr`, `&name=…`, `&still`). `window.vertiDemo.post(type, data)`
+sends a host message by hand.
 
 **Work on the UI in a normal browser** (fast, with fake data, no rebuilds):
 

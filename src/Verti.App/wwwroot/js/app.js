@@ -18,7 +18,7 @@ import { initMusic } from './widgets/music.js';
 import { renderStats, startMockStats } from './widgets/stats.js';
 import { initServer } from './widgets/server.js';
 import { initPhotos, pausePhotos } from './widgets/photos.js';
-import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage, fitEditing } from './layout.js';
+import { initLayout, setLayout, resetLayout, endDrag, setSnap, turnPage, fitEditing, poppedCard } from './layout.js';
 import { initAccounts } from './accounts.js';
 import { initSetup, setSetupSettings, openSetup } from './setup.js';
 import { initAssistant, setAssistantSettings } from './assistant.js';
@@ -400,7 +400,7 @@ bridge.on('pointer', (p) => {
 // A press on Verti as wallpaper reaches the page only on something it can use; anywhere else the desktop keeps it,
 // so a held press can draw Explorer's selection box. The host asks here first (window pixels, as `pointer`).
 window.vertiClickable = (x, y) => {
-  if (!$('settings').hidden || document.querySelector('dialog[open]') || pickerOpen()) return true; // a click outside closes them
+  if (!$('settings').hidden || document.querySelector('dialog[open]') || pickerOpen() || poppedCard()) return true; // a click outside closes them
   const el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
   return Boolean(el && (getComputedStyle(el).cursor === 'pointer' || el.closest('button, a, label, summary, input, select, textarea, iframe')));
 };

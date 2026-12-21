@@ -94,7 +94,7 @@ public sealed class SystemStatsService
     }
 
     /// <summary>
-    /// The three programs using the most CPU since the last sample, as { name, cpu } with cpu in % of the whole CPU
+    /// The eight programs (the card lists as many as it has room for) using the most CPU since the last sample, as { name, cpu } with cpu in % of the whole CPU
     /// (like Task Manager). Processes of the same program (chrome, msedgewebview2…) count together.
     /// </summary>
     private object[] TopProcesses()
@@ -121,7 +121,7 @@ public sealed class SystemStatsService
         _prevProcessCpu = cpu;
         _prevProcessStamp = now;
         if (first) return [];
-        return byName.Where(x => x.Value > 0 && x.Key != "Idle").OrderByDescending(x => x.Value).Take(3)
+        return byName.Where(x => x.Value > 0 && x.Key != "Idle").OrderByDescending(x => x.Value).Take(8)
             .Select(x => (object)new { name = x.Key, cpu = Math.Round(100 * x.Value / budget, 1) }).ToArray();
     }
 
