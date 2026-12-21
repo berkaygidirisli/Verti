@@ -90,12 +90,12 @@ if (query.has('demo') && !window.chrome?.webview) {
     machine: 'DESKTOP', cpu: 12 + Math.round(Math.random() * 10), cpuTemp: null, gpu: { name: 'RTX 4070 Ti', load: 8 + Math.round(Math.random() * 6), temp: 47 },
     ram: { usedGb: 14.2, totalGb: 31.8 },
     disks: [{ name: 'C:', usedGb: 312, totalGb: 466 }, { name: 'D:', usedGb: 845, totalGb: 932 }],
-    processes: [{ name: 'brave', cpu: 4.2 }, { name: 'Code', cpu: 2.9 }, { name: 'Verti', cpu: 0.6 }],
+    processes: [{ name: 'brave', cpu: 4.2 }, { name: 'Code', cpu: 2.9 }, { name: 'Verti', cpu: 0.6 }, { name: 'explorer', cpu: 0.4 }, { name: 'Spotify', cpu: 0.3 }, { name: 'Discord', cpu: 0.2 }, { name: 'steam', cpu: 0.1 }, { name: 'dwm', cpu: 0.1 }],
   });
   const server = {
     address: '192.168.1.20', online: true, error: null, machine: 'homeserver', uptime: '25 days, 3:22:11', cpu: 6, cpuTemp: 48,
     ram: { usedGb: 3.1, totalGb: 8 }, disks: [{ name: '/', usedGb: 41, totalGb: 120 }, { name: '/media', usedGb: 2100, totalGb: 3700 }],
-    containers: [{ name: 'jellyfin', status: 'running', cpu: 2.1 }, { name: 'immich', status: 'running', cpu: 1.2 }, { name: 'pihole', status: 'running', cpu: 0.3 }, { name: 'backup', status: 'exited', cpu: 0 }],
+    containers: [{ name: 'jellyfin', status: 'running', cpu: 2.1 }, { name: 'immich', status: 'running', cpu: 1.2 }, { name: 'pihole', status: 'running', cpu: 0.3 }, { name: 'nextcloud', status: 'running', cpu: 0.3 }, { name: 'home-assistant', status: 'running', cpu: 0.2 }, { name: 'vaultwarden', status: 'running', cpu: 0.1 }, { name: 'syncthing', status: 'running', cpu: 0.1 }, { name: 'backup', status: 'exited', cpu: 0 }],
   };
   const media = {
     app: 'YouTube Music', title: 'Weightless', artist: 'Marconi Union', playing: true, canPlayPause: true, canNext: true, canPrevious: true,

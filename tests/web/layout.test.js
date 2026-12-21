@@ -22,13 +22,14 @@ const TALL = {
   finance: { x: 3, y: 42, w: 1, h: 12 }, diet: { x: 0, y: 54, w: 1, h: 6 }, astrology: { x: 1, y: 54, w: 1, h: 6 },
 };
 // The default layout on that screen: page 1 is the day (the clock with the Agenda beside it, the week, to-do and
-// calendar, music and photos), page 2 the goals, trackers and machines. Both fill the screen to the last tile.
+// calendar, music, photos and goals), filled to the last tile; page 2 the trackers and machines.
 const DEFAULT_TALL = [{
   clock: { x: 0, y: 0, w: 2, h: 12 }, today: { x: 2, y: 0, w: 2, h: 12 }, week: { x: 0, y: 12, w: 4, h: 12 },
-  todo: { x: 0, y: 24, w: 2, h: 18 }, calendar: { x: 2, y: 24, w: 2, h: 18 }, music: { x: 0, y: 42, w: 2, h: 18 }, photos: { x: 2, y: 42, w: 2, h: 18 },
+  todo: { x: 0, y: 24, w: 2, h: 12 }, calendar: { x: 2, y: 24, w: 2, h: 18 }, music: { x: 0, y: 36, w: 2, h: 12 }, photos: { x: 2, y: 42, w: 2, h: 18 },
+  plans: { x: 0, y: 48, w: 2, h: 12 },
 }, {
-  plans: { x: 0, y: 0, w: 2, h: 12 }, hydration: { x: 2, y: 0, w: 2, h: 12 }, diet: { x: 0, y: 12, w: 2, h: 18 }, pc: { x: 2, y: 12, w: 2, h: 12 },
-  server: { x: 2, y: 24, w: 2, h: 18 }, subscriptions: { x: 0, y: 30, w: 2, h: 12 }, finance: { x: 0, y: 42, w: 2, h: 18 }, astrology: { x: 2, y: 42, w: 2, h: 18 },
+  hydration: { x: 0, y: 0, w: 2, h: 12 }, diet: { x: 2, y: 0, w: 2, h: 18 }, pc: { x: 0, y: 12, w: 2, h: 12 },
+  server: { x: 2, y: 18, w: 2, h: 18 }, subscriptions: { x: 0, y: 24, w: 2, h: 12 }, finance: { x: 0, y: 36, w: 2, h: 18 }, astrology: { x: 2, y: 36, w: 2, h: 18 },
 }];
 // The owner's portrait layout as saved before the grid followed the page (4 columns, 64 rows: no `grid` in the file),
 // with the clock, date and greeting as they were before the clock card.
