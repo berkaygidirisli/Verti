@@ -21,8 +21,15 @@ const TALL = {
   server: { x: 0, y: 42, w: 1, h: 12 }, hydration: { x: 1, y: 42, w: 1, h: 12 }, subscriptions: { x: 2, y: 42, w: 1, h: 12 },
   finance: { x: 3, y: 42, w: 1, h: 12 }, diet: { x: 0, y: 54, w: 1, h: 6 }, astrology: { x: 1, y: 54, w: 1, h: 6 },
 };
-// The default layout on that screen: every card on page 1, the photo album grown into the room that was left.
-const DEFAULT_TALL = { ...TALL, photos: { x: 2, y: 30, w: 2, h: 18 }, server: { x: 0, y: 42, w: 1, h: 12 }, hydration: { x: 1, y: 42, w: 1, h: 12 }, subscriptions: { x: 2, y: 48, w: 1, h: 12 }, finance: { x: 3, y: 48, w: 1, h: 12 } };
+// The default layout on that screen: page 1 is the day (the clock with the Agenda beside it, the week, to-do and
+// calendar, music and photos), page 2 the goals, trackers and machines. Both fill the screen to the last tile.
+const DEFAULT_TALL = [{
+  clock: { x: 0, y: 0, w: 2, h: 12 }, today: { x: 2, y: 0, w: 2, h: 12 }, week: { x: 0, y: 12, w: 4, h: 12 },
+  todo: { x: 0, y: 24, w: 2, h: 18 }, calendar: { x: 2, y: 24, w: 2, h: 18 }, music: { x: 0, y: 42, w: 2, h: 18 }, photos: { x: 2, y: 42, w: 2, h: 18 },
+}, {
+  plans: { x: 0, y: 0, w: 2, h: 12 }, hydration: { x: 2, y: 0, w: 2, h: 12 }, diet: { x: 0, y: 12, w: 2, h: 18 }, pc: { x: 2, y: 12, w: 2, h: 12 },
+  server: { x: 2, y: 24, w: 2, h: 18 }, subscriptions: { x: 0, y: 30, w: 2, h: 12 }, finance: { x: 0, y: 42, w: 2, h: 18 }, astrology: { x: 2, y: 42, w: 2, h: 18 },
+}];
 // The owner's portrait layout as saved before the grid followed the page (4 columns, 64 rows: no `grid` in the file),
 // with the clock, date and greeting as they were before the clock card.
 const OLD_TALL = {
@@ -111,12 +118,17 @@ test('Default layout: every card on a page at one of its sizes, none overlapping
 }, once);
 
 test('Default portrait layout', () => {
+  still();
   load(null);
   eq([COLS(), ROWS()], [4, 60], 'grid');
-  eq(placed(), DEFAULT_TALL, 'layout');
+  const sorted = (o) => Object.fromEntries(Object.entries(o).filter(([, i]) => !i.hidden).sort(([a], [b]) => a.localeCompare(b)));
+  eq(sorted(placed()), sorted(DEFAULT_TALL[0]), 'page 1');
+  showPage(1);
+  eq(sorted(placed()), sorted(DEFAULT_TALL[1]), 'page 2');
+  showPage(0);
   // The blocks stretch so the last one ends at the bottom of the grid: the tiles and cards fill the screen.
   // In the grid's own pixels (offsets): the cards' load animation moves them on screen for a moment.
-  const last = Object.entries(DEFAULT_TALL).find(([, i]) => i.y + i.h === 60)[0];
+  const last = Object.entries(DEFAULT_TALL[0]).find(([, i]) => i.y + i.h === 60)[0];
   const end = card(last).offsetTop + card(last).offsetHeight;
   ok(Math.abs(end - grid.clientHeight) < 1.5, `last block ends ${grid.clientHeight - end}px above the bottom`);
 }, () => once() && tall());
@@ -259,14 +271,14 @@ test('Remove a card with its ×, add it back from the catalog', () => {
   load(null);
   const on = IDS.filter((id) => !card(id).hidden);
   editing(true);
-  card('server').querySelector('.card-hide').click();
-  ok(card('server').hidden, 'server still shown');
-  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), on.filter((id) => id !== 'server').sort(), 'saved page');
+  card('photos').querySelector('.card-hide').click();
+  ok(card('photos').hidden, 'photos still shown');
+  eq(lastSent('saveLayout').pages[0].items.map((i) => i.id).sort(), on.filter((id) => id !== 'photos').sort(), 'saved page');
   ok(!$('catalog').querySelector('button[data-widget="calendar"]'), 'a card on the page is in the catalog');
-  const back = $('catalog').querySelector('button[data-widget="server"]');
-  ok(back, 'server not in the catalog');
+  const back = $('catalog').querySelector('button[data-widget="photos"]');
+  ok(back, 'photos not in the catalog');
   back.click();
-  ok(!card('server').hidden, 'server not back');
+  ok(!card('photos').hidden, 'photos not back');
   checkFits();
   editing(false);
 }, once);
@@ -589,8 +601,13 @@ test('The month fits the calendar card, the device lists scroll, and a card unde
 test('Landscape: a new page keeps the clock too', () => {
   still();
   load(null);
-  const items = Object.entries(placed()).filter(([id, i]) => id !== 'server' && !i.hidden).map(([id, i]) => ({ id, ...i, ...(id === 'pc' ? { w: 2 } : {}) }));
-  load({ page: 0, grid: G(), pages: [{ items }] }); // full: no room for the server
+  // Page 1 of the default layout, its free tiles taken by page 2's cards at 1 × 1: full, no room for the server.
+  const items = Object.entries(placed()).filter(([, i]) => !i.hidden).map(([id, i]) => ({ id, ...i }));
+  const taken = (x, y) => items.some((i) => x >= i.x && x < i.x + i.w && y >= i.y && y < i.y + i.h);
+  const small = ['pc', 'hydration', 'subscriptions', 'finance', 'astrology', 'diet'];
+  for (let y = 0; y < ROWS(); y += BLOCK) for (let x = 0; x < COLS(); x++) if (!taken(x, y) && small.length) items.push({ id: small.shift(), x, y, w: 1, h: BLOCK });
+  for (let y = 0; y < ROWS(); y += BLOCK) for (let x = 0; x < COLS(); x++) if (!taken(x, y)) return; // a screen with room to spare
+  load({ page: 0, grid: G(), pages: [{ items }] });
   editing(true);
   $('catalog').querySelector('button[data-widget="server"]').click();
   eq(shown(), ['clock', 'server'], 'cards on the new page');
@@ -663,7 +680,7 @@ test('A size picked in the catalog is the size the card comes in', () => {
 test('The first time there are pages, a hint says how to turn them; only once', () => {
   localStorage.removeItem('verti.pageHint');
   $('pageHint').hidden = true; // shown by an earlier test's pages
-  load(null);
+  load(saved(TALL));
   ok($('pageHint').hidden, 'hint with one page');
   twoPages();
   ok(!$('pageHint').hidden, 'no hint with two pages');

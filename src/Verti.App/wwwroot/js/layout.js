@@ -70,11 +70,13 @@ export const ABOUT = Object.fromEntries(Object.entries({
 export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
 
 // The default layouts (`defaultPages`): `first` are the cards of page 1 in packing order, each at its catalog size
-// unless given one ([columns, blocks]); `more` come after them, on page 1 while it has room and on further pages when
-// it is full, so no card is left in the catalog. The clock comes first, top left.
-const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
-const TALL = { first: [['clock', [2, 2]], 'calendar', 'today', 'todo', 'week', 'plans', 'pc', ['music', [2, 2]], ['photos', [2, 2]], 'server'], more: MORE };
-const WIDE = { first: [['clock', [2, 2]], 'calendar', 'todo', 'music', ['photos', [2, 2]], 'week', 'today', 'pc', 'server', 'plans'], more: MORE };
+// unless given one ([columns, blocks]): the day's cards, so the page a new install opens on is calm. `more`, the
+// trackers and the machines, start on page 2 and go on to further pages when it is full, so no card is left in the
+// catalog. The clock comes first, top left, with the Agenda beside it.
+const MORE = ['hydration', 'diet', 'pc', 'server', 'subscriptions', 'finance', 'astrology'];
+// Upright, the goals go with the trackers: the two pages then fill a 4 × 10 screen to the last tile.
+const TALL = { first: [['clock', [2, 2]], ['today', [2, 2]], ['week', [4, 2]], ['todo', [2, 3]], ['calendar', [2, 3]], ['music', [2, 3]], ['photos', [2, 3]]], more: ['plans', ...MORE] };
+const WIDE = { first: [['clock', [2, 2]], ['today', [2, 2]], ['todo', [2, 2]], ['calendar', [2, 2]], ['week', [4, 1]], ['music', [2, 2]], ['photos', [2, 2]], 'plans'], more: MORE };
 // The largest size a default layout grows a card to, where its largest only adds empty room (the owner can still pick it).
 const GROW_TO = { plans: [2, 2] };
 const ORDER = Object.keys(PRESETS);
@@ -200,11 +202,12 @@ function spot(list, it) {
 
 // The default layout for this screen, made again for each grid so it fills the one it is on.
 // Page 1: the `first` cards packed in order at the sizes given; if they don't all fit, all at their catalog sizes;
-// if they still don't, all at their smallest, and what is left over goes on. Then the `more` cards and the left-over
-// ones, each on the first page with room at its catalog size (its smallest on a page it would otherwise open), so
-// every card is on a page. Last, on each page, cards step up a size while the page's cards all still fit (`grow`),
-// which closes the gaps the packing left.
-let made = { key: '', pages: [] };
+// if they still don't, all at their smallest, and what is left over goes on. Then the left-over ones and the `more`
+// cards, each on the first page after page 1 with room at its catalog size (its smallest on a page it would otherwise
+// open), so every card is on a page. On a screen so big that page 1's own cards leave a block empty, they go on
+// page 1 too. Last, on each page, cards step up a size while the page's cards all still fit (`grow`), which closes
+// the gaps the packing left.
+let made = { key: '', tight: false, pages: [] };
 function defaultPages() {
   const key = `${tallScreen()}:${COLS()}:${ROWS()}`;
   if (made.key === key) return made.pages;
@@ -216,25 +219,35 @@ function defaultPages() {
     ([id]) => sizesOf(id)[0],
   ];
   let order = [];
+  let tight = false; // page 1's cards only fit at their smallest, or not even so
   for (const sizeOf of tiers) {
+    tight = sizeOf === tiers[2];
     order = entries.map((e) => [e[0], sizeOf(e)]);
     if (pack(order).every((i) => !i.hidden || !order.some(([id]) => id === i.id))) break;
   }
   const first = pack(order);
-  const orders = [order.filter(([id]) => !first.find((i) => i.id === id).hidden)];
   const left = [...order.map(([id]) => id).filter((id) => first.find((i) => i.id === id).hidden), ...plan.more];
-  for (const id of left) {
-    const fitsAt = (o, size) => { const next = [...o, [id, size]]; return pack(next).every((i) => i.hidden !== next.some(([n]) => n === i.id)) ? next : null; };
-    const at = orders.findIndex((o) => fitsAt(o, defaultSize(id)));
-    if (at >= 0) orders[at] = fitsAt(orders[at], defaultSize(id));
-    else {
-      const small = orders.length - 1;
-      const here = fitsAt(orders[small], sizesOf(id)[0]);
-      if (here) orders[small] = here;
-      else orders.push([[id, defaultSize(id)]]);
+  // `from` 1: page 1 keeps to its own cards. 0, on a screen where those leave a block or more empty at the bottom
+  // even at their largest: the others fill it.
+  const build = (from) => {
+    const orders = [order.filter(([id]) => !first.find((i) => i.id === id).hidden)];
+    for (const id of left) {
+      const fitsAt = (o, size) => { const next = [...o, [id, size]]; return pack(next).every((i) => i.hidden !== next.some(([n]) => n === i.id)) ? next : null; };
+      const at = orders.findIndex((o, n) => n >= from && fitsAt(o, defaultSize(id)));
+      if (at >= 0) orders[at] = fitsAt(orders[at], defaultSize(id));
+      else {
+        const small = orders.length - 1;
+        const here = small >= from && fitsAt(orders[small], sizesOf(id)[0]);
+        if (here) orders[small] = here;
+        else orders.push([[id, defaultSize(id)]]);
+      }
     }
-  }
-  made = { key, pages: orders.map((o) => pack(grow(o))) };
+    return orders.map((o) => pack(grow(o)));
+  };
+  let pagesMade = build(1);
+  const bottom = Math.max(...pagesMade[0].filter((i) => !i.hidden).map((i) => i.y + i.h));
+  if (ROWS() - bottom >= BLOCK) pagesMade = build(0);
+  made = { key, tight, pages: pagesMade };
   return made.pages;
 }
 const defaults = () => defaultPages()[0];
@@ -273,7 +286,7 @@ function grow(order) {
 
 /**
  * A new install's Size (Settings → Appearance → Size, the zoom on top of Windows scaling): the largest of `options`
- * at which the default layout's first cards (TALL or WIDE's `first`) all fit on page 1, up to about the text
+ * at which the default layout's first cards (TALL or WIDE's `first`) all fit on page 1 at their usual sizes, up to about the text
  * size of a 1080p screen at 100% (so a 4K screen at 100% Windows scaling gets a bigger Size); else the smallest.
  * `now` is the Size the page is drawn at now.
  */
@@ -282,12 +295,11 @@ export function bestScale(now, options) {
   const h = grid.clientHeight;
   if (!(w > 0 && h > 0) || !options.length) return now;
   const up = clamp(Math.floor((Math.min(w, h) * now) / 1200 * 10) / 10, 1, 2); // CSS px of the short side at Size 100%
-  const want = (tallScreen() ? TALL : WIDE).first.map((e) => (Array.isArray(e) ? e[0] : e));
   const keep = dims;
   try {
     for (const scale of [...options].sort((a, b) => b - a).filter((o) => o <= up)) {
       dims = measure((w * now) / scale, (h * now) / scale);
-      if (want.every((id) => !defaults().find((i) => i.id === id).hidden)) return scale;
+      if (defaultPages() && !made.tight) return scale;
     }
     return Math.min(...options);
   } finally {
@@ -321,7 +333,7 @@ function read(saved, legacy, from) {
   };
   return defaults().map((d) => {
     const s = byId.get(d.id);
-    if (!s) return legacy && !d.hidden ? { ...d, hidden: true, added: true } : { ...d, hidden: true };
+    if (!s) return legacy ? { ...d, hidden: true, added: true } : { ...d, hidden: true };
     const w0 = int(s.w, 1, from.cols, 1);
     const [x, w] = span(int(s.x, 0, from.cols - w0, 0), w0, fx);
     const [y, h] = span(int(s.y, 0, 1000, 0), int(s.h, 1, 1000, d.h), fy);
