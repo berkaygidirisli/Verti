@@ -502,6 +502,24 @@ test('Astrology: the reading follows the Moon from your sign, its phase, then a 
   eq([0, 22, 23, 90, 180, 337, 338, 359].map(phaseIndex), [0, 0, 1, 2, 4, 7, 0, 0], 'phase names');
 }, once);
 
+// The check of 2026-12-21: two planets a line ran into each other in one column ("Jüpiter Aslan RSatürn Koç").
+test('One column: the astrology card lists each planet and its sign without running into the next', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'astrology', x: 0, y: 0, w: 1, h: 12 }] }] } });
+  await wait(50);
+  const planets = [...$('astroBodies').children];
+  eq(planets.length, 6, 'the Sun and five planets');
+  for (const li of planets) {
+    const box = li.getBoundingClientRect();
+    ok([...li.children].every((c) => c.getBoundingClientRect().right <= box.right + 1), `"${li.textContent}" runs out of its place`);
+    ok(planets.every((o) => o === li || o.getBoundingClientRect().left >= box.right - 1 || o.getBoundingClientRect().right <= box.left + 1
+      || o.getBoundingClientRect().top >= box.bottom - 1 || o.getBoundingClientRect().bottom <= box.top + 1), `"${li.textContent}" overlaps another planet`);
+  }
+  host('layout', { saved: null });
+});
+
 const BREAD = { id: 'bread', name: 'Bread', unit: 'g', kcal: 250, protein: 9, carbs: 49, fat: 3.2, portion: 30 };
 const SOUP = { id: 'soup', name: 'Lentil soup', unit: 'portion', kcal: 180, protein: 10, carbs: null, fat: 4, portion: null };
 const dietDay = (over = {}) => {
@@ -723,24 +741,6 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
     ok(undo.width > 0 && undo.right <= add.right + 0.5, `Undo's place isn't kept at ${h} rows`);
     eq(getComputedStyle($('hydrationUndo')).visibility, 'hidden', 'Undo with nothing to undo');
     for (const id of ['hydrationAdd1', 'hydrationAdd2']) ok($(id).scrollWidth <= $(id).clientWidth, `${id}'s text is cut at ${h} rows`);
-  }
-  host('layout', { saved: null });
-});
-
-// The check of 2026-12-21: two planets a line ran into each other in one column ("Jüpiter Aslan RSatürn Koç").
-test('One column: the astrology card lists each planet and its sign without running into the next', async () => {
-  const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
-  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'astrology', x: 0, y: 0, w: 1, h: 12 }] }] } });
-  await wait(50);
-  const planets = [...$('astroBodies').children];
-  eq(planets.length, 6, 'the Sun and five planets');
-  for (const li of planets) {
-    const box = li.getBoundingClientRect();
-    ok([...li.children].every((c) => c.getBoundingClientRect().right <= box.right + 1), `"${li.textContent}" runs out of its place`);
-    ok(planets.every((o) => o === li || o.getBoundingClientRect().left >= box.right - 1 || o.getBoundingClientRect().right <= box.left + 1
-      || o.getBoundingClientRect().top >= box.bottom - 1 || o.getBoundingClientRect().bottom <= box.top + 1), `"${li.textContent}" overlaps another planet`);
   }
   host('layout', { saved: null });
 });
