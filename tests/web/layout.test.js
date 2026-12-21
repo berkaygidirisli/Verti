@@ -1,5 +1,5 @@
 // Layout (js/layout.js): loading saved layouts, card sizes, the grid, snapping, the catalog, pages, dragging, resizing.
-import { test, host, sent, lastSent, eq, ok, wait, tall, english, $ } from './harness.js';
+import { test, host, sent, lastSent, eq, ok, wait, tall, english, gridNow, $ } from './harness.js';
 import { PRESETS, bestScale, pagesNow, showPage } from '/js/layout.js';
 
 const grid = document.querySelector('.grid');
@@ -7,13 +7,13 @@ const card = (id) => grid.querySelector(`.card[data-widget="${id}"]`);
 const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
 const IDS = ['clock', 'calendar', 'today', 'week', 'todo', 'plans', 'music', 'photos', 'pc', 'server', ...MORE];
 const BLOCK = 6; // rows in a block
-// The grid: columns of at least 220 CSS px, rows of 10 (a row gap is 2 rows), as many whole blocks as fit.
-const COLS = () => Number(getComputedStyle(grid).getPropertyValue('--cols'));
-const ROWS = () => { const r = Math.floor((grid.clientHeight / 10 + 2) / 3); return r - (r % BLOCK); };
+// The grid: the columns and blocks whose tiles come closest to 232 × 168 CSS px (layout.js, gridFor).
+const COLS = () => gridNow().cols;
+const ROWS = () => gridNow().rows;
 const G = () => ({ cols: COLS(), rows: ROWS(), row: Math.round((grid.clientHeight / (3 * ROWS() - 2)) * 100) / 100 }); // as saveLayout has it
 const once = () => english(); // layout doesn't depend on the language: skip the Turkish run
 
-// The default portrait layout on a 1080 × 1920 screen at 100% (4 columns, 60 rows: 10 blocks).
+// An arrangement of every card on a 1080 × 1920 screen at 100% (4 columns, 60 rows: 10 blocks), as the owner might save it.
 const TALL = {
   clock: { x: 0, y: 0, w: 2, h: 12 }, calendar: { x: 2, y: 0, w: 2, h: 12 }, today: { x: 0, y: 12, w: 1, h: 12 },
   week: { x: 0, y: 24, w: 4, h: 6 }, todo: { x: 1, y: 12, w: 1, h: 12 }, plans: { x: 2, y: 12, w: 1, h: 12 },
@@ -21,6 +21,8 @@ const TALL = {
   server: { x: 0, y: 42, w: 1, h: 12 }, hydration: { x: 1, y: 42, w: 1, h: 12 }, subscriptions: { x: 2, y: 42, w: 1, h: 12 },
   finance: { x: 3, y: 42, w: 1, h: 12 }, diet: { x: 0, y: 54, w: 1, h: 6 }, astrology: { x: 1, y: 54, w: 1, h: 6 },
 };
+// The default layout on that screen: every card on page 1, the photo album grown into the room that was left.
+const DEFAULT_TALL = { ...TALL, photos: { x: 2, y: 30, w: 2, h: 18 }, server: { x: 0, y: 42, w: 1, h: 12 }, hydration: { x: 1, y: 42, w: 1, h: 12 }, subscriptions: { x: 2, y: 48, w: 1, h: 12 }, finance: { x: 3, y: 48, w: 1, h: 12 } };
 // The owner's portrait layout as saved before the grid followed the page (4 columns, 64 rows: no `grid` in the file),
 // with the clock, date and greeting as they were before the clock card.
 const OLD_TALL = {
@@ -91,24 +93,31 @@ const colStep = () => {
 };
 const rowStep = () => (parseFloat(getComputedStyle(grid).gridAutoRows) + parseFloat(getComputedStyle(grid).rowGap)) * zoom();
 
-test('Default layout: every card on screen at one of its sizes, none overlapping, filling the rows', () => {
+test('Default layout: every card on a page at one of its sizes, none overlapping, filling the rows', () => {
+  still(); // no page slide: the next test would measure cards on their way
   load(null);
-  const p = placed();
-  checkFits(p);
-  const bottom = Math.max(...Object.values(p).filter((i) => !i.hidden).map((i) => i.y + i.h));
-  // Room left over only on a screen bigger than every card at its largest.
-  const largest = (id, i) => { const [w, b] = PRESETS[id].sizes.at(-1); return i.w === Math.min(w, COLS()) && i.h === b * BLOCK; };
-  const all = Object.entries(p).every(([id, i]) => !i.hidden && largest(id, i));
-  ok(ROWS() - bottom < BLOCK || all, `${ROWS() - bottom} empty rows at the bottom`);
+  const all = pagesNow().pages;
+  eq([...new Set(all.flat())].sort(), [...IDS].sort(), 'cards on the pages (none left in the catalog)');
+  all.forEach((_, n) => {
+    showPage(n);
+    const p = placed();
+    checkFits(p);
+    if (n > 0) return;
+    const bottom = Math.max(...Object.values(p).filter((i) => !i.hidden).map((i) => i.y + i.h));
+    // Room left at the bottom of page 1 only on a screen bigger than every card at its largest.
+    ok(ROWS() - bottom < BLOCK || all.length === 1, `${ROWS() - bottom} empty rows at the bottom of page 1 of ${all.length}`);
+  });
+  showPage(0);
 }, once);
 
 test('Default portrait layout', () => {
   load(null);
   eq([COLS(), ROWS()], [4, 60], 'grid');
-  eq(placed(), TALL, 'layout');
+  eq(placed(), DEFAULT_TALL, 'layout');
   // The blocks stretch so the last one ends at the bottom of the grid: the tiles and cards fill the screen.
   // In the grid's own pixels (offsets): the cards' load animation moves them on screen for a moment.
-  const end = card('diet').offsetTop + card('diet').offsetHeight;
+  const last = Object.entries(DEFAULT_TALL).find(([, i]) => i.y + i.h === 60)[0];
+  const end = card(last).offsetTop + card(last).offsetHeight;
   ok(Math.abs(end - grid.clientHeight) < 1.5, `last block ends ${grid.clientHeight - end}px above the bottom`);
 }, () => once() && tall());
 
@@ -345,7 +354,8 @@ test("The tiles line up with the cards; a size change doesn't fade the card's te
   const box = grid.querySelector('.grid-tiles');
   const tiles = [...box.children].map((s) => ({ top: box.offsetTop + s.offsetTop, left: box.offsetLeft + s.offsetLeft }));
   for (const id of ['plans', 'calendar']) {
-    const r = { top: card(id).offsetTop, left: card(id).offsetLeft };
+    const z = card(id).currentCSSZoom ?? 1; // a card's offsets are in its own zoom (--tile-zoom)
+    const r = { top: card(id).offsetTop * z, left: card(id).offsetLeft * z };
     ok(tiles.some((t) => Math.abs(t.top - r.top) < 1.5 && Math.abs(t.left - r.left) < 1.5), `${id} not on a tile's corner (top ${r.top}, tiles ${tiles.slice(0, 12).map((t) => Math.round(t.top))})`);
   }
   drag(card('plans').querySelector('.resize-handle'), colStep(), 0, { release: false });

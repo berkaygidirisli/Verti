@@ -31,7 +31,7 @@ function attach(el) {
   });
   const follow = (e) => {
     const track = bar.getBoundingClientRect();
-    const room = track.height - thumb.offsetHeight;
+    const room = track.height - thumb.getBoundingClientRect().height; // both as drawn: a card's contents can be zoomed (--tile-zoom)
     if (room > 0) el.scrollTop = (e.clientY - track.top - grip) / room * (el.scrollHeight - el.clientHeight);
   };
   const end = () => { grip = null; bar.classList.remove('dragging'); };

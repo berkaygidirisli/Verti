@@ -1,9 +1,12 @@
-// Widget grid, in units that follow the page's text: columns of at least COL_MIN CSS pixels and rows of ROW CSS
-// pixels, as many as fit the screen. Windows scaling and Verti's Size zoom the page, so they zoom the cards with their
-// content: zoomed in, fewer cards fit (the rest go to the next page); zoomed out, more do.
+// Widget grid. Cards are drawn for a tile of TILE CSS pixels (one column × one block of rows). The grid takes the
+// number of columns and blocks whose tiles come closest to that size and shape on this screen, and fills the screen
+// with them: nothing is left over for margins (owner, 2026-12-18). Where the tiles are a little bigger or smaller
+// than TILE, the cards' contents are drawn that much bigger or smaller (--tile-zoom, app.css), so each card fills its
+// tile on any resolution, Windows scaling and Size. Zoomed in, fewer cards fit (the rest go to the next page);
+// zoomed out, more do.
 // Each card has a few sizes (PRESETS, columns × blocks), and resizing snaps between them; each size is drawn to be
-// filled exactly (app.css). The rows come in whole blocks, stretched a little so the last one ends at the bottom of
-// the screen, so the cards and layout mode's tiles fill it (owner, 2026-12-17).
+// filled exactly (app.css). A block is BLOCK rows; a row gap is two rows, so the last block ends at the bottom of the
+// screen.
 // Each item is { id, x, y, w, h, hidden? } in grid units.
 // In layout mode (Win + Shift + D): drag a card's header to move it (the clock: anywhere on it), drag its corner
 // handle to resize it, x takes it off the page, back into the banner's catalog ("Add card").
@@ -20,9 +23,13 @@
 import { t } from './i18n.js';
 import { defineTools } from './tools.js';
 
-const COL_MIN = 220; // CSS px: a column is at least this wide (4 on a 1080 px wide portrait screen at 100%)
-const ROW = 10; // CSS px per row; a row gap is two rows (app.css), so h rows are (3h - 2) rows tall
-const BLOCK = 6; // rows in a block: a card's height comes in blocks of 160 px (2 blocks: 340 px)
+const TILE = { w: 232, h: 168 }; // CSS px: the 1 × 1 tile the cards are drawn for
+// How far a tile may be from TILE before the grid takes another column or block instead: contents are drawn at
+// 88% (text of 14 px at 12.3) to 125%.
+const ZOOM = { min: 0.88, max: 1.25 };
+const EDGE = 28; // CSS px around the grid (app.css, --edge)
+const ROW = 10; // CSS px per row at TILE's height; a row gap is two rows (app.css), so h rows are (3h - 2) rows tall
+const BLOCK = 6; // rows in a block: 6 rows and their 5 gaps, 16 rows tall
 // Cards that can be on every page (each on its own arrangement there); the others are on one page at most. Alone,
 // they don't keep a page.
 const ANY = ['clock'];
@@ -62,12 +69,14 @@ export const ABOUT = Object.fromEntries(Object.entries({
 }).map(([k, v]) => [k, t(v)]));
 export const NAMES = Object.fromEntries(Object.entries({ clock: 'Clock', calendar: 'Calendar', today: 'Agenda', week: 'This week', todo: 'To-do', plans: 'Plans', music: 'Now playing', photos: 'Photo album', pc: 'This PC', server: 'Home server', hydration: 'Hydration', subscriptions: 'Subscriptions', finance: 'Finance', astrology: 'Astrology', diet: 'Diet' }).map(([k, v]) => [k, t(v)]));
 
-// The default layouts: these cards packed in order, each at its catalog size unless given one ([columns, blocks]), or
-// its smallest when only that fits; what doesn't fit stays in the catalog. The clock comes first, top left. The v2
-// cards come last, to fill what room is left (more of it on a zoomed-out screen).
+// The default layouts (`defaultPages`): `first` are the cards of page 1 in packing order, each at its catalog size
+// unless given one ([columns, blocks]); `more` come after them, on page 1 while it has room and on further pages when
+// it is full, so no card is left in the catalog. The clock comes first, top left.
 const MORE = ['hydration', 'subscriptions', 'finance', 'diet', 'astrology'];
-const TALL = [['clock', [2, 2]], 'calendar', 'today', 'todo', 'week', 'plans', 'pc', ['music', [2, 2]], ['photos', [2, 2]], 'server', ...MORE];
-const WIDE = [['clock', [2, 2]], 'calendar', 'todo', 'music', ['photos', [2, 2]], 'week', 'today', 'pc', 'server', 'plans', ...MORE];
+const TALL = { first: [['clock', [2, 2]], 'calendar', 'today', 'todo', 'week', 'plans', 'pc', ['music', [2, 2]], ['photos', [2, 2]], 'server'], more: MORE };
+const WIDE = { first: [['clock', [2, 2]], 'calendar', 'todo', 'music', ['photos', [2, 2]], 'week', 'today', 'pc', 'server', 'plans'], more: MORE };
+// The largest size a default layout grows a card to, where its largest only adds empty room (the owner can still pick it).
+const GROW_TO = { plans: [2, 2] };
 const ORDER = Object.keys(PRESETS);
 const tallScreen = () => innerHeight >= innerWidth;
 
@@ -93,19 +102,49 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const rowsOf = (list) => Math.max(1, ...list.filter((i) => !i.hidden).map((i) => i.y + i.h));
 const gapPx = () => parseFloat(getComputedStyle(grid).columnGap) || 20;
 
-// The grid on this screen: as many COL_MIN columns and whole blocks of ROW rows as fit. Kept in `dims` once measured,
-// so a resize can tell whether the grid changed (refit).
+// The grid on this screen (`gridFor`). Kept in `dims` once measured, so a resize can tell whether the grid changed
+// (refit).
 let dims = { cols: 0, rows: 0 };
 function measure(w = grid.clientWidth, h = grid.clientHeight) {
   if (!(w > 0 && h > 0)) return { cols: tallScreen() ? 4 : 7, rows: tallScreen() ? 60 : 30 };
-  const rows = Math.floor((h / ROW + 2) / 3);
-  return { cols: Math.max(1, Math.floor((w + gapPx()) / (COL_MIN + gapPx()))), rows: Math.max(BLOCK, rows - (rows % BLOCK)) };
+  const { cols, blocks } = gridFor(w, h, gapPx());
+  return { cols, rows: blocks * BLOCK };
+}
+/** A tile's size with `cols` columns and `blocks` blocks in w × h CSS px (the row gap is an eighth of a block). */
+const tileOf = (w, h, gap, cols, blocks) => ({ w: (w - (cols - 1) * gap) / cols, h: (h * 16) / (3 * blocks * BLOCK - 2) });
+/**
+ * The columns and blocks for a grid of w × h CSS px: of all the counts whose tiles are at least ZOOM.min of TILE
+ * each way, the one closest to TILE in size and in shape (a tile 10% too small counts as much as one 20% too big:
+ * small text is the worse fault). At least one of each.
+ */
+export function gridFor(w, h, gap = 20) {
+  let best = null;
+  for (let cols = 1; cols <= 64; cols++) {
+    for (let blocks = 1; blocks <= 64; blocks++) {
+      const tile = tileOf(w, h, gap, cols, blocks);
+      const [a, b] = [Math.log(tile.w / TILE.w), Math.log(tile.h / TILE.h)];
+      if (blocks > 1 && Math.exp(b) < ZOOM.min) break;
+      if (cols > 1 && Math.exp(a) < ZOOM.min) continue;
+      const size = Math.min(a, b); // what the contents are drawn at
+      const score = (size < 0 ? -2 * size : size) + Math.abs(a - b);
+      if (!best || score < best.score - 1e-9) best = { cols, blocks, score };
+    }
+    if (cols > 1 && tileOf(w, h, gap, cols, 1).w < TILE.w * ZOOM.min) break;
+  }
+  return best;
+}
+/** What a card's contents are drawn at on this grid: 1 on a tile of TILE's size (and within 3% of it, to stay sharp). */
+function tileZoom() {
+  if (!(grid.clientWidth > 0 && grid.clientHeight > 0)) return 1;
+  const tile = tileOf(grid.clientWidth, grid.clientHeight, gapPx(), COLS(), ROWS() / BLOCK);
+  const z = clamp(Math.min(tile.w / TILE.w, tile.h / TILE.h), ZOOM.min, ZOOM.max);
+  return Math.abs(z - 1) < 0.03 ? 1 : Math.round(z * 100) / 100;
 }
 const COLS = () => dims.cols || measure().cols;
 const ROWS = () => dims.rows || measure().rows;
 // The rows stretch a little (less than a block in all) so the last block ends at the bottom of the screen.
 const rowPx = () => (grid.clientHeight > 0 ? grid.clientHeight / (3 * ROWS() - 2) : ROW);
-const colPx = () => (grid.clientWidth > 0 ? (grid.clientWidth - (COLS() - 1) * gapPx()) / COLS() : COL_MIN);
+const colPx = () => (grid.clientWidth > 0 ? (grid.clientWidth - (COLS() - 1) * gapPx()) / COLS() : TILE.w);
 
 
 /** A card's sizes in grid units [w, h], smallest first, none wider than the screen. */
@@ -159,68 +198,82 @@ function spot(list, it) {
   return false;
 }
 
-// The default layout for this screen: its cards packed in order (TALL, WIDE). Made again for each grid, so it always
-// fills the screen it is on: when every card fits with a block or more to spare, the cards step up a size (all of
-// them, up to 4 times) while they all still fit.
-let made = { key: '', list: [] };
-function defaults() {
+// The default layout for this screen, made again for each grid so it fills the one it is on.
+// Page 1: the `first` cards packed in order at the sizes given; if they don't all fit, all at their catalog sizes;
+// if they still don't, all at their smallest, and what is left over goes on. Then the `more` cards and the left-over
+// ones, each on the first page with room at its catalog size (its smallest on a page it would otherwise open), so
+// every card is on a page. Last, on each page, cards step up a size while the page's cards all still fit (`grow`),
+// which closes the gaps the packing left.
+let made = { key: '', pages: [] };
+function defaultPages() {
   const key = `${tallScreen()}:${COLS()}:${ROWS()}`;
-  if (made.key === key) return made.list;
-  const on = (l) => l.filter((i) => !i.hidden).length;
-  const want = on(layoutAt({}));
-  const room = (l) => ROWS() - rowsOf(l) >= BLOCK;
-  // When no one card can grow with all still fitting, two at once (one may need the room the other leaves).
-  const ids = (tallScreen() ? TALL : WIDE).map((e) => (Array.isArray(e) ? e[0] : e)).reverse();
-  const tries = [...ids.map((a) => [a]), ...ids.flatMap((a, n) => ids.slice(n + 1).map((b) => [a, b]))];
-  /** From `ups`, cards one or two at a time (the last packed first) up a size while all fit and a block is left. */
-  const grow = (ups) => {
-    let list = layoutAt(ups);
-    for (let grew = true; grew && room(list);) {
-      grew = false;
-      for (const set of tries) {
-        if (set.some((id) => (ups[id] ?? 0) + 1 >= sizesOf(id).length)) continue;
-        const next = { ...ups, ...Object.fromEntries(set.map((id) => [id, (ups[id] ?? 0) + 1])) };
-        const bigger = layoutAt(next);
-        if (on(bigger) < want) continue;
-        [ups, list, grew] = [next, bigger, true];
-        break;
-      }
-    }
-    return list;
-  };
-  // All up a size while they all fit, then one or two at a time; the same from the catalog sizes too, and the one
-  // that leaves the least room at the bottom is the default (the packing is greedy, so either can come out ahead).
-  let all = {};
-  for (let n = 1; n <= 4 && room(layoutAt(all)); n++) {
-    const up = Object.fromEntries(ORDER.map((id) => [id, n]));
-    if (on(layoutAt(up)) < want) break;
-    all = up;
+  if (made.key === key) return made.pages;
+  const plan = tallScreen() ? TALL : WIDE;
+  const entries = plan.first.map((e) => (Array.isArray(e) ? e : [e]));
+  const tiers = [
+    ([id, size]) => (size ? nearest(id, size[0], size[1] * BLOCK) : defaultSize(id)),
+    ([id]) => defaultSize(id),
+    ([id]) => sizesOf(id)[0],
+  ];
+  let order = [];
+  for (const sizeOf of tiers) {
+    order = entries.map((e) => [e[0], sizeOf(e)]);
+    if (pack(order).every((i) => !i.hidden || !order.some(([id]) => id === i.id))) break;
   }
-  const list = [grow(all), grow({})].reduce((a, b) => (rowsOf(b) > rowsOf(a) ? b : a));
-  made = { key, list };
-  return list;
+  const first = pack(order);
+  const orders = [order.filter(([id]) => !first.find((i) => i.id === id).hidden)];
+  const left = [...order.map(([id]) => id).filter((id) => first.find((i) => i.id === id).hidden), ...plan.more];
+  for (const id of left) {
+    const fitsAt = (o, size) => { const next = [...o, [id, size]]; return pack(next).every((i) => i.hidden !== next.some(([n]) => n === i.id)) ? next : null; };
+    const at = orders.findIndex((o) => fitsAt(o, defaultSize(id)));
+    if (at >= 0) orders[at] = fitsAt(orders[at], defaultSize(id));
+    else {
+      const small = orders.length - 1;
+      const here = fitsAt(orders[small], sizesOf(id)[0]);
+      if (here) orders[small] = here;
+      else orders.push([[id, defaultSize(id)]]);
+    }
+  }
+  made = { key, pages: orders.map((o) => pack(grow(o))) };
+  return made.pages;
 }
-/** The default layout with each card `ups[id]` sizes above the one it comes in at. */
-function layoutAt(ups) {
+const defaults = () => defaultPages()[0];
+/** A page with these cards ([id, [w, h]]) packed in this order, each in the first free spot; one without a spot stays hidden. */
+function pack(order) {
   const list = ORDER.map((id) => ({ id, x: 0, y: 0, w: 1, h: BLOCK, hidden: true }));
-  const get = (id) => list.find((i) => i.id === id);
-  for (const entry of tallScreen() ? TALL : WIDE) {
-    const [id, size] = Array.isArray(entry) ? entry : [entry];
-    const it = get(id);
-    const all = sizesOf(id);
-    const start = size ? nearest(id, size[0], size[1] * BLOCK) : defaultSize(id);
-    const at = all.findIndex(([w, h]) => w === start[0] && h === start[1]);
-    [it.w, it.h] = all[Math.min(all.length - 1, Math.max(0, at) + (ups[id] ?? 0))];
-    if (!spot(list, it)) [it.w, it.h] = all[0]; // no room at that size: its smallest, if that fits
+  for (const [id, [w, h]] of order) {
+    const it = Object.assign(list.find((i) => i.id === id), { w, h });
     it.hidden = !spot(list, it);
   }
   for (const it of list.filter((i) => i.hidden)) [it.w, it.h] = defaultSize(it.id);
   return list;
 }
+/** `order` with cards stepped up a size, one or two at a time (the last packed first), while all still fit when packed again. */
+function grow(order) {
+  const next = (id, [w, h]) => {
+    const all = sizesOf(id);
+    const cap = GROW_TO[id] ? nearest(id, GROW_TO[id][0], GROW_TO[id][1] * BLOCK) : all.at(-1);
+    const up = all[all.findIndex(([pw, ph]) => pw === w && ph === h) + 1];
+    return up && up[0] * up[1] <= cap[0] * cap[1] ? up : null;
+  };
+  const ids = order.map(([id]) => id).reverse();
+  const tries = [...ids.map((a) => [a]), ...ids.flatMap((a, n) => ids.slice(n + 1).map((b) => [a, b]))];
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const set of tries) {
+      if (set.some((id) => !next(id, order.find(([o]) => o === id)[1]))) continue;
+      const bigger = order.map(([id, size]) => [id, set.includes(id) ? next(id, size) : size]);
+      if (pack(bigger).some((i) => i.hidden && bigger.some(([id]) => id === i.id))) continue;
+      [order, grew] = [bigger, true];
+      break;
+    }
+  }
+  return order;
+}
 
 /**
  * A new install's Size (Settings → Appearance → Size, the zoom on top of Windows scaling): the largest of `options`
- * at which the default layout's cards (TALL or WIDE, without the v2 cards) all fit on one page, up to about the text
+ * at which the default layout's first cards (TALL or WIDE's `first`) all fit on page 1, up to about the text
  * size of a 1080p screen at 100% (so a 4K screen at 100% Windows scaling gets a bigger Size); else the smallest.
  * `now` is the Size the page is drawn at now.
  */
@@ -229,7 +282,7 @@ export function bestScale(now, options) {
   const h = grid.clientHeight;
   if (!(w > 0 && h > 0) || !options.length) return now;
   const up = clamp(Math.floor((Math.min(w, h) * now) / 1200 * 10) / 10, 1, 2); // CSS px of the short side at Size 100%
-  const want = (tallScreen() ? TALL : WIDE).filter((e) => !MORE.includes(e)).map((e) => (Array.isArray(e) ? e[0] : e));
+  const want = (tallScreen() ? TALL : WIDE).first.map((e) => (Array.isArray(e) ? e[0] : e));
   const keep = dims;
   try {
     for (const scale of [...options].sort((a, b) => b - a).filter((o) => o <= up)) {
@@ -333,6 +386,8 @@ grid.prepend(tiles);
 function fit() {
   grid.style.setProperty('--cols', COLS());
   grid.style.setProperty('--row', `${Math.floor(rowPx() * 100) / 100}px`);
+  grid.style.setProperty('--blocks', ROWS() / BLOCK);
+  grid.style.setProperty('--tile-zoom', tileZoom());
   // Layout mode's tiles: one per column and block, filling the grid.
   const n = COLS() * Math.floor(ROWS() / BLOCK);
   if (tiles.childElementCount !== n) tiles.replaceChildren(...Array.from({ length: n }, () => document.createElement('span')));
@@ -356,7 +411,7 @@ let zoom = 1;
 let bannerH = 0;
 export function fitEditing(bannerHeight = bannerH) {
   bannerH = bannerHeight;
-  const room = document.body.classList.contains('editing') ? Math.max(112, bannerHeight + 24) - 44 : 0;
+  const room = document.body.classList.contains('editing') ? Math.max(112, bannerHeight + 24) - EDGE : 0;
   zoom = grid.clientHeight > 0 && room > 0 ? Math.max(0.5, (grid.clientHeight - room) / grid.clientHeight) : 1;
   grid.style.scale = zoom === 1 ? '' : String(zoom);
 }
@@ -624,8 +679,8 @@ export function setLayout(file, refit = false) {
     return [p, ...spill(p)];
   }).filter((p) => p.some((i) => !i.hidden));
   if (saved !== file) sameCards(file);
-  shownDefault = pages.length ? null : defaults();
-  if (shownDefault) pages = [toScreen(shownDefault.map((d) => ({ ...d })))];
+  shownDefault = pages.length ? null : defaultPages();
+  if (shownDefault) pages = shownDefault.map((p) => toScreen(p.map((d) => ({ ...d }))));
   page = Math.max(0, pages.indexOf(start));
   items = pages[page];
   render();

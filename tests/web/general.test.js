@@ -1,5 +1,5 @@
 // The page as a whole: themes, clock formats, Settings tabs, what counts as clickable on the wallpaper, language.
-import { test, host, sent, eq, ok, tall, english, $, lastSent, wait } from './harness.js';
+import { test, host, sent, eq, ok, tall, english, $, lastSent, wait, gridNow } from './harness.js';
 import { t, pct, num } from '/js/i18n.js';
 
 const once = () => tall() && english();
@@ -147,8 +147,8 @@ test("Cards, dots and buttons stay clear of the taskbar's room on the monitor", 
   const px = (n) => n * devicePixelRatio; // the host sends window pixels
   host('settings', { insets: { top: 0, right: 0, bottom: px(48), left: 0 } });
   const grid = document.querySelector('.grid').getBoundingClientRect();
-  ok(grid.bottom <= innerHeight - 48 - 44 + 1, `cards end at ${grid.bottom} of ${innerHeight}`);
-  eq(getComputedStyle($('pageDots')).bottom, '60px', 'page dots');
+  ok(grid.bottom <= innerHeight - 48 - 28 + 1, `cards end at ${grid.bottom} of ${innerHeight}`);
+  eq(getComputedStyle($('pageDots')).bottom, '48px', 'page dots');
   host('settings', { insets: null });
   ok(document.querySelector('.grid').getBoundingClientRect().bottom > grid.bottom, 'room kept without a taskbar');
 }, () => tall() && english());
@@ -233,8 +233,7 @@ test('Run setup again: starts over with the cards on the pages, adds and takes o
   const toLast = () => { while ($('setupNext').textContent === 'Next') next(); };
   // The cards of v1: the default portrait layout without the v2 cards.
   const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  host('layout', { saved: { page: 0, grid: { cols: 4, row: Math.round((grid.clientHeight / (3 * rows - 2)) * 100) / 100 }, pages: [{ items: [
+  host('layout', { saved: { page: 0, grid: { cols: 4, row: gridNow().row }, pages: [{ items: [
     { id: 'clock', x: 0, y: 0, w: 2, h: 5 }, { id: 'date', x: 0, y: 5, w: 2, h: 2 }, { id: 'greeting', x: 2, y: 5, w: 2, h: 2 },
     { id: 'calendar', x: 0, y: 7, w: 2, h: 12 }, { id: 'today', x: 2, y: 7, w: 1, h: 12 }, { id: 'todo', x: 3, y: 7, w: 1, h: 12 },
     { id: 'week', x: 0, y: 19, w: 4, h: 6 }, { id: 'plans', x: 0, y: 25, w: 1, h: 12 }, { id: 'pc', x: 1, y: 25, w: 1, h: 12 },

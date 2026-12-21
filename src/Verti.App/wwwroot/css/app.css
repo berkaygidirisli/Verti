@@ -14,6 +14,7 @@
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
   --radius: 20px;
   --gap: 20px;
+  --edge: 28px; /* the room around the cards; the page buttons and the Settings button live in it (layout.js: EDGE) */
 }
 
 * { box-sizing: border-box; }
@@ -56,7 +57,7 @@ button, input { font: inherit; color: inherit; }
 .dashboard {
   height: 100%;
   /* --inset-*: the taskbar's room on this monitor (app.js), so no card sits under it. */
-  padding: calc(44px + var(--inset-top, 0px)) calc(44px + var(--inset-right, 0px)) calc(44px + var(--inset-bottom, 0px)) calc(44px + var(--inset-left, 0px));
+  padding: calc(var(--edge) + var(--inset-top, 0px)) calc(var(--edge) + var(--inset-right, 0px)) calc(var(--edge) + var(--inset-bottom, 0px)) calc(var(--edge) + var(--inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--gap);
@@ -129,7 +130,12 @@ button, input { font: inherit; color: inherit; }
   transition: background-color .4s ease, border-color .4s ease;
   animation: rise .5s ease both;
   animation-delay: calc(var(--i, 0) * 60ms);
+  /* Cards are drawn for a tile of 232 × 168 px. Where this screen's tiles are bigger or smaller (layout.js, fit),
+     the card's contents are drawn that much bigger or smaller, so one drawing fills the tile on every screen. */
+  zoom: var(--tile-zoom, 1);
 }
+/* A one-column card has little width: less of it goes to padding. */
+.card[data-cols="1"] { padding: 18px; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
 .card-head h2 { font: 600 22px var(--font-display); }
 
@@ -835,21 +841,21 @@ body.editing .grid-tiles { display: grid; }
 
 /* An edge strip in the dashboard's padding: its button fades in when the pointer comes near (.hovered: wallpaper). */
 .page-edge {
-  position: fixed; top: calc(96px + var(--inset-top, 0px)); bottom: calc(96px + var(--inset-bottom, 0px)); width: 44px; z-index: 5; /* clear of the Settings button */
+  position: fixed; top: calc(96px + var(--inset-top, 0px)); bottom: calc(96px + var(--inset-bottom, 0px)); width: var(--edge); z-index: 5; /* clear of the Settings button */
   display: flex; align-items: center; justify-content: center;
 }
 .page-edge.prev { left: var(--inset-left, 0px); }
 .page-edge.next { right: var(--inset-right, 0px); }
 .page-edge[hidden] { display: none; }
 .page-btn {
-  width: 36px; height: 72px; padding: 0; border-radius: 12px;
+  width: 24px; height: 72px; padding: 0; border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
   opacity: .6; transition: opacity .25s ease; /* quiet while there are more pages; full when the pointer is near */
 }
 .page-edge:is(:hover, .hovered) .page-btn, .page-btn:focus-visible { opacity: 1; }
 .page-dots {
-  position: fixed; bottom: calc(12px + var(--inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 5;
+  position: fixed; bottom: var(--inset-bottom, 0px); left: 50%; transform: translateX(-50%); z-index: 5; /* 28px tall, in the edge */
   display: flex; gap: 0;
 }
 .page-dots[hidden] { display: none; }
