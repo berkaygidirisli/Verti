@@ -1031,6 +1031,38 @@ public sealed class AssistantTests
         Assert.Equal("vits-piper-tr_TR-fettah-medium", Path.GetFileName(Verti.Assistant.ModelFiles.PathOf(voice)));
         Assert.Equal("voice-en-ryan", Verti.Assistant.ModelFiles.VoiceFor("en", "nobody").Id); // unknown: the first
     }
+
+    [Fact]
+    public void EveryModelLinkIsAFixedVersionWithAHash()
+    {
+        foreach (var f in Verti.Assistant.ModelFiles.All)
+        {
+            Assert.Matches("^[0-9a-f]{64}$", f.Sha256);
+            Assert.True(f.Size > 0, f.Id);
+            // Hugging Face: a commit, never a branch. GitHub: a release's file.
+            Assert.Matches("^https://(huggingface\\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/|github\\.com/[^/]+/[^/]+/releases/download/[^/]+/)[^/]+$", f.Url);
+        }
+        Assert.Equal(Verti.Assistant.ModelFiles.All.Length, Verti.Assistant.ModelFiles.All.Select(f => f.Sha256).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task ADownloadMustHaveItsSizeAndHash()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.bin");
+        try
+        {
+            await File.WriteAllTextAsync(path, "abc");
+            // SHA-256 of "abc"
+            var model = new Verti.Assistant.ModelFile("t", "T", "t.bin", "https://example.invalid/t.bin", 3, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");
+            Assert.True(await Verti.Assistant.ModelFiles.Matches(model, path));
+            Assert.False(await Verti.Assistant.ModelFiles.Matches(model with { Sha256 = new string('0', 64) }, path));
+            await File.WriteAllTextAsync(path, "abd"); // same size, other content
+            Assert.False(await Verti.Assistant.ModelFiles.Matches(model, path));
+            await File.WriteAllTextAsync(path, "abcd");
+            Assert.False(await Verti.Assistant.ModelFiles.Matches(model, path));
+        }
+        finally { File.Delete(path); }
+    }
 }
 
 /// <summary>Sync between devices: two devices' databases merged through their records, without Drive.</summary>

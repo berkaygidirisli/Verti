@@ -714,6 +714,7 @@
   "Add a Claude API key in Settings → Assistant.": "Ayarlar → Asistan'da bir Claude API anahtarı ekleyin.",
   "Choose a model file in Settings → Assistant.": "Ayarlar → Asistan'da bir model dosyası seçin.",
   "{0} couldn't be downloaded. Check the internet connection and try again.": "{0} indirilemedi. İnternet bağlantısını kontrol edip yeniden deneyin.",
+  "{0}: the download wasn't the expected file, so it was deleted. Try again later.": "{0}: indirilen dosya beklenen dosya değildi, bu yüzden silindi. Daha sonra yeniden deneyin.",
   "The Claude API refused the API key.": "Claude API, API anahtarını kabul etmedi.",
   "The Claude API is busy or the account's limit is reached. Try again later.": "Claude API meşgul ya da hesabın sınırına ulaşıldı. Daha sonra yeniden deneyin.",
   "The Claude API answered with an error.": "Claude API bir hatayla yanıt verdi.",
