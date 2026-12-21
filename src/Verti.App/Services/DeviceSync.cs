@@ -20,7 +20,6 @@ public sealed class DeviceSync
     private const string Prefix = "verti-sync-";
     private const long KeepDeletions = 365L * 24 * 3600 * 1000;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 32 << 20 };
-    private static string StateFile => Path.Combine(AppPaths.DataDir, "device-sync.json");
 
     private readonly AppSettings _settings;
     private readonly SqliteConnection _db;
@@ -31,7 +30,7 @@ public sealed class DeviceSync
     private readonly Dictionary<string, (string Md5, string Device, Dictionary<string, SyncEntry> Index)> _cache = [];
     private CancellationTokenSource? _connecting;
     private bool _running, _again, _connected;
-    private string? _error, _uploaded;
+    private string? _error, _uploaded, _uploadedFor;
     private DateTimeOffset? _lastSync;
     private int _devices;
 
@@ -132,9 +131,8 @@ public sealed class DeviceSync
 
     private async Task RunAsync(GoogleAccount account, string token)
     {
-        var state = LoadState();
-        // Another account, another set. The same account signed in again is not another one.
-        state = SameAccount(state.Account, account) ? state with { Account = account.Email } : new LocalState(state.Device, account.Email, false, []);
+        var state = LoadState(AppPaths.DataDir, account);
+        if (_uploadedFor != account.Email) (_uploaded, _uploadedFor) = (null, account.Email);
         var files = await ListAsync(token);
         var others = new List<(string, Dictionary<string, SyncEntry>)>();
         string? ownId = null;
@@ -157,8 +155,9 @@ public sealed class DeviceSync
         // Everything below runs without awaiting, so no edit comes in between reading and writing verti.db.
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var index = state.Index;
+        DeviceSyncData.DropAged(index, DateTime.Today);
         DeviceSyncData.Record(index, DeviceSyncData.Collect(_db, _settings, DateTime.Today), now, !state.Synced, others.Count > 0);
-        var changes = DeviceSyncData.Merge(index, state.Device, others);
+        var changes = DeviceSyncData.Merge(index, state.Device, others, DateTime.Today);
         if (changes.Count > 0)
         {
             var skipped = new List<string>();
@@ -174,7 +173,7 @@ public sealed class DeviceSync
         }
         DeviceSyncData.Prune(index, now - KeepDeletions);
         state = state with { Synced = true };
-        SaveState(state);
+        SaveState(AppPaths.DataDir, state);
 
         var body = WriteIndex(state.Device, index);
         // Written again every month even when nothing changed, so the other devices can tell it from an abandoned file.
@@ -202,28 +201,56 @@ public sealed class DeviceSync
     internal static bool IsAbandoned(DateTimeOffset? modified, DateTimeOffset now) =>
         modified is { } m && (now - m).TotalMilliseconds > KeepDeletions;
 
-    // ── this device's index, in %AppData%\Verti\device-sync.json ──
+    // ── this device's index: one file per Google account, %AppData%\Verti\device-sync-<account>.json ──
 
-    private sealed record LocalState(string Device, string? Account, bool Synced, Dictionary<string, SyncEntry> Index);
+    internal sealed record LocalState(string Device, string? Account, bool Synced, Dictionary<string, SyncEntry> Index);
 
-    private static LocalState LoadState()
+    private const string LegacyState = "device-sync.json"; // the one file of before, for whichever account synced last
+
+    /// <summary>The account's state file, named by its email (as a hash: an email isn't a safe file name).</summary>
+    internal static string StateFile(string dir, string email) => Path.Combine(dir, "device-sync-"
+        + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(email.Trim().ToLowerInvariant())))[..16].ToLowerInvariant() + ".json");
+
+    /// <summary>
+    /// What this device has for `account`. Each account keeps its own file and none is ever thrown away: with one
+    /// file for all, switching to a second account and back made this device start over as a new one, and the other
+    /// devices' older values won over its latest changes. The device id is the same for every account.
+    /// </summary>
+    internal static LocalState LoadState(string dir, GoogleAccount account)
+    {
+        if (Read(StateFile(dir, account.Email)) is { } own) return own with { Account = account.Email };
+        var legacy = Read(Path.Combine(dir, LegacyState));
+        // The same account signed in again is not another one (SameAccount).
+        if (legacy is not null && SameAccount(legacy.Account, account)) return legacy with { Account = account.Email };
+        string? device = legacy?.Device;
+        try { device ??= Directory.EnumerateFiles(dir, "device-sync-*.json").Select(Read).FirstOrDefault(s => s is not null)?.Device; }
+        catch (IOException) { }
+        return new(device ?? Guid.NewGuid().ToString("N"), account.Email, false, []);
+    }
+
+    private static LocalState? Read(string file)
     {
         try
         {
-            if (File.Exists(StateFile) && JsonNode.Parse(File.ReadAllText(StateFile)) is JsonObject o && o["device"]?.GetValue<string>() is { Length: > 0 } device)
+            if (File.Exists(file) && JsonNode.Parse(File.ReadAllText(file)) is JsonObject o && o["device"]?.GetValue<string>() is { Length: > 0 } device)
                 return new(device, o["account"]?.GetValue<string>(), o["synced"]?.GetValue<bool>() == true, ReadIndex(o["records"] as JsonObject));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or IOException)
         {
             DebugLog.Write($"device sync state unreadable, starting over: {ex.Message}");
         }
-        return new(Guid.NewGuid().ToString("N"), null, false, []);
+        return null;
     }
 
-    private static void SaveState(LocalState s)
+    internal static void SaveState(string dir, LocalState s)
     {
         var o = new JsonObject { ["device"] = s.Device, ["account"] = s.Account, ["synced"] = s.Synced, ["records"] = Records(s.Index) };
-        SettingsStore.WriteSafely(StateFile, o.ToJsonString());
+        var file = StateFile(dir, s.Account ?? "");
+        SettingsStore.WriteSafely(file, o.ToJsonString());
+        // The file of before has moved into its account's own file; another account's stays until that account is back.
+        var legacy = Path.Combine(dir, LegacyState);
+        try { if (File.Exists(file) && Read(legacy) is { } old && string.Equals(old.Account, s.Account, StringComparison.OrdinalIgnoreCase)) File.Delete(legacy); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     internal static Dictionary<string, SyncEntry> ReadIndex(JsonObject? records)

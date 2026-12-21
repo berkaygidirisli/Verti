@@ -334,6 +334,7 @@ public sealed class MediaService
     {
         var id = (aumid ?? "").ToLowerInvariant();
         if (id.Contains("brave")) return "brave";
+        if (id.Contains("msedgewebview2")) return "msedgewebview2"; // Verti's own players (My music, YouTube), not the Edge browser
         if (id.Contains("msedge")) return "msedge";
         if (id.Contains("chrome")) return "chrome";
         if (id.Contains("spotify")) return "spotify";

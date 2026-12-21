@@ -27,6 +27,7 @@ public sealed class AssistantService : IDisposable
     private IReadOnlyList<ToolSpec>? _lastTools; // the page's actions at the last request: the model reads them ahead of the next
     private WakeWord? _wake;
     private string _wakeKey = "";
+    private bool _wakeLost; // the wake word's microphone went away: it starts again when one is back
     private Utterance? _recording;
     private CancellationTokenSource? _work;
     private DateTime _lastUse = DateTime.Now;
@@ -46,10 +47,11 @@ public sealed class AssistantService : IDisposable
             SendModels();
         }));
         _mic.Samples += samples => onUi(() => OnSamples(samples));
-        _mic.Failed += message => onUi(() => { StopRecording(); SetState("idle", Strings.T("The microphone stopped.")); });
+        _mic.Failed += message => onUi(MicrophoneFailed);
         // Models stay loaded for quick answers, and are let go after 10 idle minutes (gigabytes, much of it on the GPU).
         _idle.Tick += (_, _) =>
         {
+            RestartWakeWord();
             if (_state != "idle" || DateTime.Now - _lastUse < TimeSpan.FromMinutes(10)) return;
             _local?.Unload();
             _speech.Unload();
@@ -124,6 +126,32 @@ public sealed class AssistantService : IDisposable
         if (_recording is null) return;
         _recording = null;
         _mic.Close();
+    }
+
+    /// <summary>
+    /// The microphone went away (a USB or Bluetooth one unplugged). Everyone's use of it ends with the device, the
+    /// wake word's too, so the next request opens whatever microphone there is then; the wake word starts again
+    /// right away if another one is there, and otherwise when one is back (the idle timer looks every minute).
+    /// </summary>
+    private void MicrophoneFailed()
+    {
+        _recording = null;
+        _wake?.Dispose();
+        _wake = null;
+        _wakeKey = "";
+        _mic.Reset();
+        SetState("idle", Strings.T("The microphone stopped."));
+        _wakeLost = true;
+        RestartWakeWord();
+    }
+
+    /// <summary>Tries the wake word again after its microphone was lost, without a message each time there is still none.</summary>
+    private void RestartWakeWord()
+    {
+        if (!_wakeLost || _wake is not null || _wakeKey.Length > 0) return;
+        if (!Microphone.Any) return;
+        _wakeLost = false;
+        UpdateWakeWord();
     }
 
     private async void FinishRecording()
@@ -342,12 +370,17 @@ public sealed class AssistantService : IDisposable
         {
             foreach (var f in Needed())
             {
+                // One file's failure doesn't end the others. A damaged archive fails while unpacking: caught like
+                // network and disk errors, as Speak does.
                 try { await _downloads.Get(f); }
-                catch (DownloadStoppedException) { } // the others still come
+                catch (DownloadStoppedException) { }
+                catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException or InvalidDataException or ICSharpCode.SharpZipLib.SharpZipBaseException)
+                {
+                    DebugLog.Write($"download {f.Id}: {ex.Message}");
+                }
             }
         }
-        catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException) { DebugLog.Write($"download: {ex.Message}"); }
-        SendModels();
+        finally { SendModels(); } // whatever happened, Settings shows where each file stands
     }
 
     /// <summary>

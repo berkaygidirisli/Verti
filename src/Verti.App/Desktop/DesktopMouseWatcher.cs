@@ -89,9 +89,13 @@ internal sealed class DesktopMouseWatcher : IDisposable
     private async void SendMove() // UI thread
     {
         var sent = LatestMove;
-        _onMouse(Win32.WM_MOUSEMOVE, sent, 0);
-        await Task.Delay(15);
-        Volatile.Write(ref _movePending, 0);
+        try
+        {
+            _onMouse(Win32.WM_MOUSEMOVE, sent, 0);
+            await Task.Delay(15);
+        }
+        catch (Exception ex) { Services.DebugLog.Write($"mouse move: {ex.Message}"); } // async void: nobody else would see it
+        finally { Volatile.Write(ref _movePending, 0); } // or one error would end hover and drags for good
         // Moved during the pause: send where it ended up (unless the hook just queued that itself).
         if (!LatestMove.Equals(sent) && Interlocked.Exchange(ref _movePending, 1) == 0) SendMove();
     }

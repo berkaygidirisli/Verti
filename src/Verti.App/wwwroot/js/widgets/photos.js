@@ -71,7 +71,8 @@ function restartTimer() {
 
 function setPhotos({ folders, items: urls }) {
   const current = items[index];
-  const same = urls.length === items.length && urls.every((u) => items.includes(u));
+  const have = new Set(items);
+  const same = urls.length === items.length && urls.every((u) => have.has(u));
   if (same && items.length) return; // the re-list after a full round found no change: keep the order and position
   items = shuffle(urls);
   index = items.indexOf(current); // the photo on screen stays, if it's still in the folder

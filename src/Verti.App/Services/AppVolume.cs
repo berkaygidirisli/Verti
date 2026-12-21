@@ -42,7 +42,7 @@ internal static class AppVolume
                 {
                     if (sessions.GetSession(i, out var session) != 0) continue;
                     if (session.GetProcessId(out var pid) != 0 || pid == 0) continue;
-                    if (NameOf(pid)?.Equals(process, StringComparison.OrdinalIgnoreCase) == true) act((ISimpleAudioVolume)session);
+                    if (NameOf(pid)?.Equals(process, StringComparison.OrdinalIgnoreCase) == true && session is ISimpleAudioVolume volume) act(volume);
                 }
             }
         }
@@ -56,64 +56,65 @@ internal static class AppVolume
     }
 
     // Core Audio COM interfaces. Only the methods used are named; the others hold their vtable slot.
+    // [PreserveSig] on each: without it a failure throws instead of returning its code, and one dead session would end the whole search.
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
     private class MMDeviceEnumerator;
 
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceEnumerator
     {
-        int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
+        [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
     }
 
     [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceCollection
     {
-        int GetCount(out int count);
-        int Item(int index, out IMMDevice device);
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int Item(int index, out IMMDevice device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
-        int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object obj);
+        [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object obj);
     }
 
     [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionManager2
     {
-        int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);
-        int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr volume);
-        int GetSessionEnumerator(out IAudioSessionEnumerator sessions);
+        [PreserveSig] int GetAudioSessionControl(IntPtr sessionGuid, int flags, out IntPtr control);
+        [PreserveSig] int GetSimpleAudioVolume(IntPtr sessionGuid, int flags, out IntPtr volume);
+        [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator sessions);
     }
 
     [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionEnumerator
     {
-        int GetCount(out int count);
-        int GetSession(int index, out IAudioSessionControl2 session);
+        [PreserveSig] int GetCount(out int count);
+        [PreserveSig] int GetSession(int index, out IAudioSessionControl2 session);
     }
 
     [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioSessionControl2
     {
-        int GetState(out int state);
-        int GetDisplayName(out IntPtr name);
-        int SetDisplayName(IntPtr name, IntPtr ctx);
-        int GetIconPath(out IntPtr path);
-        int SetIconPath(IntPtr path, IntPtr ctx);
-        int GetGroupingParam(out Guid param);
-        int SetGroupingParam(IntPtr param, IntPtr ctx);
-        int RegisterAudioSessionNotification(IntPtr client);
-        int UnregisterAudioSessionNotification(IntPtr client);
-        int GetSessionIdentifier(out IntPtr id);
-        int GetSessionInstanceIdentifier(out IntPtr id);
-        int GetProcessId(out uint pid);
+        [PreserveSig] int GetState(out int state);
+        [PreserveSig] int GetDisplayName(out IntPtr name);
+        [PreserveSig] int SetDisplayName(IntPtr name, IntPtr ctx);
+        [PreserveSig] int GetIconPath(out IntPtr path);
+        [PreserveSig] int SetIconPath(IntPtr path, IntPtr ctx);
+        [PreserveSig] int GetGroupingParam(out Guid param);
+        [PreserveSig] int SetGroupingParam(IntPtr param, IntPtr ctx);
+        [PreserveSig] int RegisterAudioSessionNotification(IntPtr client);
+        [PreserveSig] int UnregisterAudioSessionNotification(IntPtr client);
+        [PreserveSig] int GetSessionIdentifier(out IntPtr id);
+        [PreserveSig] int GetSessionInstanceIdentifier(out IntPtr id);
+        [PreserveSig] int GetProcessId(out uint pid);
     }
 
     [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISimpleAudioVolume
     {
-        int SetMasterVolume(float level, ref Guid ctx);
-        int GetMasterVolume(out float level);
+        [PreserveSig] int SetMasterVolume(float level, ref Guid ctx);
+        [PreserveSig] int GetMasterVolume(out float level);
     }
 }

@@ -115,6 +115,19 @@ function openPlan(p) {
   (isNew ? titleInput : form.elements.text).focus();
 }
 
+/**
+ * A new list arrived while the dialog is open (device sync, the assistant): the dialog goes on with the list's copy
+ * of its plan. With its old copy, the next tick would save the old milestones over the ones just added elsewhere.
+ */
+function followOpenPlan() {
+  const fresh = plans.find((p) => p.id === current.id);
+  if (!fresh) { isNew = true; return; } // deleted elsewhere: an edit here saves it as a plan again
+  const shown = JSON.stringify(current.milestones);
+  current = fresh;
+  if (document.activeElement !== titleInput) titleInput.value = current.title;
+  if (JSON.stringify(current.milestones) !== shown) renderDialog();
+}
+
 titleInput.addEventListener('change', () => {
   const title = titleInput.value.trim();
   if (!title && !isNew) {
@@ -176,6 +189,7 @@ export function initPlans() {
   bridge.on('plans', ({ items }) => {
     plans = items;
     renderCard();
+    if (dialog.open && current && !isNew) followOpenPlan();
   });
   bridge.send('getPlans');
 }

@@ -17,22 +17,36 @@ public sealed record SyncEntry(long At, JsonNode? D);
 /// </summary>
 public static class DeviceSyncData
 {
-    /// <summary>A synced table of verti.db: the row key columns, the synced columns, and which rows carry.</summary>
-    public sealed record Table(string Name, string[] Keys, string[] Columns, string? Where = null, bool Unique = true);
+    /// <summary>
+    /// A synced table of verti.db: the row key columns, the synced columns, and which rows carry. `Day` names the
+    /// column with the row's day (text that starts yyyy-MM-dd) in tables that get new rows every day.
+    /// </summary>
+    public sealed record Table(string Name, string[] Keys, string[] Columns, string? Where = null, bool Unique = true, string? Day = null);
+
+    /// <summary>
+    /// Daily rows (drinks, diet entries, prices) carry for this many days, then stay on the devices that have them:
+    /// nothing is deleted, they are only no longer read, compared and uploaded on every sync, which would otherwise
+    /// grow by about 10,000 records a year. A little over a year, so the finance card's Year graph is whole on a
+    /// device that joins.
+    /// </summary>
+    public const int CarryDays = 400;
+
+    /// <summary>The first day that still carries, as the tables write days.</summary>
+    public static string Oldest(DateTime today) => today.AddDays(-CarryDays).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     public static readonly Table[] Tables =
     [
         new("plans", ["id"], ["title"]),
         new("milestones", ["id"], ["plan_id", "pos", "text", "done"]),
         new("subscriptions", ["id"], ["name", "cents", "currency", "period", "start"]),
-        new("drinks", ["at", "ml"], [], Unique: false),
+        new("drinks", ["at", "ml"], [], Unique: false, Day: "at"),
         new("foods", ["id"], ["name", "unit", "kcal", "protein", "carbs", "fat", "portion"]),
-        new("diet_entries", ["id"], ["date", "meal", "food", "name", "amount", "unit", "kcal", "protein", "carbs", "fat"]),
+        new("diet_entries", ["id"], ["date", "meal", "food", "name", "amount", "unit", "kcal", "protein", "carbs", "fat"], Day: "date"),
         new("finance_items", ["id"], ["kind", "code", "name"]),
         new("finance_holdings", ["id"], ["item", "amount", "cost", "date"]),
         // Past days, which every device would fetch alike, fill the graphs of a device that was off; today's price
         // keeps changing, so each device fetches its own. Funds' prices are typed, so they carry at once.
-        new("finance_prices", ["item", "date"], ["price", "change", "at"], "date < $today OR item LIKE 'fund:%'"),
+        new("finance_prices", ["item", "date"], ["price", "change", "at"], "date < $today OR item LIKE 'fund:%'", Day: "date"),
     ];
 
     /// <summary>The settings that carry, with a check for a value coming from another device.</summary>
@@ -75,8 +89,6 @@ public static class DeviceSyncData
         [nameof(AppSettings.AssistantClaudeModel)] = (_, v) => Str(v) is { } m && System.Text.RegularExpressions.Regex.IsMatch(m, "^[a-z0-9.-]{1,100}$"),
     };
 
-    public static IEnumerable<string> SyncedSettings => SettingRules.Keys;
-
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>All records on this device now.</summary>
@@ -92,9 +104,11 @@ public static class DeviceSyncData
         {
             if (!Exists(db, table.Name)) continue;
             using var cmd = db.CreateCommand();
+            var where = new[] { table.Where, table.Day is { } day ? $"{day} >= $oldest" : null }.Where(w => w is not null).Select(w => $"({w})").ToList();
             cmd.CommandText = $"SELECT {string.Join(", ", table.Keys.Concat(table.Columns))} FROM {table.Name}"
-                + (table.Where is { } w ? " WHERE " + w : "") + " ORDER BY rowid";
+                + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "") + " ORDER BY rowid";
             cmd.Parameters.AddWithValue("$today", today.ToString("yyyy-MM-dd"));
+            cmd.Parameters.AddWithValue("$oldest", Oldest(today));
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
@@ -105,6 +119,29 @@ public static class DeviceSyncData
             }
         }
         return all;
+    }
+
+    /// <summary>Whether a record is a daily row from before `oldest` (see <see cref="CarryDays"/>). A deletion has no day in a table keyed by id.</summary>
+    public static bool Aged(string key, JsonNode? value, string oldest)
+    {
+        var slash = key.IndexOf('/');
+        if (slash < 0 || Tables.FirstOrDefault(t => t.Name == key[..slash]) is not { Day: { } column } table) return false;
+        var at = Array.IndexOf(table.Keys, column);
+        var parts = key[(slash + 1)..].Split('|');
+        var day = at < 0 ? (value?[column] as JsonValue)?.TryGetValue<string>(out var d) == true ? d : null
+            : parts.Length == table.Keys.Length ? parts[at] : null;
+        return day is not null && string.CompareOrdinal(day, oldest) < 0;
+    }
+
+    /// <summary>
+    /// Takes the daily rows that no longer carry out of the index, before <see cref="Record"/>: they are still in
+    /// verti.db but not in what <see cref="Collect"/> reads, and must not be taken for deleted rows.
+    /// </summary>
+    public static void DropAged(Dictionary<string, SyncEntry> index, DateTime today)
+    {
+        var oldest = Oldest(today);
+        foreach (var (key, e) in index.ToList())
+            if (e.D is not null && Aged(key, e.D, oldest)) index.Remove(key);
     }
 
     /// <summary>
@@ -128,13 +165,16 @@ public static class DeviceSyncData
     /// every device.
     /// </summary>
     public static Dictionary<string, JsonNode?> Merge(Dictionary<string, SyncEntry> index, string device,
-        IEnumerable<(string Device, Dictionary<string, SyncEntry> Index)> others)
+        IEnumerable<(string Device, Dictionary<string, SyncEntry> Index)> others, DateTime? today = null)
     {
+        var oldest = today is { } t ? Oldest(t) : null;
         var changes = new Dictionary<string, JsonNode?>();
         var owner = index.Keys.ToDictionary(k => k, _ => device);
         foreach (var (other, entries) in others)
             foreach (var (key, e) in entries)
             {
+                // A daily row too old to carry, still in the file of a device with an older Verti or another date: left alone.
+                if (oldest is not null && e.D is not null && Aged(key, e.D, oldest)) continue;
                 if (index.TryGetValue(key, out var mine) && (mine.At > e.At || (mine.At == e.At && string.CompareOrdinal(owner[key], other) >= 0)))
                     continue;
                 if (mine is null && e.D is null) { index[key] = e; owner[key] = other; continue; } // a deletion of something never here

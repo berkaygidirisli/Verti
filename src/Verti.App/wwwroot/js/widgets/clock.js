@@ -55,12 +55,13 @@ export function startClock({ getName, getFormat, onDayChange } = {}) {
     }
   };
 
-  tick();
-  // Align to the start of the next minute, then tick every minute.
-  setTimeout(() => {
+  // Each tick aims at the start of the next minute again: an interval would keep the offset it got after a Windows
+  // time correction or months of drift, and show the old minute for part of every minute.
+  const everyMinute = () => {
     tick();
-    setInterval(tick, 60_000);
-  }, (60 - new Date().getSeconds()) * 1000);
+    setTimeout(everyMinute, 60_000 - (Date.now() % 60_000));
+  };
+  everyMinute();
 
   return tick;
 }
