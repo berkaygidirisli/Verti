@@ -133,14 +133,17 @@ public sealed class DeviceSync
     private async Task RunAsync(GoogleAccount account, string token)
     {
         var state = LoadState();
-        if (state.Account != account.Key) state = new LocalState(state.Device, account.Key, false, []); // another account, another set
+        // Another account, another set. The same account signed in again is not another one.
+        state = SameAccount(state.Account, account) ? state with { Account = account.Email } : new LocalState(state.Device, account.Email, false, []);
         var files = await ListAsync(token);
         var others = new List<(string, Dictionary<string, SyncEntry>)>();
         string? ownId = null;
+        DateTimeOffset? ownModified = null;
         foreach (var f in files)
         {
             var device = f.Name[Prefix.Length..^".json".Length];
-            if (device == state.Device) { ownId ??= f.Id; continue; }
+            if (device == state.Device) { if (ownId is null) (ownId, ownModified) = (f.Id, f.Modified); continue; }
+            if (IsAbandoned(f.Modified, DateTimeOffset.UtcNow)) continue;
             if (!_cache.TryGetValue(f.Id, out var cached) || cached.Md5 != f.Md5)
             {
                 var text = await DownloadAsync(token, f.Id);
@@ -171,12 +174,30 @@ public sealed class DeviceSync
         SaveState(state);
 
         var body = WriteIndex(state.Device, index);
-        if (ownId is null || body != _uploaded)
+        // Written again every month even when nothing changed, so the other devices can tell it from an abandoned file.
+        if (ownId is null || body != _uploaded || ownModified is not { } written || DateTimeOffset.UtcNow - written > TimeSpan.FromDays(30))
         {
             await UploadAsync(token, ownId, Prefix + state.Device + ".json", body);
             _uploaded = body;
         }
     }
+
+    /// <summary>
+    /// Whether this device's records belong to `account`. They are tied to the email: the sign-in's key is a new
+    /// random id on every sign-in, so "add the account again" would look like another account, make this device
+    /// start over as a new one, and let the other devices' older values win over its latest changes. A state file
+    /// from before holds the key; it counts while that sign-in is still the active one.
+    /// </summary>
+    internal static bool SameAccount(string? saved, GoogleAccount account) =>
+        saved is not null && (string.Equals(saved, account.Email, StringComparison.OrdinalIgnoreCase) || saved == account.Key);
+
+    /// <summary>
+    /// A file its device hasn't written for as long as deletions are kept: a device that is gone (Windows installed
+    /// again, a lost device-sync.json). The others have dropped their deletion markers by now, so a row deleted long
+    /// ago that is still in such a file would come back as new on every device. It isn't read.
+    /// </summary>
+    internal static bool IsAbandoned(DateTimeOffset? modified, DateTimeOffset now) =>
+        modified is { } m && (now - m).TotalMilliseconds > KeepDeletions;
 
     // ── this device's index, in %AppData%\Verti\device-sync.json ──
 
@@ -225,7 +246,7 @@ public sealed class DeviceSync
 
     // ── Drive's app folder (REST v3) ──
 
-    private sealed record DriveFile(string Id, string Name, string Md5);
+    private sealed record DriveFile(string Id, string Name, string Md5, DateTimeOffset? Modified);
 
     private static async Task<List<DriveFile>> ListAsync(string token)
     {
@@ -233,14 +254,15 @@ public sealed class DeviceSync
         string? page = null;
         do
         {
-            var url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=nextPageToken,files(id,name,md5Checksum)"
+            var url = "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=nextPageToken,files(id,name,md5Checksum,modifiedTime)"
                 + "&q=" + Uri.EscapeDataString($"name contains '{Prefix}' and trashed = false") + (page is null ? "" : "&pageToken=" + Uri.EscapeDataString(page));
             using var doc = JsonDocument.Parse(await SendAsync(token, new HttpRequestMessage(HttpMethod.Get, url)));
             foreach (var f in doc.RootElement.GetProperty("files").EnumerateArray())
             {
                 var name = f.GetProperty("name").GetString() ?? "";
                 if (name.StartsWith(Prefix) && name.EndsWith(".json") && name.Length > Prefix.Length + 5)
-                    files.Add(new(f.GetProperty("id").GetString()!, name, f.TryGetProperty("md5Checksum", out var md5) ? md5.GetString() ?? "" : ""));
+                    files.Add(new(f.GetProperty("id").GetString()!, name, f.TryGetProperty("md5Checksum", out var md5) ? md5.GetString() ?? "" : "",
+                        f.TryGetProperty("modifiedTime", out var at) && at.TryGetDateTimeOffset(out var modified) ? modified : null));
             }
             page = doc.RootElement.TryGetProperty("nextPageToken", out var next) ? next.GetString() : null;
         } while (page is not null);
