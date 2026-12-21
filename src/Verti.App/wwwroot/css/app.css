@@ -1095,7 +1095,9 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .past-end { display: none !important; }
 .list-more { flex: none; margin: 4px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--muted); text-align: left; align-self: flex-start; cursor: pointer; }
 .list-more:is(:hover, .hovered, :focus-visible) { color: var(--text); text-decoration: underline; }
-.list-more.counted { margin-top: auto; }
+/* On cards whose list has no room at 1 block the line sits in the card's bottom edge, so it takes no room from what shows. */
+.list-more.counted { position: absolute; left: 24px; bottom: 3px; margin: 0; line-height: 18px; }
+.card[data-cols="1"] > .list-more.counted { left: var(--card-pad, 18px); }
 .card:not([data-blocks="1"]) > .list-more.counted { display: none; }
 .card:has(.fin-detail:not([hidden])) > .list-more.counted { display: none; } /* an item's graph is open: no list to count */
 /* A 1-block card brought forward by its "+N more" (layout.js, popCard): over its neighbours, which stay put. */
