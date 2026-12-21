@@ -727,37 +727,6 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   host('layout', { saved: null });
 });
 
-// The check of 2026-12-21: in English "+ Add" ran past the one-column card's edge beside "Subscriptions", and
-// beside the Settings button the next renewal was cut at the bottom of the 1 × 1 card.
-test('One column: subscriptions keep "+ Add" in the card, and the next renewal beside the Settings button', async () => {
-  const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
-  host('subscriptions', { items: [
-    { id: 's1', name: 'iCloud 2 TB storage', price: 200, currency: 'TRY', period: 'month', start: todayKey() },
-    { id: 's2', name: 'Domain', price: 20, currency: 'USD', period: 'year', start: todayKey() },
-  ] });
-  const card = $('addSubscription').closest('.card');
-  for (const [h, x] of [[6, 0], [12, 0], [6, g.cols - 1]]) {
-    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'subscriptions', x, y: 0, w: 1, h }] }] } });
-    await wait(50);
-    const box = card.getBoundingClientRect();
-    const where = `at ${h} rows${x ? ' by the Settings button' : ''}`;
-    const add = $('addSubscription').getBoundingClientRect();
-    const title = card.querySelector('h2').getBoundingClientRect();
-    ok(add.right <= box.right - parseFloat(getComputedStyle(card).paddingRight) + 0.5, `"+ Add" runs past the card's edge ${where}`);
-    ok(!(title.right > add.left + 1 && title.bottom > add.top && add.bottom > title.top), `the title runs into "+ Add" ${where}`);
-    ok($('addSubscription').textContent.trim().length > 0, '"+ Add" lost its name');
-    if (h === 6) {
-      const next = $('subsNext').getBoundingClientRect();
-      ok(next.height > 0 && next.bottom <= box.bottom && next.right <= box.right, `the next renewal is cut ${where}`);
-      ok($('subsNext').lastChild.scrollWidth <= $('subsNext').lastChild.clientWidth + 1 || getComputedStyle($('subsNext').lastChild).display === 'inline', `when it renews is cut ${where}`);
-    }
-  }
-  host('subscriptions', { items: [] });
-  host('layout', { saved: null });
-});
-
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');
@@ -867,6 +836,37 @@ test('Subscriptions: next renewal first, the monthly total per currency, add, ed
   host('subscriptions', { items: [] });
   ok(!$('subsEmpty').hidden, 'empty text hidden');
 }, once);
+
+// The check of 2026-12-21: in English "+ Add" ran past the one-column card's edge beside "Subscriptions", and
+// beside the Settings button the next renewal was cut at the bottom of the 1 × 1 card.
+test('One column: subscriptions keep "+ Add" in the card, and the next renewal beside the Settings button', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('subscriptions', { items: [
+    { id: 's1', name: 'iCloud 2 TB storage', price: 200, currency: 'TRY', period: 'month', start: todayKey() },
+    { id: 's2', name: 'Domain', price: 20, currency: 'USD', period: 'year', start: todayKey() },
+  ] });
+  const card = $('addSubscription').closest('.card');
+  for (const [h, x] of [[6, 0], [12, 0], [6, g.cols - 1]]) {
+    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'subscriptions', x, y: 0, w: 1, h }] }] } });
+    await wait(50);
+    const box = card.getBoundingClientRect();
+    const where = `at ${h} rows${x ? ' by the Settings button' : ''}`;
+    const add = $('addSubscription').getBoundingClientRect();
+    const title = card.querySelector('h2').getBoundingClientRect();
+    ok(add.right <= box.right - parseFloat(getComputedStyle(card).paddingRight) + 0.5, `"+ Add" runs past the card's edge ${where}`);
+    ok(!(title.right > add.left + 1 && title.bottom > add.top && add.bottom > title.top), `the title runs into "+ Add" ${where}`);
+    ok($('addSubscription').textContent.trim().length > 0, '"+ Add" lost its name');
+    if (h === 6) {
+      const next = $('subsNext').getBoundingClientRect();
+      ok(next.height > 0 && next.bottom <= box.bottom && next.right <= box.right, `the next renewal is cut ${where}`);
+      ok($('subsNext').lastChild.scrollWidth <= $('subsNext').lastChild.clientWidth + 1 || getComputedStyle($('subsNext').lastChild).display === 'inline', `when it renews is cut ${where}`);
+    }
+  }
+  host('subscriptions', { items: [] });
+  host('layout', { saved: null });
+});
 
 test('To-do reminders: set one, due first with Snooze, a repeating one moves on when checked', () => {
   const at = (minutes) => {
