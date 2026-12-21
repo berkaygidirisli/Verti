@@ -727,6 +727,31 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   host('layout', { saved: null });
 });
 
+// The check of 2026-12-21: at 2 × 3 the YouTube tab kept the player at the left while its details took their full
+// width, so the playlist and the buttons ran out of the card's right edge.
+test('YouTube tab at 3 blocks: the player above, the playlist and buttons inside the card', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  if (g.cols < 2 || g.rows < 18) return;
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 2, h: 18 }] }] } });
+  host('youtube', { configured: true, account: 'me@example.com', connected: true, connecting: false, busy: false, error: null,
+    playlists: [{ id: 'a', title: 'Liked videos', count: null }, { id: 'b', title: 'A playlist with a rather long name that goes on', count: 120 }] });
+  $('tabYoutube').click();
+  await wait(80);
+  const card = $('tabYoutube').closest('.card');
+  const box = card.getBoundingClientRect();
+  const player = card.querySelector('.yt-player').getBoundingClientRect();
+  ok(player.width >= 200 && player.height >= 200, `the player is ${player.width} × ${player.height}`);
+  for (const el of $('musicYoutube').querySelectorAll('button, .yt-playlist, .music-controls, .music-volume')) {
+    if (!el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    ok(r.right <= box.right - 1 && r.bottom <= box.bottom - 1 && r.top >= player.bottom - 1, `${el.id || el.className} is out of the card or beside the player`);
+  }
+  $('tabBrowser').click();
+  host('layout', { saved: null });
+});
+
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');
