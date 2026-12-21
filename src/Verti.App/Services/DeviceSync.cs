@@ -161,7 +161,10 @@ public sealed class DeviceSync
         var changes = DeviceSyncData.Merge(index, state.Device, others);
         if (changes.Count > 0)
         {
-            var changed = DeviceSyncData.Apply(_db, _settings, changes);
+            var skipped = new List<string>();
+            var changed = DeviceSyncData.Apply(_db, _settings, changes, skipped);
+            // A row that couldn't be written here is not this device's to keep or to delete: it is tried again next time.
+            foreach (var key in skipped) index.Remove(key);
             // Keep the index in this device's own spelling of what was applied (numbers, order), so it isn't seen as a new edit.
             var local = DeviceSyncData.Collect(_db, _settings, DateTime.Today);
             foreach (var key in changes.Keys)

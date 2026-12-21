@@ -261,6 +261,33 @@ public partial class MainWindow : Window
         ((App)Application.Current).Restart();
     }
 
+    private readonly List<DateTime> _pageReloads = [];
+
+    /// <summary>
+    /// The page's process crashed or hung, which would leave a blank wallpaper until Verti is restarted: load the
+    /// page again, or start a fresh Verti when WebView2 itself is gone or the page keeps failing (3 times in a minute).
+    /// </summary>
+    private void OnPageProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        DebugLog.Write($"WebView2 process failed: {e.ProcessFailedKind}");
+        switch (e.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                Relaunch();
+                break;
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                var now = DateTime.UtcNow;
+                _pageReloads.RemoveAll(t => now - t > TimeSpan.FromMinutes(1));
+                _pageReloads.Add(now);
+                if (_pageReloads.Count > 3) { Relaunch(); break; }
+                try { Web.CoreWebView2.Reload(); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { Relaunch(); }
+                break;
+            // The GPU, utility and frame processes are started again by WebView2 itself.
+        }
+    }
+
     private bool RegisterEditHotkey(uint modifiers, uint key) =>
         Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
 
@@ -411,6 +438,7 @@ public partial class MainWindow : Window
         core.Settings.IsZoomControlEnabled = false; // Ctrl + wheel would change it behind Settings → Size
         Web.ZoomFactor = _settings.Scale is >= 0.5 and <= 2 ? _settings.Scale : 1;
         core.WebMessageReceived += OnWebMessage;
+        core.ProcessFailed += OnPageProcessFailed;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.AddWebResourceRequestedFilter(MusicLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;

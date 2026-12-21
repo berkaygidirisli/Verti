@@ -35,7 +35,7 @@ The design mockup (Cream, Ember and the Settings panel) is on Claude: https://cl
 | Logo | **The V as a check mark**, orange on Ember's dark tile (`src/Verti.App/Assets/verti-icon.svg`; `tools/make-icon.ps1` draws `verti.ico`, the exe's, windows' and tray's icon). Wordmark: that check as the V, "erti" handwritten with the same pen, all in the accent color (`Assets/wordmark.svg`; on the first-run setup's welcome screen). Made with Gemini (Antigravity) and Impeccable | Picked by the owner, 2026-12-18 |
 | Fonts | **Space Grotesk** (headings, numbers, clock) + **Inter** (body) by default. The owner likes these. Settings can swap them for a Windows font (page, clock and date separately) | |
 | Week start | Monday | Owner is in Türkiye |
-| Language | **English or Türkçe** (Settings → General). English is written in the code; `wwwroot/i18n/tr.json` maps each English text to Turkish, for the page (`js/i18n.js`: `t('…', args)`, `translatePage()` for index.html's fixed texts, `num`, `pct`) and the host (`Services/Strings.cs`: `Strings.T`). A new language reloads the page | One table for both sides; no build step |
+| Language | **English or Türkçe** (Settings → General). English is written in the code; `wwwroot/i18n/tr.json` maps each English text to Turkish, for the page (`js/i18n.js`: `t('…', args)`, `translatePage()` for index.html's fixed texts, `num`, `pct`) and the host (`Services/Strings.cs`: `Strings.T`). A new language reloads the page. English dates are British (`en-GB`: "Friday, 18 December 2026", the day before the month, whatever the PC's region; owner, 2026-12-21) | One table for both sides; no build step |
 
 ### Theme tokens (in `wwwroot/js/themes.js`)
 
