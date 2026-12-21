@@ -297,6 +297,28 @@ test('My music: when no song can play (the drive is unplugged) it stops instead 
   $('tabBrowser').click();
 }, once);
 
+// The check of 2026-12-21: at 1 × 1 "Tümünü çal" was pushed out of the card by the two lists beside it.
+test('One column: My music keeps "Play all" and its two lists inside the card', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'music', x: 0, y: 0, w: 1, h: 6 }] }] } });
+  host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
+  $('tabLocal').click();
+  if ($('localLibrary').hidden) $('localBrowse').click();
+  choose('localMode', 'songs');
+  await wait(50);
+  const card = $('localPlayAll').closest('.card');
+  const edge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
+  const shown = [...$('localPlayAll').parentElement.children].filter((c) => c.getBoundingClientRect().width > 1);
+  ok(shown.includes($('localPlayAll')) && shown.length >= 3, 'the lists and "Play all" are shown');
+  for (const c of shown) ok(c.getBoundingClientRect().right <= edge + 0.5, `${c.id || c.className} runs past the card's edge`);
+  ok($('localPlayAll').textContent.trim().length > 0, '"Play all" lost its name');
+  host('music', { folders: [], scanning: false, tracks: [] });
+  $('tabBrowser').click();
+  host('layout', { saved: null });
+});
+
 test('Settings: music folders are listed and can be removed', () => {
   host('settings', { musicFolders: ['C:\\Music', 'D:\\More music'] });
   eq(texts('#musicFolders .setting-path'), ['C:\\Music', 'D:\\More music'], 'folders');
