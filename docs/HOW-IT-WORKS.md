@@ -372,7 +372,7 @@ All under `src/Verti.App/wwwroot/`.
 
 | File | Job |
 |---|---|
-| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">`, the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, Assistant, General), the dialogs. |
+| `index.html` | The whole page's structure: the layout banner, the grid of `<article class="card" data-widget="…">`, the settings drawer (tabs: Appearance, Clock and date, Cards, Layout, Assistant, General), the dialogs. Its first `<meta>` is the content security policy: what the page may load and from where (own files, YouTube's player, the place search, the host's photo and music addresses); everything else, inline scripts and styles included, is refused. |
 | `css/app.css` | All styles. Colors are only ever `var(--token)`. `body.no-anim` turns all animation off. |
 | `js/app.js` | Wiring: applies settings, opens/closes Settings, layout mode, hover/wheel/keyboard glue, starts every widget, sends `ready`. |
 | `js/bridge.js` | `send`, `on`, `isHosted` (section 4). |

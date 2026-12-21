@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- What the page may load and from where; everything else is refused, so text that slipped into the page as markup
+     can't run a script or call out. Own files only, plus: YouTube's player (script and frame), the place search
+     (Open-Meteo), and the host's photo and music addresses. No inline scripts or styles (set styles through
+     element.style). A new outside address must be added here; tests/web fails on any refusal. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; style-src 'self'; font-src 'self'; img-src 'self' data: https://photos.verti.local https://music.verti.local; media-src https://music.verti.local; connect-src 'self' https://geocoding-api.open-meteo.com; frame-src https://www.youtube.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verti</title>
 <link rel="stylesheet" href="fonts/fonts.css">
