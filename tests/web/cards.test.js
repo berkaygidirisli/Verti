@@ -727,6 +727,24 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   host('layout', { saved: null });
 });
 
+// The check of 2026-12-21: two planets a line ran into each other in one column ("Jüpiter Aslan RSatürn Koç").
+test('One column: the astrology card lists each planet and its sign without running into the next', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'astrology', x: 0, y: 0, w: 1, h: 12 }] }] } });
+  await wait(50);
+  const planets = [...$('astroBodies').children];
+  eq(planets.length, 6, 'the Sun and five planets');
+  for (const li of planets) {
+    const box = li.getBoundingClientRect();
+    ok([...li.children].every((c) => c.getBoundingClientRect().right <= box.right + 1), `"${li.textContent}" runs out of its place`);
+    ok(planets.every((o) => o === li || o.getBoundingClientRect().left >= box.right - 1 || o.getBoundingClientRect().right <= box.left + 1
+      || o.getBoundingClientRect().top >= box.bottom - 1 || o.getBoundingClientRect().bottom <= box.top + 1), `"${li.textContent}" overlaps another planet`);
+  }
+  host('layout', { saved: null });
+});
+
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');
