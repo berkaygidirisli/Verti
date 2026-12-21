@@ -1093,7 +1093,25 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 /* Lists (js/lists.js): a fade at the bottom edge while more is below; in a 1-block card whole rows, then "+N more". */
 .more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
 .past-end { display: none !important; }
-.list-more { flex: none; margin: 4px 0 0; }
+.list-more { flex: none; margin: 4px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--muted); text-align: left; align-self: flex-start; cursor: pointer; }
+.list-more:is(:hover, .hovered, :focus-visible) { color: var(--text); text-decoration: underline; }
+.list-more.counted { margin-top: auto; }
+.card:not([data-blocks="1"]) > .list-more.counted { display: none; }
+.card:has(.fin-detail:not([hidden])) > .list-more.counted { display: none; } /* an item's graph is open: no list to count */
+/* A 1-block card brought forward by its "+N more" (layout.js, popCard): over its neighbours, which stay put. */
+.card.popped { z-index: 4; border-color: var(--muted); box-shadow: 0 16px 48px color-mix(in srgb, var(--bg) 55%, transparent), 0 0 0 9999px color-mix(in srgb, var(--bg) 35%, transparent); }
+.pop-close { display: none; }
+body:not(.editing) .card.popped > .pop-close {
+  display: flex; align-items: center; justify-content: center; position: absolute; top: 18px; right: 18px;
+  width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 18px; cursor: pointer;
+}
+body:not(.editing) .card.popped > .card-head { padding-right: 40px; }
+/* Under the Settings button the × sits beside it. */
+body:not(.editing) .card.popped.by-gear > .pop-close { right: 66px; }
+body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
+/* Room for the "+N more" line on the smallest cards: the next renewal on one line, the diet without its cut-off protein row. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"] .subs-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="diet"][data-blocks="1"][data-cols="1"] .diet-macros { display: none; }
 /* Under a 1-block list's count (lists.js), what follows stays at the card's foot. */
 .list-more + :is(.todo-form, .fin-source) { margin-top: auto; }
 /* One column: only the soonest renewal (and any within 3 days) says when; the others are a name and a price. */

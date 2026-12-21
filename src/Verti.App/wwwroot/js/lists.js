@@ -2,7 +2,8 @@
 // While more is below, the list fades out at its bottom edge, so a row the card cuts through reads as "more below",
 // not as broken (.more-below, app.css); at the end there is no fade.
 // A 1-block card has no room to scroll in: there the agenda and the plans show whole rows only, then a line that
-// says how many more there are (.list-more), as the week's days do.
+// says how many more there are (.list-more), as the week's days do. That line is a button: it brings the card
+// forward with its whole list (layout.js, popCard).
 import { t } from './i18n.js';
 
 const LISTS = '.card > .agenda, .card > .todo-list, .card > .plans, .card > .meters, .card > .subs, .card > .fin-main > .subs, .card > .astro, .card > .diet';
@@ -15,7 +16,7 @@ function check(list) {
   if (more) more.hidden = true;
   if (list.matches(WHOLE) && list.scrollHeight > list.clientHeight + 1) {
     if (!more) {
-      more = Object.assign(document.createElement('p'), { className: 'list-more muted' });
+      more = Object.assign(document.createElement('button'), { type: 'button', className: 'list-more' });
       list.after(more);
     }
     more.hidden = false; // takes its line from the list
@@ -31,7 +32,29 @@ function check(list) {
   list.classList.toggle('more-below', scrolls && list.scrollHeight - list.scrollTop - list.clientHeight > 4);
 }
 
+// 1-block cards whose list has no room at all: [the card, its rows, how many of them the card shows anyway]. They
+// get the same "+N more" line, which brings the card forward with the whole list (layout.js, popCard).
+const COUNTED = [['subscriptions', '#subsList > li', 1], ['finance', '#finList > li', 0], ['diet', '#dietMeals .diet-entry', 0]];
+
+function count(card, rows, shown) {
+  let more = card.querySelector(':scope > .list-more.counted');
+  const n = card.querySelectorAll(rows).length - shown;
+  if (!more) {
+    more = Object.assign(document.createElement('button'), { type: 'button', className: 'list-more counted' });
+    card.append(more);
+  }
+  // Only what changed: this runs on every change inside the card, its own included.
+  const text = t('+{0} more', n);
+  if (more.hidden !== n < 1) more.hidden = n < 1;
+  if (more.textContent !== text) more.textContent = text;
+}
+
 export function initLists() {
+  for (const [id, rows, shown] of COUNTED) {
+    const card = document.querySelector(`.card[data-widget="${id}"]`);
+    new MutationObserver(() => count(card, rows, shown)).observe(card, { childList: true, subtree: true });
+    count(card, rows, shown);
+  }
   const sizes = new ResizeObserver((entries) => { for (const e of entries) check(e.target); });
   for (const list of document.querySelectorAll(LISTS)) {
     sizes.observe(list);
