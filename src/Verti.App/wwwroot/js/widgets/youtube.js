@@ -127,13 +127,14 @@ function onPlayerState(e) {
     document.dispatchEvent(new CustomEvent('verti-playing', { detail: 'youtube' })); // My music pauses (local-music.js)
   }
   // The player should go on to the next song by itself when one ends, and sometimes doesn't (owner, 2026-12-21):
-  // if it is still at the end a moment later, send it on. After the list's last song this does nothing unless it repeats.
+  // if it is still at the end a moment later, send it on. Not after the list's last song, where it rightly stops
+  // unless it repeats (nextVideo would start that song again).
   clearTimeout(endTimer);
   if (e.data === window.YT.PlayerState.ENDED) {
     endTimer = setTimeout(() => {
       if (player.getPlayerState() !== window.YT.PlayerState.ENDED) return;
       if (repeat === 'track' && lastIndex >= 0) player.playVideoAt(lastIndex);
-      else { userSkip = true; player.nextVideo(); }
+      else if (repeat !== 'none' || player.getPlaylistIndex() < (player.getPlaylist()?.length ?? 0) - 1) { userSkip = true; player.nextVideo(); }
     }, 1500);
   }
   render();
