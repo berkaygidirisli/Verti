@@ -563,6 +563,7 @@ public partial class MainWindow : Window
         _serverTimer.Stop();
         _financeTimer.Stop();
         _reminderTimer.Stop();
+        _media.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
         _touchpad?.Dispose();
