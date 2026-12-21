@@ -423,7 +423,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 | `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation. |
 | `google\` | Google tokens, encrypted for your Windows user. |
 | `google-client.json` | Optional: a Google OAuth client that overrides the one built into Verti. |
-| `device-sync.json` | Sync between devices: this device's id and its copy of the synced records. Delete it to start over (the other devices' data comes back on the next sync). |
+| `device-sync-<account>.json` | Sync between devices: this device's id and its copy of the synced records, one file per Google account (named by a hash of the email), so switching accounts and back doesn't start over. Daily rows (drinks, diet entries, prices) older than 400 days are no longer synced; they stay in `verti.db`. Delete a file to start over for that account (the other devices' data comes back on the next sync). An older Verti's single `device-sync.json` moves into its account's file. |
 | `glances.pwd` | The Glances password, encrypted. |
 | `assistant-openai.key`, `assistant-claude.key` | The assistant's API keys, encrypted. |
 | `%LocalAppData%\Verti\models\` | The assistant's downloaded models (Whisper, the built-in AI model, the wake word). Delete a file to download it again. |

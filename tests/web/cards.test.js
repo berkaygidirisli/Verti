@@ -44,6 +44,21 @@ test('Plans: progress, next milestone and active count', () => {
   eq(texts('#plansList .plan-next'), ['Next: Project', 'All milestones done'], 'next');
 }, once);
 
+// Audit 2026-12-22, finding 6: the dialog kept its own copy of the plan, and its next save sent that old copy.
+test('Plans: a list that arrives while the dialog is open is not overwritten by the dialog', async () => {
+  const plan = () => ({ id: 'dp', title: 'Trip', milestones: [{ id: 'd1', text: 'Tickets', done: false }] });
+  host('plans', { items: [plan()] });
+  document.querySelector('#plansList .plan-open').click();
+  ok($('planDialog').open, 'the dialog did not open');
+  // The other device adds a milestone; sync delivers the new list.
+  host('plans', { items: [{ ...plan(), milestones: [...plan().milestones, { id: 'd2', text: 'Hotel', done: false }] }] });
+  eq(texts('#planMilestones label'), ['Tickets', 'Hotel'], 'the dialog shows the new milestone');
+  document.querySelector('#planMilestones input[type=checkbox]').click();
+  eq(lastSent('savePlan').milestones.map((m) => [m.id, m.done]), [['d1', true], ['d2', false]], 'the save keeps the other device\'s milestone');
+  $('closePlan').click();
+  host('plans', { items: [] });
+}, once);
+
 test('This PC: meters, temperatures, GPU and top processes', () => {
   host('stats', {
     machine: 'DESK', cpu: 24, cpuTemp: 34.4, gpu: { name: 'GPU', load: 50, temp: null },
@@ -1298,7 +1313,9 @@ test('A long list fills its room in the card and scrolls to its last row', async
       const foot = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom) * (card.currentCSSZoom ?? 1);
       const spare = foot - list.getBoundingClientRect().bottom - used * (card.currentCSSZoom ?? 1);
       ok(spare < 6, `${name}: ${Math.round(spare)}px unused under the list`);
-      ok(list.classList.contains('more-below'), `${name}: no fade while more is below`);
+      // The fade comes with the next drawn frame (lists.js looks when the list's size changes), not at a set time:
+      // on a busy machine that frame can be later than the wait above, which made this fail on and off.
+      await until(() => list.classList.contains('more-below'), `${name}: no fade while more is below`);
       await toTheEnd(name, list);
       ok(!list.classList.contains('more-below'), `${name}: faded at its end`);
       list.scrollTop = 0;
