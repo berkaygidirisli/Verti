@@ -1098,7 +1098,10 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .list-more { flex: none; margin: 4px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--muted); text-align: left; align-self: flex-start; cursor: pointer; }
 .list-more:is(:hover, .hovered, :focus-visible) { color: var(--text); text-decoration: underline; }
 /* On cards whose list doesn't show at 1 block the line follows what does show, as under a list; that gives way to it. */
-.card[data-blocks="1"]:has(> .list-more.counted:not([hidden])) > :not(.card-head, .list-more, .pop-close) { min-height: 0; overflow: hidden; }
+.card[data-blocks="1"]:has(> .list-more.counted:not([hidden])) > :not(.card-head, .list-more, .pop-close) { flex-shrink: 1; min-height: 0; overflow: hidden; }
+/* A total in several currencies ends on a whole line: two, or one under a header that takes two lines itself. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"] .subs-total { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex-shrink: 0; }
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-total { -webkit-line-clamp: 1; }
 .card:not([data-blocks="1"]) > .list-more.counted { display: none; }
 .card:has(.fin-detail:not([hidden])) > .list-more.counted { display: none; } /* an item's graph is open: no list to count */
 /* A 1-block card brought forward by its "+N more" (layout.js, popCard): over its neighbours, which stay put. */
@@ -1266,3 +1269,4 @@ body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
 /* A 1-block music card with nothing to play yet: the note gives way (two lines) so the button under it stays whole. */
 .card[data-widget="music"][data-blocks="1"] .yt-setup { gap: 6px; }
 .card[data-widget="music"][data-blocks="1"] .yt-setup .empty { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.card[data-widget="subscriptions"][data-blocks="1"]:has(> .list-more.counted:not([hidden])) > .subs-next { flex-shrink: 0; }
