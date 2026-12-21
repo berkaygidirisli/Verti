@@ -47,6 +47,14 @@ export function ok(condition, what) {
 window.vertiTests = (async () => {
   const page = new DOMParser().parseFromString(await (await fetch('/index.html')).text(), 'text/html');
   for (const script of page.querySelectorAll('script')) script.remove();
+  // The page's content security policy, on this document too, so every test also runs under it; what it refuses
+  // is collected and fails the run (the last result below).
+  const policy = page.querySelector('meta[http-equiv="Content-Security-Policy"]');
+  // One addition: the tests play songs they make themselves (a blob) or that aren't there (this server).
+  if (policy) policy.content = policy.content.replace('media-src ', "media-src 'self' blob: ");
+  if (policy) document.head.append(document.importNode(policy));
+  const refused = [];
+  document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.violatedDirective}: ${e.blockedURI || 'inline'}`));
   document.body.replaceWith(document.adoptNode(page.body));
   await import('/js/app.js');
   for (const file of ['layout', 'cards', 'general', 'pickers', 'assistant', 'random']) await import(`./${file}.test.js`);
@@ -67,5 +75,8 @@ window.vertiTests = (async () => {
     host('layout', { saved: null });
     host('settings', { snapCards: false, animations: true });
   }
+  if (!grep) results.push(!policy ? { name: 'Content security policy', ok: false, error: 'index.html has no policy' }
+    : refused.length ? { name: 'Content security policy', ok: false, error: `refused: ${[...new Set(refused)].join(', ')}` }
+    : { name: 'Content security policy', ok: true });
   return results;
 })();
