@@ -782,6 +782,8 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 .card.by-gear .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
 /* In one column there may be no room left beside the title: what does not fit goes under it, not under the button. */
 .card[data-cols="1"].by-gear > .card-head { flex-wrap: wrap; row-gap: 4px; }
+/* At 1 block a second header line pushed the last meter out of This PC and Home server: the machine's name is left out there. */
+.card[data-cols="1"][data-blocks="1"].by-gear > .card-head > .muted { display: none; }
 .drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* A spot that would push a card off the screen: dropping there puts the card back. */
 .drop-hint.blocked {
