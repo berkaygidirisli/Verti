@@ -1052,6 +1052,8 @@ body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .ass
 .card[data-cols="1"] > .card-head { gap: 8px; }
 .card[data-cols="1"] > .card-head h2 { font-size: 18px; }
 .card[data-widget="calendar"][data-cols="1"] > .card-head h2 { white-space: normal; flex: 1; }
+/* The agenda on another day: whatever the date's length, the buttons stay in the card. */
+#agendaTitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .card[data-cols="1"] #plansCount { display: none; }
 
 /* Lists (js/lists.js): a fade at the bottom edge while more is below; in a 1-block card whole rows, then "+N more". */
