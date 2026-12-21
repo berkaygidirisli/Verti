@@ -727,29 +727,6 @@ test('One column: the water and diet cards keep "Set goal" inside the card, the 
   host('layout', { saved: null });
 });
 
-// The check of 2026-12-21: beside the Settings button the machine's name went under the title of a one-column card,
-// and at 1 block that pushed the last meter out of the card.
-test('One column beside the Settings button: This PC and Home server show their meters whole at 1 block', async () => {
-  const grid = document.querySelector('.grid');
-  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
-  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
-  host('stats', { machine: 'GEEDOW11', cpu: 24, cpuTemp: 34.4, gpu: { name: 'GPU', load: 50, temp: 61 }, ram: { usedGb: 14.2, totalGb: 32 }, disks: [{ name: 'C:', usedGb: 400, totalGb: 466 }], processes: [] });
-  host('server', { address: 'x', online: true, error: null, machine: 'casaos-home-server', uptime: '5 days, 3:22:11', cpu: 5, cpuTemp: 48, ram: { usedGb: 1, totalGb: 8 },
-    disks: [{ name: '/', usedGb: 10, totalGb: 100 }, { name: '/big', usedGb: 90, totalGb: 100 }], containers: null });
-  for (const [id, stats] of [['pc', 'pcStats'], ['server', 'serverStats']]) {
-    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id, x: g.cols - 1, y: 0, w: 1, h: 6 }] }] } });
-    await wait(50);
-    const card = $(stats).closest('.card');
-    ok(card.classList.contains('by-gear') && card.dataset.cols === '1', `${id}: not beside the Settings button`);
-    const bottom = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom);
-    const meters = [...$(stats).querySelectorAll('.meter')].filter((m) => m.getClientRects().length);
-    ok(meters.length >= 3, `${id}: meters shown`);
-    for (const m of meters) ok(m.getBoundingClientRect().bottom <= bottom + 1, `${id}: "${m.querySelector('.meter-label').textContent}" is cut at the bottom`);
-  }
-  host('server', null);
-  host('layout', { saved: null });
-});
-
 // The card check of 2026-12-19: what each small size shows, so nothing is cut through or printed over something else.
 test('Small sizes: whole rows and "+N more" at 1 block, short forms in one column, counts in the two-column week', async () => {
   const grid = document.querySelector('.grid');
@@ -949,6 +926,29 @@ test('Next line: a due reminder first, then the event on now, the next one today
   eq([$('next').hidden, $('next').textContent], [false, 'Due: Call'], 'shown under the greeting');
   host('todos', { items: [] });
 }, once);
+
+// The check of 2026-12-21: beside the Settings button the machine's name went under the title of a one-column card,
+// and at 1 block that pushed the last meter out of the card.
+test('One column beside the Settings button: This PC and Home server show their meters whole at 1 block', async () => {
+  const grid = document.querySelector('.grid');
+  const rows = Math.floor((grid.clientHeight / 10 + 2) / 3);
+  const g = { cols: Number(getComputedStyle(grid).getPropertyValue('--cols')), rows: rows - (rows % 6), row: 10 };
+  host('stats', { machine: 'GEEDOW11', cpu: 24, cpuTemp: 34.4, gpu: { name: 'GPU', load: 50, temp: 61 }, ram: { usedGb: 14.2, totalGb: 32 }, disks: [{ name: 'C:', usedGb: 400, totalGb: 466 }], processes: [] });
+  host('server', { address: 'x', online: true, error: null, machine: 'casaos-home-server', uptime: '5 days, 3:22:11', cpu: 5, cpuTemp: 48, ram: { usedGb: 1, totalGb: 8 },
+    disks: [{ name: '/', usedGb: 10, totalGb: 100 }, { name: '/big', usedGb: 90, totalGb: 100 }], containers: null });
+  for (const [id, stats] of [['pc', 'pcStats'], ['server', 'serverStats']]) {
+    host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id, x: g.cols - 1, y: 0, w: 1, h: 6 }] }] } });
+    await wait(50);
+    const card = $(stats).closest('.card');
+    ok(card.classList.contains('by-gear') && card.dataset.cols === '1', `${id}: not beside the Settings button`);
+    const bottom = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom);
+    const meters = [...$(stats).querySelectorAll('.meter')].filter((m) => m.getClientRects().length);
+    ok(meters.length >= 3, `${id}: meters shown`);
+    for (const m of meters) ok(m.getBoundingClientRect().bottom <= bottom + 1, `${id}: "${m.querySelector('.meter-label').textContent}" is cut at the bottom`);
+  }
+  host('server', null);
+  host('layout', { saved: null });
+});
 
 test('This PC: a meter past 90% stands out', () => {
   host('stats', { machine: 'DESK', cpu: 95, cpuTemp: null, gpu: null, ram: { usedGb: 4, totalGb: 32 }, disks: [], processes: [] });
