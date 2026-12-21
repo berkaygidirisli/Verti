@@ -118,6 +118,22 @@ public sealed partial class FinanceStore : IDisposable
         """, ("$item", item), ("$date", Day(day)), ("$price", price), ("$change", (object?)change ?? DBNull.Value),
         ("$at", at.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture)));
 
+    /// <summary>Many days' prices of an item at once (a new coin's past year), as one write to the disk instead of one a day.</summary>
+    public void SetPrices(string item, IEnumerable<(DateTime Day, double Price)> prices)
+    {
+        Exec("BEGIN");
+        try
+        {
+            foreach (var (day, price) in prices) SetPrice(item, day, price, null, day);
+            Exec("COMMIT");
+        }
+        catch
+        {
+            Exec("ROLLBACK");
+            throw;
+        }
+    }
+
     /// <summary>A price typed in by hand (funds): its change is against the price before it.</summary>
     public void SetManualPrice(string item, DateTime day, double price, DateTime at)
     {

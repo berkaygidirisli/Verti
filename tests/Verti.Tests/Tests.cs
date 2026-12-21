@@ -173,6 +173,17 @@ public sealed class FinanceTests : IDisposable
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement;
 
     [Fact]
+    public void AYearOfPricesGoesInAtOnce()
+    {
+        using var store = new FinanceStore(_db);
+        var first = new DateTime(2026, 1, 1);
+        store.SetPrices("crypto:bitcoin", Enumerable.Range(0, 300).Select(i => (first.AddDays(i), 100.0 + i)));
+        var history = store.History("crypto:bitcoin", first, first.AddDays(299));
+        Assert.Equal(300, history.Count);
+        Assert.Equal(399, history[^1].Price);
+    }
+
+    [Fact]
     public void ReadsTruncgilsTurkishNumbers()
     {
         var rates = FinanceService.ParseTruncgil("""
@@ -267,6 +278,30 @@ public sealed class TypingTests
     [InlineData('^', "k", "^k")] // no such letter: both, as Windows does
     public void ComposesAnAccentWithTheNextKey(char dead, string next, string expected) =>
         Assert.Equal(expected, DesktopKeyboard.Compose(dead, next));
+
+    [Theory]
+    [InlineData(0x2C, false, true)]  // PrintScreen
+    [InlineData(0x90, false, true)]  // Num Lock
+    [InlineData(0xAD, false, true)]  // volume mute
+    [InlineData(0xB3, false, true)]  // media play/pause
+    [InlineData(0x1B, true, true)]   // Ctrl (+ Shift) + Esc: Start, Task Manager
+    [InlineData(0x1B, false, false)] // Esc alone is the text field's
+    [InlineData(0x41, true, false)]  // Ctrl + A is Verti's
+    [InlineData(0x44, true, false)]  // Ctrl + D would delete the selected desktop icon
+    [InlineData(0x41, false, false)] // a letter
+    [InlineData(0x08, false, false)] // Backspace
+    public void KeysATextFieldHasNoUseForStayWithWindows(uint vk, bool ctrl, bool stays) =>
+        Assert.Equal(stays, DesktopKeyboard.StaysWithWindows(vk, ctrl));
+
+    [Theory]
+    [InlineData("https://verti.local/index.html", true)]
+    [InlineData("https://VERTI.local/", true)]
+    [InlineData("https://www.youtube.com/embed/x", false)]
+    [InlineData("https://verti.local.evil.example/", false)]
+    [InlineData("http://verti.local/index.html", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void OnlyVertisOwnPageGivesOrders(string? source, bool own) => Assert.Equal(own, MainWindow.IsOwnPage(source));
 }
 
 public sealed class EventTests : IDisposable
@@ -606,6 +641,33 @@ public sealed class HydrationTests : IDisposable
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         File.Delete(_db);
+    }
+
+    [Fact]
+    public void UndoRemovesTheLatestDrinkNotTheNewestRow()
+    {
+        using var store = new HydrationStore(_db);
+        var day = new DateTime(2026, 12, 10);
+        store.Add(day.AddHours(12), 500); // drunk here at noon
+        store.Add(day.AddHours(10), 250); // the laptop's 10:00 drink, brought by sync afterwards: a newer row
+        store.UndoLast(day.AddHours(13));
+        Assert.Equal([250], store.Days(day, 1));
+        Assert.Equal(day.AddHours(10), store.LastDrink(day.AddHours(13)));
+    }
+
+    [Fact]
+    public void TwoEqualDrinksInTheSameSecondStayTwoBetweenDevices()
+    {
+        using var store = new HydrationStore(_db);
+        var at = new DateTime(2026, 12, 10, 9, 0, 0);
+        store.Add(at.AddMilliseconds(100), 250);
+        store.Add(at.AddMilliseconds(700), 250);
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_db}");
+        db.Open();
+        var records = DeviceSyncData.Collect(db, new AppSettings(), at.Date);
+        Assert.Equal(2, records.Keys.Count(k => k.StartsWith("drinks/")));
+        Assert.Equal([500], store.Days(at.Date, 1));
+        Assert.Equal(at.AddMilliseconds(700), store.LastDrink(at.AddHours(1)));
     }
 
     [Fact]

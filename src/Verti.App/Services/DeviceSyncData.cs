@@ -173,6 +173,22 @@ public static class DeviceSyncData
     public static HashSet<string> Apply(SqliteConnection db, AppSettings settings, Dictionary<string, JsonNode?> changes)
     {
         var changed = new HashSet<string>();
+        // One write to the disk for all of it: a device's first sync brings thousands of rows, on the UI thread.
+        using var begin = db.CreateCommand();
+        begin.CommandText = "BEGIN";
+        begin.ExecuteNonQuery();
+        try { ApplyAll(db, settings, changes, changed); }
+        finally
+        {
+            using var commit = db.CreateCommand();
+            commit.CommandText = "COMMIT"; // a row that failed was skipped; the rest is kept, as before
+            commit.ExecuteNonQuery();
+        }
+        return changed;
+    }
+
+    private static void ApplyAll(SqliteConnection db, AppSettings settings, Dictionary<string, JsonNode?> changes, HashSet<string> changed)
+    {
         // Custom themes first, so a theme that comes with them passes its check.
         foreach (var (key, value) in changes.OrderBy(c => c.Key == "settings/" + nameof(AppSettings.CustomThemes) ? 0 : 1))
         {
@@ -194,7 +210,6 @@ public static class DeviceSyncData
                 DebugLog.Write($"device sync: skipped {key}: {ex.Message}");
             }
         }
-        return changed;
     }
 
     private static bool ApplySetting(AppSettings settings, string name, JsonNode? value)
