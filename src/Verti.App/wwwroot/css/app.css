@@ -520,6 +520,9 @@ body.no-anim .marquee > span { display: inline; }
 .local-where > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-where > .btn { flex: none; }
 .local-select { flex: none; width: auto; max-width: 40%; padding: 4px 8px; font-size: 13px; }
+/* One column: the two lists and "Play all" (its icon there, .compact) share the line; nothing leaves the card. */
+.card[data-cols="1"] .local-where { gap: 6px; }
+.card[data-cols="1"] .local-select { flex: 0 1 auto; min-width: 0; }
 .local-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .local-row {
   width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 6px;
