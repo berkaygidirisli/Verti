@@ -383,7 +383,9 @@ public sealed class AssistantService : IDisposable
         DebugLog.Write($"download {f.FileName}: {ex.Message}");
         _progress[f.Id] = (0, f.Size, ex.Message);
         SendModels();
-        SetState("idle", Strings.T("{0} couldn't be downloaded. Check the internet connection and try again.", Strings.T(f.Name)));
+        SetState("idle", ex is DownloadMismatchException
+            ? Strings.T("{0}: the download wasn't the expected file, so it was deleted. Try again later.", Strings.T(f.Name))
+            : Strings.T("{0} couldn't be downloaded. Check the internet connection and try again.", Strings.T(f.Name)));
     }
 
     /// <summary>The files the current settings use.</summary>
