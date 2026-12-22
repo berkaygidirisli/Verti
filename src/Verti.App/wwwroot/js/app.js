@@ -10,6 +10,7 @@ import { initTodo } from './widgets/todo.js';
 import { setNextEvents, setNextTodos } from './widgets/next.js';
 import { initPlans } from './widgets/plans.js';
 import { initHydration, refreshHydration } from './widgets/hydration.js';
+import { initCustom, refreshCustom } from './widgets/custom.js';
 import { initSubscriptions, refreshSubscriptions } from './widgets/subscriptions.js';
 import { initFinance } from './widgets/finance.js';
 import { initAstrology, setAstrologySettings } from './widgets/astrology.js';
@@ -497,12 +498,14 @@ tickClock = startClock({
     refreshHydration();
     refreshSubscriptions();
     refreshDiet();
+    refreshCustom();
   },
 });
 
 initTodo({ onChange: setNextTodos });
 initPlans();
 initHydration();
+initCustom();
 initDiet();
 initSubscriptions();
 initFinance();

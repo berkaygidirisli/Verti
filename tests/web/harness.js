@@ -31,7 +31,7 @@ export const english = () => document.documentElement.lang !== 'tr';
 /** A run of the screen matrix (run.mjs, VERTI_SCREENS=1): another resolution, Windows scaling and Size. */
 export const matrix = () => query.has('matrix');
 // What the screen matrix runs: the tests that hold on any screen.
-const MATRIX = ['Default layout:', 'Random layouts:', 'Layout mode draws the grid smaller'];
+const MATRIX = ['Default layout:', 'Random layouts:', 'Layout mode draws the grid smaller', 'Custom cards: each size'];
 
 const tests = [];
 /** A test; `when` says on which run it applies (portrait, landscape, Turkish). */
@@ -62,7 +62,7 @@ window.vertiTests = (async () => {
   document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.violatedDirective}: ${e.blockedURI || 'inline'}`));
   document.body.replaceWith(document.adoptNode(page.body));
   await import('/js/app.js');
-  for (const file of ['layout', 'cards', 'general', 'pickers', 'assistant', 'random']) await import(`./${file}.test.js`);
+  for (const file of ['layout', 'cards', 'custom', 'general', 'pickers', 'assistant', 'random']) await import(`./${file}.test.js`);
 
   const results = [];
   const grep = query.get('grep')?.toLowerCase(); // only the tests whose name has this (run.mjs: VERTI_TESTS)

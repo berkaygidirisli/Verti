@@ -116,7 +116,6 @@ public sealed class CustomCardStore : IDisposable
         }
         return new
         {
-            today = Day(now),
             items = All().Select(c => new
             {
                 id = c.Id, name = c.Name, view = c.View, goal = c.Goal, unit = c.Unit, step = c.Step, date = c.Date,

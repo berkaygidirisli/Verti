@@ -1,0 +1,427 @@
+// Custom cards: cards the owner makes. Each is a recipe, never code: a name and one of Verti's views, which this file
+// draws for every size: progress (a number a day against a goal), streak (a tick a day), chart (a number logged, as a
+// line over 30 days) and countdown (the days to a date, or since one). Hosted: recipes and a number per card and day in
+// SQLite (Services/CustomCardStore.cs). In a plain browser: localStorage.
+// Layout mode's "Add card" has "+ New card" (the form below, with a live preview) and a pencil on each custom card.
+import * as bridge from '../bridge.js';
+import { setFill } from '../fill.js';
+import { t, num, locale } from '../i18n.js';
+import { dayKey } from './calendar.js';
+import { defineTools } from '../tools.js';
+import { registerCard, unregisterCard, refreshLayout, addCard, onAPage } from '../layout.js';
+
+const KEY = 'verti.custom';
+const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => t(d));
+const $ = (id) => document.getElementById(id);
+const ICONS = {
+  undo: '<svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  check: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 7"/></svg>',
+};
+// Each view: its name and what it is for (the form), the sizes it is drawn in ([columns, blocks], smallest first), and
+// its card's markup, which `render` fills. No recipe text ever goes into markup: names and units are set as text.
+const VIEWS = {
+  progress: {
+    name: t('Progress'), about: t('A number a day against a goal, with a quick add button'), sizes: [[1, 1], [1, 2], [2, 2]],
+    head: `<button type="button" class="btn quiet compact" data-act="undo" hidden>${ICONS.undo}<span></span></button><button type="button" class="btn small" data-act="add"></button>`,
+    body: '<div class="hydration-today"><div class="meter-row"><span class="meter-value" data-is="value"></span><span class="muted" data-is="left"></span></div>'
+      + '<div class="meter-track"><div class="meter-fill"></div></div></div><div class="hydration-week" data-is="week"></div><p class="muted hydration-total" data-is="total"></p>',
+  },
+  streak: {
+    name: t('Streak'), about: t('A tick a day, and how many days in a row'), sizes: [[1, 1], [1, 2]],
+    head: `<button type="button" class="btn small custom-tick" data-act="tick" aria-pressed="false">${ICONS.check}</button>`,
+    body: '<div class="streak-days" data-is="days"></div><p class="muted" data-is="line"></p>'
+      + '<div class="streak-stats"><div class="meter-row"><span></span><span class="meter-value" data-is="best"></span></div><div class="meter-row"><span></span><span class="meter-value" data-is="month"></span></div></div>',
+  },
+  chart: {
+    name: t('Chart'), about: t('A number you log, as a line over the last 30 days'), sizes: [[1, 1], [2, 1], [2, 2]],
+    head: '<button type="button" class="btn small" data-act="log"></button>',
+    body: '<div class="custom-figure"><span class="custom-number" data-is="value"></span> <span class="muted" data-is="unit"></span><p class="muted" data-is="left"></p></div>'
+      + '<div class="custom-chart" data-is="chart" role="img"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline/></svg><span class="custom-point"></span></div><p class="muted" data-is="total"></p>',
+  },
+  countdown: {
+    name: t('Countdown'), about: t('The days to a date, or since one'), sizes: [[1, 1], [2, 1]],
+    head: '',
+    body: '<div class="custom-figure"><span class="custom-number" data-is="value"></span> <span class="muted" data-is="unit"></span><p class="muted" data-is="left"></p></div>',
+  },
+};
+
+let items = []; // the recipes, each with its `days` (date → number)
+const cards = new Map(); // recipe id → its card
+const undone = new Map(); // recipe id → { day, before: [the day's numbers before each + of this session] }
+let adding = null; // the recipe the form just made: its card goes onto the page once it is here
+
+const round = (n) => Math.round(n * 100) / 100;
+/** The day `n` days from today (noon, so a clock change can't move it). */
+function dayAt(n) {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + n);
+  return d;
+}
+const valueAt = (item, n) => item.days[dayKey(dayAt(n))] ?? 0;
+const mondayOffset = () => -((new Date().getDay() + 6) % 7);
+const amount = (item, n) => (item.unit ? `${num(n, 2)} ${item.unit}` : num(n, 2));
+const shortDate = (d) => d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+
+/** A streak's runs: the days in a row up to today (or yesterday, while today isn't ticked yet) and the longest run kept. */
+function runs(item) {
+  let now = 0;
+  for (let n = valueAt(item, 0) ? 0 : -1; valueAt(item, n); n--) now++;
+  let [best, run, before] = [0, 0, null];
+  for (const key of Object.keys(item.days).sort()) {
+    const day = new Date(`${key}T12:00`);
+    run = before && Math.round((day - before) / 86_400_000) === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    before = day;
+  }
+  return { now, best };
+}
+/** A countdown's days from today to its date (negative: since). */
+const daysTo = (item) => Math.round((new Date(`${item.date}T12:00`) - dayAt(0)) / 86_400_000);
+
+// ---------- Drawing ----------
+
+function build(item) {
+  const card = document.createElement('article');
+  card.className = 'card custom-card';
+  Object.assign(card.dataset, { widget: `custom-${item.id}`, view: item.view });
+  card.innerHTML = `<header class="card-head"><h2></h2><span class="head-end">${VIEWS[item.view].head}</span></header><div class="custom-body">${VIEWS[item.view].body}</div>`;
+  return card;
+}
+
+const DRAW = {
+  progress(card, item, is) {
+    const today = valueAt(item, 0);
+    is('value').textContent = t('{0} of {1}', num(today, 2), amount(item, item.goal));
+    is('left').textContent = today >= item.goal ? t('Target reached') : t('{0} to go', amount(item, round(item.goal - today)));
+    setFill(card.querySelector('.meter-fill'), (today / item.goal) * 100);
+    const add = card.querySelector('[data-act="add"]');
+    add.textContent = `+${num(item.step, 2)}`;
+    add.setAttribute('aria-label', t('Add {0}', amount(item, item.step)));
+    const undo = card.querySelector('[data-act="undo"]');
+    undo.hidden = !(undone.get(item.id)?.day === dayKey(dayAt(0)) && undone.get(item.id).before.length);
+    undo.querySelector('span').textContent = t('Undo');
+    const week = [0, 1, 2, 3, 4, 5, 6].map((i) => valueAt(item, mondayOffset() + i));
+    const top = Math.max(item.goal, ...week);
+    is('week').replaceChildren(...week.map((v, i) => {
+      const day = dayAt(mondayOffset() + i);
+      const col = Object.assign(document.createElement('div'), { className: 'hydration-day' });
+      col.classList.toggle('today', i === -mondayOffset());
+      col.classList.toggle('reached', v >= item.goal);
+      col.setAttribute('role', 'img');
+      col.setAttribute('aria-label', `${day.toLocaleDateString(locale, { weekday: 'long' })}: ${amount(item, v)}`);
+      col.innerHTML = '<span class="hydration-bar"><span></span></span><span class="hydration-dow"></span>';
+      col.querySelector('.hydration-bar > span').style.transform = `scaleY(${v / top})`;
+      col.querySelector('.hydration-dow').textContent = DOW[i];
+      return col;
+    }));
+    is('total').textContent = t('This week: {0}', amount(item, round(week.reduce((a, b) => a + b, 0))));
+  },
+
+  streak(card, item, is) {
+    const tick = card.querySelector('[data-act="tick"]');
+    tick.setAttribute('aria-pressed', String(valueAt(item, 0) > 0));
+    tick.setAttribute('aria-label', t('Done today'));
+    // Five weeks of days, Monday first, the last row this week; a 1-block card shows only that row (app.css).
+    const first = mondayOffset() - 28;
+    const days = Array.from({ length: 35 }, (_, i) => first + i);
+    is('days').replaceChildren(...DOW.map((d) => Object.assign(document.createElement('span'), { className: 'streak-dow', textContent: d })), ...days.map((n) => {
+      const dot = Object.assign(document.createElement('span'), { className: 'streak-dot' });
+      dot.classList.toggle('on', valueAt(item, n) > 0);
+      dot.classList.toggle('today', n === 0);
+      dot.classList.toggle('later', n > 0);
+      dot.setAttribute('role', 'img');
+      dot.setAttribute('aria-label', `${dayAt(n).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}: ${valueAt(item, n) > 0 ? t('done') : t('not done')}`);
+      return dot;
+    }));
+    const { now, best } = runs(item);
+    const count = (list) => list.filter((n) => valueAt(item, n) > 0).length;
+    is('line').textContent = t('{0} this week · {1} in a row', count(days.slice(28)), now);
+    is('best').previousElementSibling.textContent = t('Longest run');
+    is('best').textContent = t('{0} days', best);
+    is('month').previousElementSibling.textContent = t('Last 5 weeks');
+    is('month').textContent = t('{0} days', count(days));
+  },
+
+  chart(card, item, is) {
+    card.querySelector('[data-act="log"]').textContent = `+ ${t('Today')}`;
+    card.querySelector('[data-act="log"]').setAttribute('aria-label', t("Log today's number"));
+    // The numbers of the last 30 days, oldest first: [days ago (0 = today), number].
+    const points = Array.from({ length: 30 }, (_, i) => i - 29).filter((n) => valueAt(item, n) > 0).map((n) => [n, valueAt(item, n)]);
+    const last = points.at(-1);
+    const before = points.at(-2);
+    is('value').textContent = last ? num(last[1], 2) : '–';
+    is('unit').textContent = item.unit;
+    const change = before && round(last[1] - before[1]);
+    // Today's number against the one before it; without one today, when the last was.
+    is('left').textContent = !last ? t('Nothing logged in the last 30 days')
+      : last[0] < 0 ? t('Last logged {0}', shortDate(dayAt(last[0])))
+        : before ? t('{0} since {1}', `${change > 0 ? '+' : ''}${num(change, 2)}`, shortDate(dayAt(before[0]))) : t('Today');
+    const chart = is('chart');
+    chart.classList.toggle('empty', points.length < 2);
+    if (points.length < 2) return void (is('total').textContent = t('Log a number on two days to see the line'));
+    const values = points.map(([, v]) => v);
+    const [low, high] = [Math.min(...values), Math.max(...values)];
+    // 30 days across, the lowest number at the foot and the highest at the top (a flat line runs through the middle).
+    const at = ([n, v]) => [((n + 29) / 29) * 100, high === low ? 20 : 37 - ((v - low) / (high - low)) * 34];
+    chart.querySelector('polyline').setAttribute('points', points.map((p) => at(p).map((c) => round(c)).join(',')).join(' '));
+    const [x, y] = at(last);
+    Object.assign(chart.querySelector('.custom-point').style, { left: `${x}%`, top: `${(y / 40) * 100}%` });
+    chart.setAttribute('aria-label', t('{0} over the last 30 days: from {1} to {2}', item.name, amount(item, points[0][1]), amount(item, last[1])));
+    is('total').textContent = t('Lowest {0} · Highest {1}', amount(item, low), amount(item, high));
+  },
+
+  countdown(card, item, is) {
+    const n = daysTo(item);
+    const date = new Date(`${item.date}T12:00`);
+    is('value').textContent = n === 0 ? t('Today') : num(Math.abs(n), 0);
+    is('unit').textContent = n === 0 ? '' : Math.abs(n) === 1 ? t('day') : t('days');
+    // The weekday too where the card is wide (app.css shows one of the two).
+    const long = date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const short = date.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+    const say = (text) => (n === 0 ? text : n > 0 ? t('until {0}', text) : t('since {0}', text));
+    is('left').replaceChildren(Object.assign(document.createElement('span'), { className: 'when-wide', textContent: say(long) }),
+      Object.assign(document.createElement('span'), { className: 'when-narrow', textContent: say(short) }));
+  },
+};
+
+function render(card, item) {
+  card.querySelector('h2').textContent = item.name;
+  DRAW[item.view](card, item, (name) => card.querySelector(`[data-is="${name}"]`));
+}
+
+/** The `customCards` message: cards come, change and go with their recipes. */
+function show({ items: list }) {
+  items = (Array.isArray(list) ? list : []).filter((i) => VIEWS[i?.view] && i.days && typeof i.days === 'object');
+  let changed = false;
+  let gone = false; // a card that was on a page left
+  for (const [id, card] of cards) {
+    if (items.some((i) => i.id === id && i.view === card.dataset.view)) continue;
+    gone ||= onAPage(card.dataset.widget);
+    unregisterCard(card.dataset.widget);
+    cards.delete(id);
+    changed = true;
+  }
+  for (const item of items) {
+    let card = cards.get(item.id);
+    changed ||= !card || card.querySelector('h2').textContent !== item.name;
+    if (!card) cards.set(item.id, card = build(item));
+    registerCard(card, { name: item.name, about: VIEWS[item.view].name, sizes: VIEWS[item.view].sizes, d: 0 });
+    render(card, item);
+  }
+  if (changed) refreshLayout(gone);
+  if (adding && cards.has(adding)) addCard(`custom-${adding}`);
+  if (cards.has(adding)) adding = null;
+}
+
+// ---------- Messages (in a plain browser: the same state in localStorage) ----------
+
+const local = () => ({ items: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
+function send(type, data) {
+  if (bridge.isHosted) return bridge.send(type, data);
+  const s = local();
+  const at = s.items.findIndex((i) => i.id === data.id);
+  if (type === 'saveCustomCard' && at < 0) s.items.push({ ...data, days: {} });
+  else if (type === 'saveCustomCard') Object.assign(s.items[at], data);
+  else if (type === 'deleteCustomCard' && at >= 0) s.items.splice(at, 1);
+  else if (type === 'logCustom' && at >= 0 && data.value) s.items[at].days[data.date] = data.value;
+  else if (type === 'logCustom' && at >= 0) delete s.items[at].days[data.date];
+  localStorage.setItem(KEY, JSON.stringify(s));
+  show(s);
+}
+/** Today's number of a card. */
+const log = (item, value) => send('logCustom', { id: item.id, date: dayKey(dayAt(0)), value });
+
+/** Asks for the state again (a new day). */
+export function refreshCustom() {
+  if (bridge.isHosted) bridge.send('getCustomCards');
+  else show(local());
+}
+
+// ---------- The cards' buttons ----------
+
+/** Adds to today's number, remembering what it was for Undo. */
+function add(item, by) {
+  const today = dayKey(dayAt(0));
+  const now = valueAt(item, 0);
+  const kept = undone.get(item.id)?.day === today ? undone.get(item.id) : { day: today, before: [] };
+  kept.before.push(now);
+  undone.set(item.id, kept);
+  log(item, Math.min(round(now + by), 1_000_000_000));
+}
+
+function press(e) {
+  const btn = e.target.closest('[data-act]');
+  const item = btn && items.find((i) => `custom-${i.id}` === btn.closest('.custom-card')?.dataset.widget);
+  if (!item) return;
+  if (btn.dataset.act === 'add') add(item, item.step);
+  if (btn.dataset.act === 'undo') log(item, undone.get(item.id)?.before.pop() ?? 0);
+  if (btn.dataset.act === 'tick') log(item, valueAt(item, 0) ? 0 : 1);
+  if (btn.dataset.act === 'log') openLog(item);
+}
+
+// A chart's number for today, typed in a small dialog (a 1-block card has no room for a field).
+let logging = null;
+function openLog(item) {
+  logging = item;
+  $('customLogTitle').textContent = item.name;
+  $('customLogLabel').textContent = item.unit ? t('Today ({0})', item.unit) : t('Today');
+  $('customLogValue').value = valueAt(item, 0) || '';
+  $('customLogError').textContent = '';
+  $('customLogDialog').showModal();
+}
+
+// ---------- The form: a new card, or a card's recipe changed ----------
+
+let editing = null; // the recipe being changed; null = a new one
+let view = 'progress';
+
+/** The recipe the form holds, or an error text. */
+function fromForm() {
+  const f = $('customForm');
+  const name = f.name.value.trim();
+  if (!name) return t('Give the card a name.');
+  const recipe = { id: editing?.id ?? crypto.randomUUID(), name, view };
+  if (view === 'progress') {
+    Object.assign(recipe, { goal: Number(f.goal.value), step: Number(f.step.value), unit: f.unit.value.trim() });
+    if (!(recipe.goal > 0 && recipe.goal <= 1_000_000)) return t('The goal must be a number above 0.');
+    if (!(recipe.step > 0 && recipe.step <= 1_000_000)) return t('The quick add must be a number above 0.');
+  }
+  if (view === 'chart') recipe.unit = f.chartUnit.value.trim();
+  if (view === 'countdown') {
+    recipe.date = f.date.value;
+    if (Number.isNaN(new Date(`${recipe.date}T12:00`).getTime())) return t('Choose a date.');
+  }
+  return recipe;
+}
+
+// The preview: the card as it will be, at its smallest size, with a few days of sample numbers.
+function preview() {
+  const made = fromForm();
+  const recipe = typeof made === 'string' ? { id: 'preview', name: $('customForm').name.value.trim() || t('New card'), view, goal: 20, step: 5, unit: '', date: dayKey(dayAt(30)) } : made;
+  const sample = { progress: (n) => (n === 0 ? recipe.goal * 0.6 : recipe.goal * [1, 0.5, 0.8, 1, 0.3, 1, 0.7][(-n) % 7]), streak: (n) => (n % 3 === -2 ? 0 : 1), chart: (n) => 60 + n * 0.4 + (n % 4), countdown: () => 0 }[view];
+  const days = Object.fromEntries(Array.from({ length: 30 }, (_, i) => -i).map((n) => [dayKey(dayAt(n)), round(sample(n))]).filter(([, v]) => v > 0));
+  const card = build({ ...recipe, id: 'preview' });
+  Object.assign(card.dataset, { cols: 1, blocks: 1 });
+  card.inert = true; // a picture of the card: its buttons do nothing here
+  render(card, { ...recipe, days });
+  $('customPreview').replaceChildren(card);
+}
+
+function openForm(item = null) {
+  editing = item;
+  view = item?.view ?? 'progress';
+  const f = $('customForm');
+  f.reset();
+  $('customDialogTitle').textContent = item ? t('Edit {0}', item.name) : t('New card');
+  $('customSave').textContent = item ? t('Save') : t('Add card');
+  $('customDelete').hidden = !item;
+  delete $('customDelete').dataset.armed;
+  $('customDelete').textContent = t('Delete');
+  $('customViews').hidden = Boolean(item); // a card keeps its view: its numbers mean something else in another
+  if (item) Object.assign(f.name, { value: item.name });
+  if (item?.view === 'progress') for (const k of ['goal', 'step', 'unit']) f[k].value = item[k];
+  if (item?.view === 'chart') f.chartUnit.value = item.unit;
+  if (item?.view === 'countdown') f.date.value = item.date;
+  $('customError').textContent = '';
+  showView();
+  $('customDialog').showModal();
+}
+
+function showView() {
+  for (const b of $('customViews').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  for (const el of $('customForm').querySelectorAll('[data-for]')) el.hidden = el.dataset.for !== view;
+  $('customAbout').textContent = VIEWS[view].about;
+  preview();
+}
+
+export function initCustom() {
+  document.querySelector('.grid').addEventListener('click', press);
+  document.addEventListener('verti-new-card', () => openForm());
+  document.addEventListener('verti-edit-card', (e) => {
+    const item = items.find((i) => `custom-${i.id}` === e.detail);
+    if (item) openForm(item);
+  });
+
+  $('customViews').replaceChildren(...Object.entries(VIEWS).map(([id, v]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pill', textContent: v.name });
+    b.dataset.view = id;
+    return b;
+  }));
+  $('customViews').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    view = b.dataset.view;
+    showView();
+  });
+  $('customForm').addEventListener('input', preview);
+  $('customForm').addEventListener('change', preview);
+  $('customForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const recipe = fromForm();
+    if (typeof recipe === 'string') return void ($('customError').textContent = recipe);
+    if (!editing && items.length >= 50) return void ($('customError').textContent = t('There is room for 50 custom cards.'));
+    if (!editing) adding = recipe.id;
+    send('saveCustomCard', recipe);
+    $('customDialog').close();
+  });
+  $('customCancel').addEventListener('click', () => $('customDialog').close());
+  // Two clicks: the card's numbers go with it.
+  $('customDelete').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    if (!btn.dataset.armed) return void Object.assign(btn, { textContent: t('Delete the card and its numbers?') }).setAttribute('data-armed', '1');
+    send('deleteCustomCard', { id: editing.id });
+    $('customDialog').close();
+  });
+
+  $('customLogForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const value = Number($('customLogValue').value);
+    if (!($('customLogValue').value.trim() && value >= 0 && value <= 1_000_000_000)) return void ($('customLogError').textContent = t('Type a number, 0 or more.'));
+    log(logging, round(value));
+    $('customLogDialog').close();
+  });
+  $('customLogCancel').addEventListener('click', () => $('customLogDialog').close());
+
+  if (bridge.isHosted) bridge.on('customCards', show);
+  else show(local());
+}
+
+// ---------- The assistant's actions (js/tools.js) ----------
+// The cards' own buttons: + (progress), the tick (streak) and today's number (chart), each through `log`.
+
+const find = (name) => items.find((i) => i.name.toLocaleLowerCase(locale) === String(name).trim().toLocaleLowerCase(locale));
+defineTools('custom', [
+  {
+    name: 'my_cards',
+    description: "The owner's own cards (habits, goals, logged numbers, countdowns): each one's name, kind and where it stands today.",
+    run: () => ({
+      result: items.map((i) => ({
+        name: i.name, kind: i.view,
+        ...(i.view === 'progress' && { today: valueAt(i, 0), goal: i.goal, unit: i.unit }),
+        ...(i.view === 'streak' && { doneToday: valueAt(i, 0) > 0, daysInARow: runs(i).now }),
+        ...(i.view === 'chart' && { today: valueAt(i, 0) || null, unit: i.unit }),
+        ...(i.view === 'countdown' && { date: i.date, daysLeft: daysTo(i) }),
+      })),
+    }),
+  },
+  {
+    name: 'my_card_log',
+    description: "Log today on one of the owner's own cards: add to a progress card, tick a streak card, or set a chart card's number.",
+    params: {
+      card: { type: 'string', required: true, maxLength: 40, description: "The card's name, as my_cards gives it." },
+      amount: { type: 'number', min: 0, max: 1000000000, description: 'Progress: how much to add (left out: its quick add). Chart: the number for today. Streak: not used.' },
+    },
+    run: ({ card, amount: by }) => {
+      const item = find(card);
+      if (!item) return { error: `There is no card named "${card}". The cards: ${items.map((i) => i.name).join(', ') || 'none'}.` };
+      if (item.view === 'countdown') return { error: 'A countdown has nothing to log.' };
+      if (item.view === 'chart' && by == null) return { error: 'Give the number for today.' };
+      const before = valueAt(item, 0);
+      log(item, item.view === 'streak' ? 1 : item.view === 'chart' ? round(by) : round(before + (by ?? item.step)));
+      const done = item.view === 'streak' ? t('{0}: done today', item.name)
+        : item.view === 'chart' ? t('{0}: {1} today', item.name, amount(item, round(by))) : t('{0}: added {1}', item.name, amount(item, by ?? item.step));
+      return { done, undo: () => log(item, before) };
+    },
+  },
+]);

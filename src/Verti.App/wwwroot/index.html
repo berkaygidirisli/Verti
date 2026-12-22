@@ -743,6 +743,46 @@
   </form>
 </dialog>
 
+<!-- A custom card's recipe (custom.js): a name, one of Verti's views and what that view needs; the card is drawn beside it. -->
+<dialog class="dialog custom-dialog" id="customDialog" aria-labelledby="customDialogTitle">
+  <form id="customForm" novalidate>
+    <h2 id="customDialogTitle">New card</h2>
+    <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off" placeholder="Reading, Workout…"></label>
+    <div class="field" id="customViewField">
+      <span id="customViewsLabel">Shown as</span>
+      <div class="custom-views" id="customViews" role="group" aria-labelledby="customViewsLabel"></div>
+      <span class="muted" id="customAbout"></span>
+    </div>
+    <div class="field-row" data-for="progress">
+      <label class="field">Daily goal <input name="goal" type="number" class="text-input" min="0.01" max="1000000" step="any" value="20"></label>
+      <label class="field">Unit <input name="unit" class="text-input" maxlength="12" autocomplete="off" placeholder="pages, km…"></label>
+      <label class="field">Quick add <input name="step" type="number" class="text-input" min="0.01" max="1000000" step="any" value="5"></label>
+    </div>
+    <label class="field" data-for="chart">Unit <input name="chartUnit" class="text-input" maxlength="12" autocomplete="off" placeholder="kg, km…"></label>
+    <label class="field" data-for="countdown">Date <input name="date" type="date" class="text-input"></label>
+    <div class="custom-preview"><span class="muted">Preview</span><div id="customPreview"></div></div>
+    <p class="form-error" id="customError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="customDelete">Delete</button>
+      <button type="button" class="btn" id="customCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="customSave">Add card</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Today's number of a chart card. -->
+<dialog class="dialog" id="customLogDialog" aria-labelledby="customLogTitle">
+  <form id="customLogForm" novalidate>
+    <h2 id="customLogTitle"></h2>
+    <label class="field"><span id="customLogLabel">Today</span> <input class="text-input" type="number" id="customLogValue" min="0" max="1000000000" step="any"></label>
+    <p class="form-error" id="customLogError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="customLogCancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- The water goal of a 1-block card, which has no room for the form: the card's own form is shown here (hydration.js). -->
 <dialog class="dialog" id="hydrationDialog" aria-labelledby="hydrationDialogTitle">
   <div class="dialog-body">
