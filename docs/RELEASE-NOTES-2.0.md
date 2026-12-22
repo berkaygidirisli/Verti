@@ -32,8 +32,9 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 
 - Speak or type, in English or Turkish: add, change or remove to-dos, reminders, events, plans, water, diet entries,
   subscriptions and holdings; control music; turn pages. Win + Shift + A, the mic button, or a wake word.
-- Speech and the default AI model run on this PC. Another model file, an OpenAI-compatible server or the Claude API
-  can be used instead.
+- Speech is understood on this PC. The AI model is one you connect in Settings → Assistant: Claude, OpenAI, Google
+  Gemini, OpenRouter, Ollama or LM Studio, or any other server or agent that speaks the OpenAI API. Verti runs no AI
+  model itself.
 - Model downloads are pinned to exact files and checked (size and SHA-256) before use.
 
 ## Everywhere else

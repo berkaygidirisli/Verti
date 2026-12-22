@@ -931,29 +931,15 @@ public sealed class AssistantTests
     [InlineData("""{}""")]
     public void RefusesOddActions(string json) => Assert.Null(MainWindow.ParseTools(Json(json)));
 
-    [Fact]
-    public void ReadsTheLocalModelsAnswer()
-    {
-        var reply = Verti.Assistant.LocalModel.Decode("""{"calls":[{"name":"todo_add","args":{"text":"bread"}}],"say":""}""", 0);
-        var call = Assert.Single(reply.Calls);
-        Assert.Equal("todo_add", call.Name);
-        Assert.Equal("bread", call.Args.GetProperty("text").GetString());
-        Assert.Equal("Done", Verti.Assistant.LocalModel.Decode("""{"calls":[],"say":" Done "}""", 1).Text);
-    }
-
-    [Fact]
-    public void AnUnreadableLocalAnswerIsAnError() =>
-        Assert.Throws<Verti.Assistant.ChatException>(() => Verti.Assistant.LocalModel.Decode("""{"calls":[{"name":"todo""", 0));
-
-    [Fact]
-    public void TheGrammarOnlyNamesTheOfferedActions()
-    {
-        var grammar = Verti.Assistant.LocalModel.GrammarFor(Tools);
-        Assert.Contains("name ::= \"\\\"todo_add\\\"\" | \"\\\"todo_list\\\"\"", grammar);
-        Assert.Contains("root ::=", grammar);
-        Assert.DoesNotContain("todo_add", Verti.Assistant.LocalModel.GrammarFor([]));
-        Assert.Contains("todo_list: List the to-dos.", Verti.Assistant.LocalModel.Protocol(Tools));
-    }
+    // A key typed for one server must not go to another: the host forgets it when the address moves to another server.
+    [Theory]
+    [InlineData("https://api.openai.com/v1", "https://api.openai.com/v1/", true)]
+    [InlineData("https://api.openai.com/v1", "https://API.openai.com/v2", true)]
+    [InlineData("https://api.openai.com/v1", "https://openrouter.ai/api/v1", false)]
+    [InlineData("http://localhost:11434/v1", "http://localhost:1234/v1", false)]
+    [InlineData("http://192.168.1.20:11434/v1", "https://192.168.1.20:11434/v1", false)]
+    [InlineData("https://api.openai.com/v1", "", false)]
+    public void AKeyStaysWithItsServer(string from, string to, bool same) => Assert.Equal(same, Verti.Assistant.ApiKeys.SameServer(from, to));
 
     [Fact]
     public void ReadsAServersToolCalls()

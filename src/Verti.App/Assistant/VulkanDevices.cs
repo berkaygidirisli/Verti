@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Verti.Assistant;
 
 /// <summary>
-/// Which Vulkan device the models should run on. whisper.cpp (and llama.cpp) take device 0, and on a laptop that is often
+/// Which Vulkan device Whisper should run on. whisper.cpp takes device 0, and on a laptop that is often
 /// the processor's own graphics (here Intel's, listed before the RTX 4070): Whisper took 8 s there for what the RTX does
 /// in 0.25 s. So the first discrete graphics card is picked, by its index in Vulkan's list, the order ggml numbers them in.
 /// </summary>

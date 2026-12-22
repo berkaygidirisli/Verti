@@ -558,30 +558,28 @@
   </section>
   <section class="setting-group">
     <h3>AI model</h3>
-    <label class="setting-row" for="assistantBackend">Model
+    <label class="setting-row" for="assistantBackend">Connect to
       <select id="assistantBackend" class="text-input">
-        <option value="builtin">Built-in (on this PC)</option><option value="file">Another model file (on this PC)</option>
-        <option value="server">OpenAI-compatible server</option><option value="claude">Claude API</option>
+        <option value="none">Not connected</option>
+        <option value="claude">Claude</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="ollama">Ollama (on this PC)</option><option value="lmstudio">LM Studio (on this PC)</option>
+        <option value="other">Another server or agent</option>
       </select>
     </label>
-    <div id="assistantFileRow" hidden>
-      <div class="setting-row"><span class="setting-path" id="assistantModelFile"></span>
-        <button type="button" class="btn small" id="pickAssistantModel">Choose file…</button>
-      </div>
-      <p class="muted">A GGUF file of an instruct model; about 3–8 GB fits most graphics cards.</p>
-    </div>
+    <p class="muted" id="assistantNoneNote">Verti runs no AI model itself. Connect a service you have an API key for, or a server or agent of your own.</p>
     <div id="assistantServerRow" hidden>
       <label class="setting-row" for="assistantServerUrl">Address
         <input id="assistantServerUrl" class="text-input" maxlength="300" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.20:11434/v1">
       </label>
       <label class="setting-row" for="assistantServerModel">Model name
-        <input id="assistantServerModel" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="qwen3:8b">
+        <input id="assistantServerModel" class="text-input" maxlength="200" autocomplete="off" spellcheck="false">
       </label>
       <label class="setting-row" for="openaiKey">API key
         <input id="openaiKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
       </label>
       <button type="button" class="btn small" id="openaiForgetKey" hidden>Forget saved key</button>
-      <p class="muted">Ollama or LM Studio (no key needed), OpenRouter or OpenAI. Requests go to that server.</p>
+      <p class="muted">Any address that speaks the OpenAI API works, an agent of your own too; the model must be able to use tools. Requests go to that address. Ollama and LM Studio need no key.</p>
     </div>
     <div id="assistantClaudeRow" hidden>
       <label class="setting-row" for="assistantClaudeModel">Model
@@ -593,7 +591,12 @@
       <button type="button" class="btn small" id="claudeForgetKey" hidden>Forget saved key</button>
       <p class="muted">A key from the Claude Console (platform.claude.com), billed per use. A Claude Pro subscription can't be used here. Requests go to Anthropic.</p>
     </div>
-    <p class="muted">Keys are kept encrypted on this PC.</p>
+    <div id="assistantTestRow" hidden>
+      <div class="setting-row"><span class="muted" id="assistantTestResult" role="status"></span>
+        <button type="button" class="btn small" id="assistantTest">Test connection</button>
+      </div>
+      <p class="muted">Keys are kept encrypted on this PC.</p>
+    </div>
   </section>
   <section class="setting-group">
     <h3>Downloads</h3>
