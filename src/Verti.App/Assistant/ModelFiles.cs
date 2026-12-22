@@ -33,6 +33,10 @@ public static class ModelFiles
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q8_0.bin", 874_188_075,
         "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1");
 
+    /// <summary>"Hey Verti", trained for Verti the way openWakeWord's own words are (synthetic speech, English and Turkish).
+    /// Small enough to ship with the program, so it is not a download.</summary>
+    public static string HeyVerti => Path.Combine(AppContext.BaseDirectory, "Assets", "hey_verti.onnx");
+
     // openWakeWord (Apache 2.0): the shared feature models, and the ready-made "Hey Jarvis" word.
     private const string Oww = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/";
     public static readonly ModelFile Melspec = new("melspec", "Wake word: sound features", "melspectrogram.onnx", Oww + "melspectrogram.onnx", 1_087_958,

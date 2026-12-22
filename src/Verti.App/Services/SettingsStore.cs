@@ -108,7 +108,7 @@ public sealed class AppSettings
     public uint AssistantHotkeyKey { get; set; } = 0x41; // A
     /// <summary>What language Whisper listens for: "auto", "en" or "tr".</summary>
     public string AssistantSpeech { get; set; } = "auto";
-    /// <summary>The wake word: "off", "jarvis" (openWakeWord's ready-made "Hey Jarvis") or "custom" (AssistantWakeModel, e.g. a trained "Hey Verti").</summary>
+    /// <summary>The wake word: "off", "verti" (the shipped "Hey Verti"), "jarvis" (openWakeWord's ready-made "Hey Jarvis") or "custom" (AssistantWakeModel).</summary>
     public string AssistantWake { get; set; } = "off";
     public string AssistantWakeModel { get; set; } = "";
     /// <summary>Replies are spoken by a Windows voice too.</summary>

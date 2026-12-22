@@ -535,12 +535,12 @@
       <select id="assistantSpeech" class="text-input"><option value="auto">Either (guess)</option><option value="en">English</option><option value="tr" lang="tr">Türkçe</option></select>
     </label>
     <label class="setting-row" for="assistantWake">Wake word
-      <select id="assistantWake" class="text-input"><option value="off">Off</option><option value="jarvis">"Hey Jarvis"</option><option value="custom">Own model file ("Hey Verti")</option></select>
+      <select id="assistantWake" class="text-input"><option value="off">Off</option><option value="verti">"Hey Verti"</option><option value="jarvis">"Hey Jarvis"</option><option value="custom">Own model file</option></select>
     </label>
     <div class="setting-row" id="assistantWakeFileRow" hidden><span class="setting-path" id="assistantWakeFile"></span>
       <button type="button" class="btn small" id="pickWakeModel">Choose file…</button>
     </div>
-    <p class="muted">With a wake word on, the microphone stays open and listens for it on this PC; nothing leaves it. "Hey Verti" needs its own model, trained with openWakeWord.</p>
+    <p class="muted">With a wake word on, the microphone stays open and listens for it on this PC; nothing leaves it.</p>
     <label class="setting-row">Speak the replies <input type="checkbox" id="assistantVoice"></label>
     <div id="assistantVoiceRows">
       <label class="setting-row" for="assistantVoiceEngine">Voice

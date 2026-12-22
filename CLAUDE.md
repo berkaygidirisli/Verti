@@ -137,7 +137,7 @@ Every message is `{ "type": string, "data": object }`.
 - `setAssistantHotkey { modifiers, key }`: as `setHotkey`, not the layout hotkey; the host replies with `assistantHotkey` and `settings`
 - `pickWakeModel`: a file picker for an openWakeWord `.onnx` (wake becomes `custom`); the host replies with `settings`
 - `assistantTest`: Settings → Assistant's "Test connection": the host sends the connected model one small request, with an action offered, and replies with `assistantTest`
-- `saveAssistant { on?, voice?, voiceEngine?, voiceTr?, voiceEn?, speech?, wake?, backend?, serverUrl?, serverModel?, claudeModel? }`: `speech` `auto` (Whisper tells Turkish from English, only those two), `en` or `tr` (Whisper's language); `wake` `off`, `jarvis` or `custom` (only with a file picked); `backend` `none` (nothing connected), `server` or `claude`; `serverUrl` an http(s) address of an OpenAI-compatible API (`…/v1`), up to 300 chars (the page's "Connect to" list fills it in for OpenAI, Gemini, OpenRouter, Ollama and LM Studio: `SERVICES` in `js/assistant.js`); when it moves to another server the host forgets the saved `openai` key; `serverModel` its model name; `claudeModel` a model id (lowercase letters, digits, `.` and `-`); `voiceEngine` `piper` (natural voices, downloaded) or `windows`; `voiceTr` `fahrettin`, `fettah` or `dfki`; `voiceEn` `ryan`, `amy`, `lessac` or `alba` (`Assistant/ModelFiles.cs`). The host replies with `settings`
+- `saveAssistant { on?, voice?, voiceEngine?, voiceTr?, voiceEn?, speech?, wake?, backend?, serverUrl?, serverModel?, claudeModel? }`: `speech` `auto` (Whisper tells Turkish from English, only those two), `en` or `tr` (Whisper's language); `wake` `off`, `verti` (the shipped "Hey Verti"), `jarvis` or `custom` (only with a file picked); `backend` `none` (nothing connected), `server` or `claude`; `serverUrl` an http(s) address of an OpenAI-compatible API (`…/v1`), up to 300 chars (the page's "Connect to" list fills it in for OpenAI, Gemini, OpenRouter, Ollama and LM Studio: `SERVICES` in `js/assistant.js`); when it moves to another server the host forgets the saved `openai` key; `serverModel` its model name; `claudeModel` a model id (lowercase letters, digits, `.` and `-`); `voiceEngine` `piper` (natural voices, downloaded) or `windows`; `voiceTr` `fahrettin`, `fettah` or `dfki`; `voiceEn` `ryan`, `amy`, `lessac` or `alba` (`Assistant/ModelFiles.cs`). The host replies with `settings`
 - `quit`
 
 **Host → UI**
@@ -335,8 +335,10 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
      listens and ripple while it works. Replies may use simple Markdown. Spoken replies use Piper voices (sherpa-onnx
      1.13, the last with espeak-ng; Turkish Fahrettin and English Ryan at first, ~65 MB each, downloaded), since his
      Windows has no Turkish voice; the Windows voice stays an option.
-   - **Still open:** no "Hey Verti" model exists. Settings offers openWakeWord's "Hey Jarvis" or an own `.onnx`; "Hey
-     Verti" needs training with openWakeWord's notebook. The first-run setup doesn't download the models yet (they come
+   - **"Hey Verti" (2026-12-22):** its own openWakeWord model ships as `Assets/hey_verti.onnx` (wake `verti`), next to
+     "Hey Jarvis" and an own `.onnx`. Trained on synthetic speech (English and Turkish pronunciations); on such clips it
+     heard 94-98% clean, 65-76% with noise, with 0.28 false wakes an hour; near-misses ("hey birdie", "hey dirty") fire
+     12-19% of the time. **Still open:** not tried with a real microphone. The first-run setup doesn't download the models yet (they come
      on first use, or Settings → Assistant → Download now). Not yet tried on the owner's PC (mic, GTX 1080, voices).
    - **Connect-only (owner, 2026-12-22):** the built-in model and the own model file are gone (LLamaSharp too), and
      the idea of training a small model for Verti is dropped: a model that small can't be relied on. Verti runs no AI
