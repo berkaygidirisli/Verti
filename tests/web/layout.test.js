@@ -647,9 +647,15 @@ test('The keyboard: arrows move a focused card, Shift + arrows step through its 
 test('The open catalog covers no card: the cards keep below the banner', async () => {
   editing(true);
   $('addCard').click();
-  await wait(100); // the banner's ResizeObserver, then the grid's
-  const bottom = $('editBanner').getBoundingClientRect().bottom;
-  const top = Math.min(...[...grid.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect().top));
+  // The banner's ResizeObserver, then the grid's: each comes with a drawn frame, so wait for them (up to 2 s) instead
+  // of a fixed time, which a busy PC overran.
+  let bottom, top;
+  for (let i = 0; i < 40; i++) {
+    await wait(50);
+    bottom = $('editBanner').getBoundingClientRect().bottom;
+    top = Math.min(...[...grid.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect().top));
+    if (top >= bottom) break;
+  }
   ok(top >= bottom, `a card at ${top}px is under the banner (to ${bottom}px)`);
   $('addCard').click();
   editing(false);
