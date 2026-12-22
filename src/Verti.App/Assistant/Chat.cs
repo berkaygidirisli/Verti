@@ -23,13 +23,13 @@ public sealed record Turn(string Role, string Text, IReadOnlyList<ToolCall>? Cal
 /// <summary>What the model answered: text for the owner, and the actions it wants done first (none = its final answer).</summary>
 public sealed record Reply(string Text, IReadOnlyList<ToolCall> Calls);
 
-/// <summary>A model the assistant can talk to: the built-in one, a model file, an OpenAI-compatible server or Claude.</summary>
+/// <summary>A model the assistant can talk to: an OpenAI-compatible API (a service, an own server or agent) or Claude.</summary>
 public interface IChatModel
 {
     Task<Reply> Next(string system, IReadOnlyList<Turn> turns, IReadOnlyList<ToolSpec> tools, CancellationToken cancel);
 }
 
-/// <summary>The model can't be used: no key, server unreachable, file missing. `Message` is for the owner, translated.</summary>
+/// <summary>The model can't be used: no key, server unreachable, nothing connected. `Message` is for the owner, translated.</summary>
 public sealed class ChatException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>

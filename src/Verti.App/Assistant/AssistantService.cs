@@ -23,8 +23,6 @@ public sealed class AssistantService : IDisposable
     private readonly HashSet<string> _stopped = []; // stopped by the owner: not fetched ahead again until asked for
     private readonly Dictionary<string, TaskCompletionSource<string>> _calls = [];
     private readonly System.Windows.Threading.DispatcherTimer _idle = new() { Interval = TimeSpan.FromMinutes(1) };
-    private LocalModel? _local;
-    private IReadOnlyList<ToolSpec>? _lastTools; // the page's actions at the last request: the model reads them ahead of the next
     private WakeWord? _wake;
     private string _wakeKey = "";
     private bool _wakeLost; // the wake word's microphone went away: it starts again when one is back
@@ -53,7 +51,6 @@ public sealed class AssistantService : IDisposable
         {
             RestartWakeWord();
             if (_state != "idle" || DateTime.Now - _lastUse < TimeSpan.FromMinutes(10)) return;
-            _local?.Unload();
             _speech.Unload();
             _voice.Unload();
         };
@@ -229,12 +226,11 @@ public sealed class AssistantService : IDisposable
     {
         Cancel();
         _lastUse = DateTime.Now;
-        _lastTools = tools;
         SetState("thinking");
         var work = _work = new CancellationTokenSource();
         try
         {
-            var model = await GetModelReady();
+            var model = GetModelReady();
             if (model is null) return; // the reason is shown already
             var answer = await Task.Run(() => Agent.Run(model, SystemPrompt(context), text, tools, RunTool, work.Token), work.Token);
             if (work.IsCancellationRequested) return;
@@ -297,44 +293,83 @@ public sealed class AssistantService : IDisposable
         try { guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assistant", "GUIDE.md")); }
         catch (IOException) { guide = "You are Verti's assistant. Use the actions to do what the owner asks."; }
         var now = DateTime.Now;
-        return $"{guide}{LocalModel.MomentMarker}It is {now:dddd, yyyy-MM-dd HH:mm} (local time; weeks start on Monday). The owner's language: {(Strings.Language == "tr" ? "Turkish" : "English")}.\n{context}";
+        return $"{guide}\n\n## Now\nIt is {now:dddd, yyyy-MM-dd HH:mm} (local time; weeks start on Monday). The owner's language: {(Strings.Language == "tr" ? "Turkish" : "English")}.\n{context}";
     }
 
     /// <summary>The model the settings choose, ready to answer; null (with the reason shown) when it can't be.</summary>
-    private async Task<IChatModel?> GetModelReady()
+    private IChatModel? GetModelReady()
     {
-        switch (_settings.AssistantBackend)
-        {
-            case "server":
-                if (_settings.AssistantServerUrl.Length == 0) { SetState("idle", Strings.T("Set the AI server's address in Settings → Assistant.")); return null; }
-                return new OpenAiModel(_settings.AssistantServerUrl, _settings.AssistantServerModel, ApiKeys.Get("openai"));
-            case "claude":
-                if (ApiKeys.Get("claude") is not { } key) { SetState("idle", Strings.T("Add a Claude API key in Settings → Assistant.")); return null; }
-                return new ClaudeModel(_settings.AssistantClaudeModel, key);
-            case "file":
-                if (!File.Exists(_settings.AssistantModelFile)) { SetState("idle", Strings.T("Choose a model file in Settings → Assistant.")); return null; }
-                return Local(_settings.AssistantModelFile);
-            default:
-                if (!ModelFiles.Have(ModelFiles.Llm))
-                {
-                    if (_state == "thinking") SetState("downloading");
-                    try { await Fetch(ModelFiles.Llm); }
-                    catch (Exception ex) when (ex is IOException or System.Net.Http.HttpRequestException)
-                    {
-                        Failed(ModelFiles.Llm, ex);
-                        return null;
-                    }
-                    if (_state == "downloading") SetState("thinking");
-                }
-                return Local(ModelFiles.PathOf(ModelFiles.Llm));
-        }
+        var model = ConnectedModel(out var missing);
+        if (model is null) SetState("idle", missing);
+        return model;
     }
 
     /// <summary>
-    /// Gets Whisper and a model on this PC ready without a word on screen (what goes wrong shows when the request is
-    /// made): when listening starts, and when the owner starts typing a request.
+    /// The model the owner connected in Settings → Assistant: an OpenAI-compatible API (a service, an own server or
+    /// agent) or the Claude API. Verti runs no model itself. Null, with what is `missing`, when none is connected
+    /// (also a settings.json from when Verti had a built-in model: "builtin" or "file").
     /// </summary>
-    public async void Prepare()
+    private IChatModel? ConnectedModel(out string missing)
+    {
+        missing = "";
+        switch (_settings.AssistantBackend)
+        {
+            case "server":
+                if (_settings.AssistantServerUrl.Length == 0) { missing = Strings.T("Set the AI server's address in Settings → Assistant."); return null; }
+                return new OpenAiModel(_settings.AssistantServerUrl, _settings.AssistantServerModel, ApiKeys.Get("openai"));
+            case "claude":
+                if (ApiKeys.Get("claude") is not { } key) { missing = Strings.T("Add a Claude API key in Settings → Assistant."); return null; }
+                return new ClaudeModel(_settings.AssistantClaudeModel, key);
+            default:
+                missing = Strings.T("Connect an AI model in Settings → Assistant.");
+                return null;
+        }
+    }
+
+    private CancellationTokenSource? _test;
+
+    /// <summary>
+    /// Settings → Assistant, "Test connection": one small request to the connected model, with an action offered, as
+    /// every real request has (a model that can't use actions is no use here). Answers with `assistantTest`.
+    /// </summary>
+    public async void Test()
+    {
+        _test?.Cancel();
+        var test = _test = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        string? error = null;
+        try
+        {
+            if (ConnectedModel(out var missing) is not { } model) error = missing;
+            else await Task.Run(() => model.Next("This is a connection test. Reply with OK.", [Turn.User("Hello")], [TestTool], test.Token), test.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (_test != test) return; // a newer test took over
+            error = Strings.T("No answer after 30 seconds.");
+        }
+        catch (ChatException ex)
+        {
+            DebugLog.Write($"assistant test: {ex.Message} {ex.InnerException?.Message}");
+            error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex);
+            error = Strings.T("Something went wrong with the assistant.");
+        }
+        if (_test != test) return;
+        _test = null;
+        _post("assistantTest", new { ok = error is null, error });
+    }
+
+    private static readonly ToolSpec TestTool = new("verti_ping", "Does nothing. There is no need to call it.",
+        JsonSerializer.SerializeToElement(new { type = "object", properties = new { } }));
+
+    /// <summary>
+    /// Gets Whisper and the voices ready without a word on screen (what goes wrong shows when the request is made):
+    /// when listening starts, and when the owner starts typing a request.
+    /// </summary>
+    public void Prepare()
     {
         if (!_settings.AssistantOn) return;
         _lastUse = DateTime.Now;
@@ -342,22 +377,8 @@ public sealed class AssistantService : IDisposable
         {
             if (ModelFiles.Have(ModelFiles.Whisper)) _ = Task.Run(() => _speech.Warm(ModelFiles.PathOf(ModelFiles.Whisper)));
             foreach (var voice in Voices().Where(v => !ModelFiles.Have(v) && !_stopped.Contains(v.Id))) _ = _downloads.Get(voice).ContinueWith(t => DebugLog.Write($"voice download: {t.Exception?.GetBaseException().Message}"), TaskContinuationOptions.OnlyOnFaulted);
-            var path = _settings.AssistantBackend switch
-            {
-                "file" when File.Exists(_settings.AssistantModelFile) => _settings.AssistantModelFile,
-                "file" or "server" or "claude" => null,
-                _ when _stopped.Contains(ModelFiles.Llm.Id) && !ModelFiles.Have(ModelFiles.Llm) => null, // stopped: only an actual request fetches it
-                _ => await _downloads.Get(ModelFiles.Llm),
-            };
-            if (path is not null) await Local(path).Warm(SystemPrompt(""), _lastTools);
         }
         catch (Exception ex) { DebugLog.Write($"preload: {ex.Message}"); }
-    }
-
-    private LocalModel Local(string path)
-    {
-        if (_local?.Path != path) { _local?.Dispose(); _local = new LocalModel(path); }
-        return _local;
     }
 
     // ---------- Model files ----------
@@ -425,7 +446,6 @@ public sealed class AssistantService : IDisposable
     public IEnumerable<ModelFile> Needed()
     {
         yield return ModelFiles.Whisper;
-        if (_settings.AssistantBackend is not ("file" or "server" or "claude")) yield return ModelFiles.Llm;
         if (_settings.AssistantWake is "jarvis" or "custom") { yield return ModelFiles.Melspec; yield return ModelFiles.Embedding; }
         if (_settings.AssistantWake == "jarvis") yield return ModelFiles.Jarvis;
         foreach (var voice in Voices()) yield return voice;
@@ -485,6 +505,5 @@ public sealed class AssistantService : IDisposable
         _mic.Dispose();
         _speech.Dispose();
         _voice.Dispose();
-        _local?.Dispose();
     }
 }
