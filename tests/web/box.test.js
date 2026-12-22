@@ -17,6 +17,7 @@ test('Built card: it runs in a frame that has scripts and nothing else, and the 
   host('customCards', { items: [APP] });
   eq([...document.querySelectorAll('.catalog-size[data-widget="custom-timer"]')].map((b) => b.dataset.size), ['1x1', '2x1', '1x2', '2x2'], 'every size up to its largest');
   room();
+  eq(frame('timer').getAttribute('src'), null, 'in the catalog it does not run');
   add('timer', '2x2');
   const f = frame('timer');
   eq(f.getAttribute('sandbox'), 'allow-scripts', 'sandbox');
@@ -26,6 +27,9 @@ test('Built card: it runs in a frame that has scripts and nothing else, and the 
   eq(f.contentDocument, null, 'its document is out of reach: another origin');
   eq(card('timer').querySelector('.box-fail').hidden, true, 'no failure shown');
   eq(card('timer').querySelector('h2').textContent, 'Focus timer', 'its name is drawn by the page');
+  // Taken off the page it ends; on another page it keeps running.
+  card('timer').querySelector('.card-hide').click();
+  eq([frame('timer').getAttribute('src'), frame('timer').classList.contains('on')], [null, false], 'back in the catalog: ended');
   none();
   eq(card('timer'), null, 'gone with its recipe');
 }, once);

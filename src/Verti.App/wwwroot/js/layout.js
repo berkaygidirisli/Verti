@@ -534,6 +534,7 @@ function draw() {
     // Its size, for app.css to draw each one to fill it (columns, and blocks of BLOCK rows).
     Object.assign(card.dataset, { cols: Math.min(it.w, 4), blocks: Math.max(1, Math.round(it.h / BLOCK)) });
   }
+  document.dispatchEvent(new CustomEvent('verti-layout')); // which cards are on a page may have changed (js/box.js)
   // The Agenda card on this page has the Next line: the clock leaves it out (owner, 2026-12-17).
   cards.get('clock').classList.toggle('next-elsewhere', items.some((i) => i.id === 'today' && !i.hidden));
   // The catalog: cards on no page, and the clock when not on this one.

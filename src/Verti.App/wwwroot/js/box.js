@@ -43,8 +43,16 @@ function stop(box, text, detail = '') {
   box.fail.querySelector('small').textContent = detail;
 }
 
+/** Starts a box's card, or puts it away: a card runs while it is on a page (any page), never from the catalog. */
 function load(box) {
   clearTimeout(box.timer);
+  box.loaded = box.wanted();
+  if (!box.loaded) {
+    box.frame.classList.remove('on');
+    box.frame.removeAttribute('src');
+    box.frame.replaceWith(box.frame); // out and in again: the frame's page ends
+    return;
+  }
   Object.assign(box, { hello: false, started: false, sent: '' });
   box.fail.hidden = true;
   box.frame.hidden = false;
@@ -55,9 +63,9 @@ function load(box) {
 
 /**
  * Puts a card's box into `body` (the card's room under its name). `item`: the recipe (id, name, version, data).
- * `onSave(text)`: the card keeps its data (JSON text, already checked); left out, saving is ignored (a preview).
+ * `onSave(text)`: the card keeps its data (JSON text, already checked). `wanted()`: whether the card is on a page now.
  */
-export function mountBox(card, body, item, onSave = null) {
+export function mountBox(card, body, item, onSave, wanted) {
   const frame = document.createElement('iframe');
   frame.className = 'box';
   frame.setAttribute('sandbox', 'allow-scripts'); // scripts, and nothing else: no origin, forms, popups or downloads
@@ -67,7 +75,7 @@ export function mountBox(card, body, item, onSave = null) {
   fail.hidden = true;
   fail.innerHTML = '<p class="muted"></p><small class="muted"></small><button type="button" class="btn small"></button>';
   fail.querySelector('button').textContent = t('Try again');
-  const box = { id: item.id, card, frame, fail, version: item.version ?? '', data: item.data ?? null, onSave };
+  const box = { id: item.id, card, frame, fail, version: item.version ?? '', data: item.data ?? null, onSave, wanted };
   fail.querySelector('button').addEventListener('click', () => load(box));
   body.replaceChildren(frame, fail);
   boxes.add(box);
@@ -109,6 +117,9 @@ addEventListener('message', (e) => {
     box.saving ??= setTimeout(() => { box.saving = null; box.onSave(box.pending); }, 1000);
   }
 });
+
+// A card put on a page starts; one taken off (back to the catalog) ends.
+document.addEventListener('verti-layout', () => boxes.forEach((box) => box.wanted() !== box.loaded && load(box)));
 
 // The page's own changes a card follows: the theme and fonts (set on <html>), animations and the pause (on <body>).
 new MutationObserver(tellAll).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme', 'lang'] });

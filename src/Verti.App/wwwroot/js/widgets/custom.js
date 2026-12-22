@@ -125,7 +125,7 @@ function build(item) {
     new MutationObserver(tellShown).observe(card, { attributes: true, attributeFilter: ['hidden'] }); // on or off the page on screen
     new ResizeObserver(() => fitScreen(card)).observe(card.querySelector('.term'));
   }
-  if (item.view === 'app') card.box = mountBox(card, card.querySelector('.custom-body'), item, item.id === 'preview' ? null : (data) => send('saveCardData', { id: item.id, data }));
+  if (item.view === 'app') card.box = mountBox(card, card.querySelector('.custom-body'), item, (data) => send('saveCardData', { id: item.id, data }), () => onAPage(card.dataset.widget));
   if (item.view === 'animation') new ResizeObserver(() => drawAnimation(card)).observe(card.querySelector('.term'));
   return card;
 }
