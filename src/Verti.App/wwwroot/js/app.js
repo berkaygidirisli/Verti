@@ -26,6 +26,7 @@ import { initAssistant, setAssistantSettings } from './assistant.js';
 import { initPickers, closePickers, pickerOpen } from './pickers.js';
 import { initLists } from './lists.js';
 import { initScrollbars } from './scrollbars.js';
+import { boxPointer, boxWheel } from './box.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
@@ -394,6 +395,7 @@ let hovered = [];
 bridge.on('pointer', (p) => {
   const now = [];
   for (let el = p && document.elementFromPoint(p.x / devicePixelRatio, p.y / devicePixelRatio); el; el = el.parentElement) now.push(el);
+  boxPointer(now[0], p ? p.x / devicePixelRatio : 0, p ? p.y / devicePixelRatio : 0); // a card the assistant built has its own page
   for (const el of hovered) if (!now.includes(el)) el.classList.remove('hovered');
   for (const el of now) el.classList.add('hovered');
   hovered = now;
@@ -430,7 +432,7 @@ addEventListener('wheel', (e) => {
 bridge.on('wheel', ({ x, y, delta, horizontal }) => {
   let el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
   if (canTurn(el, horizontal)) return wheelPages((horizontal ? delta : -delta) / 120);
-  if (horizontal) return;
+  if (horizontal || boxWheel(el, x / devicePixelRatio, y / devicePixelRatio, -delta / 120 * 100)) return;
   while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
   if (el) scrollFor(el, -delta / 120 * 100, Math.abs(delta) < 120);
 });

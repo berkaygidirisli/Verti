@@ -11,7 +11,8 @@ import { extname, join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const repo = resolve(import.meta.dirname, '../..');
-const ROOTS = [['/tests/', join(repo, 'tests', 'web')], ['/', join(repo, 'src', 'Verti.App', 'wwwroot')]];
+// /card/: the built cards the tests use, where the host serves a card's own files (Services/CardBox.cs).
+const ROOTS = [['/tests/', join(repo, 'tests', 'web')], ['/card/', join(repo, 'tests', 'web', 'card')], ['/', join(repo, 'src', 'Verti.App', 'wwwroot')]];
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
@@ -38,7 +39,7 @@ const server = createServer(async (req, res) => {
   if (path.endsWith('/')) file = join(file, 'index.html');
   try {
     const body = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }).end(body);
   } catch {
     res.writeHead(404).end();
   }

@@ -156,6 +156,7 @@ test('Custom cards: each size is filled, with nothing out of the card or cut off
     { ...RECIPES[3], date: day(-1234) },
     { ...TERM, allowed: true }, // a log longer than any card
     ANIM,
+    { id: 'timer', name: 'Focus timer', view: 'app', cols: 2, blocks: 2, version: '1', data: null, days: {} }, // its box fills the card; what is in it is its own
   ];
   host('customCards', { items: long });
   const cols = Number(getComputedStyle(document.querySelector('.grid')).getPropertyValue('--cols'));
@@ -167,6 +168,7 @@ test('Custom cards: each size is filled, with nothing out of the card or cut off
       if (r.view === 'terminal') host('commandOutput', { id: r.id, running: true, exit: null, text: Array.from({ length: 60 }, (_, i) => `Dec 22 14:${10 + i}:07 home systemd[1]: Started backup.service, run number ${i}`).join('\n') });
       await wait(60);
       const c = card(r.id);
+      for (let i = 0; r.view === 'app' && i < 100 && !c.querySelector('.box.on'); i++) await wait(50); // until the card has started
       const where = `${r.view} ${c.dataset.cols}×${c.dataset.blocks}`;
       eq(`${c.dataset.cols}x${c.dataset.blocks}`, b, `${r.view}: the size it was added at`);
       const box = c.getBoundingClientRect();

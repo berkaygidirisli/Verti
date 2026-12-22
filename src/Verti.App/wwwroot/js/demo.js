@@ -97,6 +97,9 @@ if (query.has('demo') && !window.chrome?.webview) {
     { id: 'demo-rain', name: say('Rain', 'Yağmur'), view: 'animation', fit: 'rain', cols: 2, blocks: 2, days: {} },
     { id: 'demo-log', name: say('Server log', 'Sunucu günlüğü'), view: 'terminal', command: 'ssh home tail -f /var/log/syslog', every: 0, fit: 'log', cols: 2, blocks: 2, allowed: false, days: {} },
   ];
+  // A card the assistant built runs from the host's address for cards; the demo has one only where something
+  // serves its files (the page tests' server and the pictures: window.vertiCards).
+  if (window.vertiCards) custom.push({ id: 'timer', name: say('Focus timer', 'Odak sayacı'), view: 'app', cols: 2, blocks: 2, version: '1', data: { day: new Date().toDateString(), count: 3 }, days: {} });
   const customCards = () => post('customCards', { items: custom });
   const stats = () => ({
     machine: 'DESKTOP', cpu: 12 + Math.round(Math.random() * 10), cpuTemp: null, gpu: { name: 'RTX 4070 Ti', load: 8 + Math.round(Math.random() * 6), temp: 47 },

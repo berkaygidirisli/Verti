@@ -1354,3 +1354,13 @@ body.editing .card-edit {
 .term.anim { justify-content: center; align-items: center; }
 .term.anim pre { font-size: 20px; line-height: 1; white-space: pre; overflow-wrap: normal; }
 .term-input { font-family: Consolas, 'Cascadia Mono', monospace; }
+/* A card the assistant built: its box (js/box.js) is the card's room under its name. */
+.box { flex: 1 1 0; width: 100%; min-height: 0; border: 0; display: block; }
+.box:not(.on) { visibility: hidden; } /* until the card has drawn itself in the theme */
+body.editing .box { pointer-events: none; } /* layout mode moves the card; its buttons rest */
+.box-fail { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; overflow: hidden; }
+.box-fail .muted { font-size: 14px; }
+.box-fail small:empty { display: none; }
+.box-fail small { overflow-wrap: anywhere; }
+.box-fail .btn { flex: none; margin-top: auto; }
+.card[data-blocks="1"] .box-fail small { display: none; } /* one block: the line and the button */

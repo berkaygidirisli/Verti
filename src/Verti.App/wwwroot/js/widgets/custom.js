@@ -4,6 +4,8 @@
 // host runs it, and only once the owner said yes to that exact command in a window of Windows; this page can ask for
 // the question, never answer it) and animation (one of Verti's braille animations, drawn here by js/braille.js). Hosted: recipes and a number per card and day in
 // SQLite (Services/CustomCardStore.cs). In a plain browser: localStorage.
+// One kind is code: app, a card the assistant built. It is not drawn here: it runs in its box (js/box.js), and this
+// file only gives it its place, its name and its sizes. The form can rename, resize and delete it, not make one.
 // Layout mode's "Add card" has "+ New card" (the form below, with a live preview) and a pencil on each custom card.
 import * as bridge from '../bridge.js';
 import { setFill } from '../fill.js';
@@ -11,6 +13,7 @@ import { t, num, locale } from '../i18n.js';
 import { dayKey } from './calendar.js';
 import { defineTools } from '../tools.js';
 import { BRAILLE, brailleFrame } from '../braille.js';
+import { mountBox, updateBox, unmountBox } from '../box.js';
 import { registerCard, unregisterCard, refreshLayout, addCard, onAPage } from '../layout.js';
 
 const KEY = 'verti.custom';
@@ -57,6 +60,11 @@ const VIEWS = {
     head: '',
     body: '<div class="term anim" data-is="screen" role="img"><pre aria-hidden="true"></pre></div>',
   },
+  app: {
+    name: t('Built by the assistant'), about: t('A card the assistant built. It runs in a closed box and reaches nothing outside it.'), sizes: [], made: true,
+    head: '',
+    body: '',
+  },
 };
 // The animations' names as the form lists them (js/braille.js has the styles).
 const ANIMATIONS = {
@@ -65,13 +73,14 @@ const ANIMATIONS = {
   rain: t('Rain'), sparkle: t('Sparkle'), waverows: t('Wave rows'), helix: t('Helix'), braillewave: t('Braille wave'), dna: t('DNA'),
 };
 /** A card that comes in every size up to the largest its recipe names, and is added at that size. */
-const anySize = (item) => item.view === 'terminal' || item.view === 'animation';
+const anySize = (item) => ['terminal', 'animation', 'app'].includes(item.view);
 /** The sizes a card comes in; a command or animation card: every size up to the largest its recipe names. */
 const sizesOf = (item) => (!anySize(item) ? VIEWS[item.view].sizes
   : Array.from({ length: item.cols * item.blocks }, (_, i) => [1 + (i % item.cols), 1 + Math.floor(i / item.cols)]));
 
 let items = []; // the recipes, each with its `days` (date → number)
 const cards = new Map(); // recipe id → its card
+const boxed = new Map(); // app card id → its box (js/box.js)
 const outputs = new Map(); // command card id → { text, running, exit }: what its command wrote (`commandOutput`)
 const undone = new Map(); // recipe id → { day, before: [the day's numbers before each + of this session] }
 let adding = null; // the recipe the form just made: its card goes onto the page once it is here
@@ -116,6 +125,7 @@ function build(item) {
     new MutationObserver(tellShown).observe(card, { attributes: true, attributeFilter: ['hidden'] }); // on or off the page on screen
     new ResizeObserver(() => fitScreen(card)).observe(card.querySelector('.term'));
   }
+  if (item.view === 'app') card.box = mountBox(card, card.querySelector('.custom-body'), item, item.id === 'preview' ? null : (data) => send('saveCardData', { id: item.id, data }));
   if (item.view === 'animation') new ResizeObserver(() => drawAnimation(card)).observe(card.querySelector('.term'));
   return card;
 }
@@ -294,6 +304,8 @@ DRAW.animation = (card, item) => {
   drawAnimation(card, true);
 };
 
+DRAW.app = (card, item) => updateBox(card.box, item);
+
 /** Tells the host which command cards are on the page on screen: only their commands run. */
 let told = '';
 function tellShown() {
@@ -317,6 +329,7 @@ function show({ items: list }) {
     if (items.some((i) => i.id === id && i.view === card.dataset.view)) continue;
     gone ||= onAPage(card.dataset.widget);
     unregisterCard(card.dataset.widget);
+    if (card.box) unmountBox(card.box);
     cards.delete(id);
     outputs.delete(id);
     changed = true;
@@ -347,6 +360,7 @@ function send(type, data) {
   if (type === 'saveCustomCard' && at < 0) s.items.push({ ...data, days: {} });
   else if (type === 'saveCustomCard') Object.assign(s.items[at], data);
   else if (type === 'deleteCustomCard' && at >= 0) s.items.splice(at, 1);
+  else if (type === 'saveCardData' && at >= 0) return void localStorage.setItem(KEY, JSON.stringify(Object.assign(s, { items: s.items.with(at, { ...s.items[at], data: JSON.parse(data.data) }) })));
   else if (type === 'logCustom' && at >= 0 && data.value) s.items[at].days[data.date] = data.value;
   else if (type === 'logCustom' && at >= 0) delete s.items[at].days[data.date];
   localStorage.setItem(KEY, JSON.stringify(s));
@@ -418,6 +432,7 @@ function fromForm() {
     if (!recipe.command) return t('Type the command.');
   }
   if (view === 'animation') Object.assign(recipe, { fit: f.anim.value, cols: Number(f.cols.value), blocks: Number(f.blocks.value) });
+  if (view === 'app') Object.assign(recipe, { cols: Number(f.cols.value), blocks: Number(f.blocks.value) }); // its code stays as it is (the host keeps it)
   if (view === 'countdown') {
     recipe.date = f.date.value;
     if (Number.isNaN(new Date(`${recipe.date}T12:00`).getTime())) return t('Choose a date.');
@@ -429,8 +444,9 @@ function fromForm() {
 function preview() {
   const made = fromForm();
   const recipe = typeof made === 'string' ? { id: 'preview', name: $('customForm').name.value.trim() || t('New card'), view, goal: 20, step: 5, unit: '', date: dayKey(dayAt(30)) } : made;
-  const sample = { progress: (n) => (n === 0 ? recipe.goal * 0.6 : recipe.goal * [1, 0.5, 0.8, 1, 0.3, 1, 0.7][(-n) % 7]), streak: (n) => (n % 3 === -2 ? 0 : 1), chart: (n) => 60 + n * 0.4 + (n % 4), countdown: () => 0, terminal: () => 0, animation: () => 0 }[view];
+  const sample = { progress: (n) => (n === 0 ? recipe.goal * 0.6 : recipe.goal * [1, 0.5, 0.8, 1, 0.3, 1, 0.7][(-n) % 7]), streak: (n) => (n % 3 === -2 ? 0 : 1), chart: (n) => 60 + n * 0.4 + (n % 4), countdown: () => 0, terminal: () => 0, animation: () => 0, app: () => 0 }[view];
   const days = Object.fromEntries(Array.from({ length: 30 }, (_, i) => -i).map((n) => [dayKey(dayAt(n)), round(sample(n))]).filter(([, v]) => v > 0));
+  if (view === 'app') return void $('customPreview').replaceChildren(); // it is on the page already, and a second copy would run beside it
   const card = build({ ...recipe, id: 'preview' });
   Object.assign(card.dataset, { cols: 1, blocks: 1 });
   card.inert = true; // a picture of the card: its buttons do nothing here
@@ -457,6 +473,7 @@ function openForm(item = null, fill = {}) {
   if (item?.view === 'chart') f.chartUnit.value = item.unit;
   if (item?.view === 'countdown') f.date.value = item.date;
   if (item?.view === 'terminal') for (const k of ['command', 'every', 'fit', 'cols', 'blocks']) f[k].value = item[k];
+  if (item?.view === 'app') ['cols', 'blocks'].forEach((k) => { f[k].value = item[k]; });
   if (item?.view === 'animation') Object.assign(f.anim, { value: item.fit }) && ['cols', 'blocks'].forEach((k) => { f[k].value = item[k]; });
   // Only what the form has a field (and, in a list, a choice) for.
   for (const [k, v] of Object.entries(fill)) {
@@ -483,7 +500,7 @@ export function initCustom() {
     if (item) openForm(item);
   });
 
-  $('customViews').replaceChildren(...Object.entries(VIEWS).map(([id, v]) => {
+  $('customViews').replaceChildren(...Object.entries(VIEWS).filter(([, v]) => !v.made).map(([id, v]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pill', textContent: v.name });
     b.dataset.view = id;
     return b;
@@ -552,6 +569,7 @@ defineTools('custom', [
         ...(i.view === 'chart' && { today: valueAt(i, 0) || null, unit: i.unit }),
         ...(i.view === 'countdown' && { date: i.date, daysLeft: daysTo(i) }),
         ...(i.view === 'animation' && { animation: i.fit }),
+        ...(i.view === 'app' && { builtByAssistant: true }),
         ...(i.view === 'terminal' && { command: i.command, everySeconds: i.every, allowedByOwner: i.allowed }),
       })),
     }),
