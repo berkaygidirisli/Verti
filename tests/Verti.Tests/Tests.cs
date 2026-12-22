@@ -333,6 +333,8 @@ public sealed class TypingTests
     [InlineData("https://verti.local/index.html", true)]
     [InlineData("https://VERTI.local/", true)]
     [InlineData("https://www.youtube.com/embed/x", false)]
+    [InlineData("https://cards.verti.local/kit/box.html?card=x", false)] // a built card's frame is not the page
+    [InlineData("about:srcdoc", false)]
     [InlineData("https://verti.local.evil.example/", false)]
     [InlineData("http://verti.local/index.html", false)]
     [InlineData("", false)]
@@ -812,6 +814,337 @@ public sealed class SubscriptionTests : IDisposable
     }
 }
 
+public sealed class CustomCardTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    [Fact]
+    public void AcceptsOnlyAValidRecipe()
+    {
+        CustomCard? Parse(string json) => CustomCardStore.TryParse(JsonDocument.Parse(json).RootElement, out var c) ? c : null;
+        Assert.Equal(new CustomCard("a-1", "Reading", "progress", 20, "pages", 5, ""),
+            Parse("""{"id":"a-1","name":" Reading ","view":"progress","goal":20,"unit":"pages","step":5,"date":"2027-01-01"}"""));
+        Assert.Equal(new CustomCard("a", "Trip", "countdown", 0, "", 0, "2027-01-14"), Parse("""{"id":"a","name":"Trip","view":"countdown","date":"2027-01-14","goal":9}"""));
+        Assert.NotNull(Parse("""{"id":"a","name":"Workout","view":"streak"}"""));
+        Assert.NotNull(Parse("""{"id":"a","name":"Running","view":"chart","unit":"km"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"html","code":"<script>"}"""));          // only Verti's views
+        Assert.Null(Parse("""{"id":"A b","name":"X","view":"streak"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"  ","view":"streak"}"""));
+        Assert.Null(Parse($$"""{"id":"a","name":"{{new string('x', 41)}}","view":"streak"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"progress","goal":0,"step":1}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"progress","goal":10}"""));              // no step
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"progress","goal":"10","step":1}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"chart","unit":"a unit too long"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"countdown","date":"14/01/2027"}"""));
+        Assert.Null(Parse("""[]"""));
+    }
+
+    [Fact]
+    public void KeepsANumberADayAndDropsThemWithTheCard()
+    {
+        using var store = new CustomCardStore(_db);
+        var now = new DateTime(2026, 12, 15, 10, 0, 0);
+        Assert.True(store.Save(new("a", "Reading", "progress", 20, "pages", 5, "")));
+        Assert.True(store.Log("a", now.Date, 5));
+        Assert.True(store.Log("a", now.Date, 12.5));              // the day's number is replaced
+        Assert.True(store.Log("a", now.Date.AddDays(-1), 20));
+        Assert.False(store.Log("gone", now.Date, 1));             // no such card
+        string State() => JsonSerializer.Serialize(store.State(now));
+        Assert.Contains("\"days\":{\"2026-12-15\":12.5,\"2026-12-14\":20}", State());
+        Assert.True(store.Log("a", now.Date, 0));                 // 0 takes the day away
+        Assert.Contains("\"days\":{\"2026-12-14\":20}", State());
+        Assert.True(store.Save(new("a", "Books", "progress", 30, "pages", 10, "")));
+        Assert.Equal(("Books", 30), (store.All().Single().Name, store.All().Single().Goal));
+        store.Delete("a");
+        Assert.True(store.Save(new("a", "Again", "streak", 0, "", 0, "")));
+        Assert.Contains("\"days\":{}", State());                 // the old card's days did not come back
+    }
+
+    [Fact]
+    public void AcceptsOnlyAValidDayAndNumber()
+    {
+        var today = new DateTime(2026, 12, 15, 23, 0, 0);
+        bool Ok(string json) => CustomCardStore.TryParseLog(JsonDocument.Parse(json).RootElement, today, out _, out _, out _);
+        Assert.True(Ok("""{"id":"a","date":"2026-12-15","value":3.5}"""));
+        Assert.True(Ok("""{"id":"a","date":"2026-12-01","value":0}"""));
+        Assert.False(Ok("""{"id":"a","date":"2026-12-16","value":1}"""));   // tomorrow
+        Assert.False(Ok("""{"id":"a","date":"2025-01-01","value":1}"""));   // too long ago
+        Assert.False(Ok("""{"id":"a","date":"2026-12-15","value":-1}"""));
+        Assert.False(Ok("""{"id":"a","date":"2026-12-15","value":"1"}"""));
+        Assert.False(Ok("""{"id":"a","date":"2026-12-15"}"""));
+        Assert.False(Ok("""{"id":"","date":"2026-12-15","value":1}"""));
+    }
+
+    [Fact]
+    public void ARowThatIsNotARecipeIsLeftOut()
+    {
+        using var store = new CustomCardStore(_db);
+        store.Save(new("a", "Workout", "streak", 0, "", 0, ""));
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_db}")) // as sync from another device writes
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT INTO custom_cards (id, name, view, goal) VALUES ('b', 'Bad', 'script', 'x'); INSERT INTO custom_values VALUES ('a', 'someday', 'x')";
+            cmd.ExecuteNonQuery();
+        }
+        Assert.Equal("a", store.All().Single().Id);
+        Assert.Contains("\"days\":{}", JsonSerializer.Serialize(store.State(new DateTime(2026, 12, 15))));
+    }
+
+    [Fact]
+    public void StopsAtFiftyCards()
+    {
+        using var store = new CustomCardStore(_db);
+        for (var i = 0; i < CustomCardStore.MaxCards; i++) Assert.True(store.Save(new($"c{i}", "Card", "streak", 0, "", 0, "")));
+        Assert.False(store.Save(new("one-more", "Card", "streak", 0, "", 0, "")));
+        Assert.True(store.Save(new("c0", "Renamed", "streak", 0, "", 0, "")));
+    }
+
+    private static bool Parses(string json, out CustomCard card) => CustomCardStore.TryParse(JsonDocument.Parse(json).RootElement, out card);
+
+    [Fact]
+    public void ACommandCardIsOneLineOfCommandAndItsLimits()
+    {
+        const string ok = """{"id":"log","name":"Log","view":"terminal","command":"  ping -t 10.0.0.2 ","every":0,"fit":"log","cols":2,"blocks":3}""";
+        Assert.True(Parses(ok, out var card));
+        Assert.Equal(("ping -t 10.0.0.2", 0, "log", 2, 3), (card.Command, card.Every, card.Fit, card.Cols, card.Blocks));
+        Assert.False(Parses(ok.Replace("  ping -t 10.0.0.2 ", ""), out _)); // no command
+        Assert.False(Parses(ok.Replace("ping -t", "ping\\ndel"), out _)); // a second line the owner might not see
+        Assert.False(Parses(ok.Replace("\"every\":0", "\"every\":1"), out _)); // faster than every 2 seconds
+        Assert.False(Parses(ok.Replace("\"fit\":\"log\"", "\"fit\":\"html\""), out _));
+        Assert.False(Parses(ok.Replace("\"cols\":2", "\"cols\":5"), out _));
+        Assert.False(Parses(ok.Replace("ping -t 10.0.0.2", new string('x', CustomCardStore.MaxCommand + 1)), out _));
+        // Another view takes no command along.
+        Assert.True(Parses("""{"id":"s","name":"S","view":"streak","command":"calc"}""", out var streak));
+        Assert.Equal("", streak.Command);
+    }
+
+    [Fact]
+    public void AnAnimationCardNamesOneOfVertisAnimationsAndTakesNoCommand()
+    {
+        const string ok = """{"id":"a","name":"Rain","view":"animation","fit":"rain","cols":4,"blocks":4,"command":"calc"}""";
+        Assert.True(Parses(ok, out var card));
+        Assert.Equal(("rain", 4, 4, ""), (card.Fit, card.Cols, card.Blocks, card.Command));
+        Assert.False(Parses(ok.Replace("\"fit\":\"rain\"", "\"fit\":\"<b>\""), out _)); // not one of the names
+        Assert.False(Parses(ok.Replace("\"blocks\":4", "\"blocks\":5"), out _));
+        using var store = new CustomCardStore(_db);
+        store.Save(card);
+        Assert.Empty(store.Allowed()); // nothing to allow, nothing to run
+        Assert.False(store.Allow("a", ""));
+    }
+
+    [Fact]
+    public void ABuiltCardIsCodeTheHostKeepsAndThePageNeverGets()
+    {
+        const string ok = """{"id":"timer","name":"Timer","view":"app","cols":2,"blocks":2,"code":"export default () => {}","style":".a{}","command":"calc"}""";
+        Assert.True(Parses(ok, out var card));
+        Assert.Equal(("export default () => {}", ".a{}", 2, 2, ""), (card.Code, card.Style, card.Cols, card.Blocks, card.Command));
+        Assert.False(Parses(ok.Replace("export default () => {}", ""), out _)); // a new one needs its code
+        Assert.False(Parses(ok.Replace("export default () => {}", new string('x', CustomCardStore.MaxCode + 1)), out _));
+        Assert.False(Parses(ok.Replace(".a{}", new string('x', CustomCardStore.MaxStyle + 1)), out _));
+        Assert.False(Parses(ok.Replace("\"blocks\":2", "\"blocks\":5"), out _));
+        // Another view takes no code along.
+        Assert.True(Parses("""{"id":"s","name":"S","view":"streak","code":"alert(1)"}""", out var streak));
+        Assert.Equal("", streak.Code);
+
+        using var store = new CustomCardStore(_db);
+        store.Save(card);
+        // Renamed and resized by the form, which has no code to send: the code stays. Not for a card of another kind.
+        var renamed = JsonDocument.Parse("""{"id":"timer","name":"Pomodoro","view":"app","cols":3,"blocks":1}""").RootElement;
+        Assert.False(CustomCardStore.TryParse(renamed, out _));
+        Assert.False(CustomCardStore.TryParse(renamed, out _, streak));
+        Assert.True(CustomCardStore.TryParse(renamed, out var kept, card));
+        Assert.Equal(("Pomodoro", 3, 1, card.Code, card.Style), (kept.Name, kept.Cols, kept.Blocks, kept.Code, kept.Style));
+        store.Save(kept);
+        Assert.Equal(CustomCardStore.Version(card), CustomCardStore.Version(kept));
+        Assert.NotEqual(CustomCardStore.Version(card), CustomCardStore.Version(card with { Code = "export default () => 1" }));
+
+        // The page is told the card's version and what it kept, never its code.
+        var state = JsonSerializer.Serialize(store.State(DateTime.Now));
+        Assert.Contains(CustomCardStore.Version(card), state);
+        Assert.DoesNotContain("export default", state);
+        Assert.Empty(store.Allowed()); // nothing of it runs on the PC
+    }
+
+    [Fact]
+    public void ABuiltCardKeepsItsOwnDataAsJsonWithinALimit()
+    {
+        using var store = new CustomCardStore(_db);
+        store.Save(new CustomCard("timer", "Timer", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: "export default () => {}"));
+        store.Save(new CustomCard("read", "Reading", "streak", 0, "", 0, ""));
+        Assert.True(store.SaveData("timer", """{"count":3,"note":"<b>"}"""));
+        Assert.Contains("\"count\":3", JsonSerializer.Serialize(store.State(DateTime.Now)));
+        Assert.False(store.SaveData("timer", "{not json"));
+        Assert.False(store.SaveData("timer", "\"" + new string('x', CustomCardStore.MaxData) + "\""));
+        Assert.False(store.SaveData("read", "{}")); // not a built card
+        Assert.False(store.SaveData("nobody", "{}"));
+        Assert.Contains("\"count\":3", JsonSerializer.Serialize(store.State(DateTime.Now))); // the refused ones changed nothing
+        store.Delete("timer");
+        store.Save(new CustomCard("timer", "Timer", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: "export default () => {}"));
+        Assert.DoesNotContain("count", JsonSerializer.Serialize(store.State(DateTime.Now))); // its data went with it
+    }
+
+    [Fact]
+    public void ADraftOfABuiltCardIsCheckedLikeASavedOne()
+    {
+        JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
+        var draft = CustomCardStore.ParseDraft(Json("""{"code":"export default () => {}","style":".a{}","id":"timer","view":"streak"}"""));
+        Assert.Equal((CustomCardStore.DraftId, "app", "export default () => {}", ".a{}"), (draft!.Id, draft.View, draft.Code, draft.Style));
+        Assert.Null(CustomCardStore.ParseDraft(Json("""{"style":".a{}"}"""))); // no code
+        Assert.Null(CustomCardStore.ParseDraft(Json("""{"code":5}""")));
+        Assert.Null(CustomCardStore.ParseDraft(Json("\"text\"")));
+        Assert.Null(CustomCardStore.ParseDraft(Json("{\"code\":\"" + new string('x', CustomCardStore.MaxCode + 1) + "\"}")));
+        // Served to the preview's box under the draft's id.
+        var file = CardBox.Answer("https://cards.verti.local/card/preview/card.js", Wwwroot(), id => id == CustomCardStore.DraftId ? draft : null);
+        Assert.Equal("export default () => {}", System.Text.Encoding.UTF8.GetString(file!.Value.Body));
+    }
+
+    /// <summary>The page's folder in the repository (the tests run from tests/Verti.Tests/bin/…).</summary>
+    private static string Wwwroot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Verti.App", "wwwroot"))) dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "src", "Verti.App", "wwwroot");
+    }
+
+    [Fact]
+    public void TheHostServesABuiltCardItsBoxItsKitAndItsOwnFilesAndNothingElse()
+    {
+        var card = new CustomCard("timer", "Timer", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: "export default () => {}", Style: ".a{}");
+        var streak = new CustomCard("read", "Reading", "streak", 0, "", 0, "");
+        (byte[] Body, string Type)? Get(string path) => CardBox.Answer(path, Wwwroot(), id => id == "timer" ? card : id == "read" ? streak : null);
+        string? Text(string path) => Get(path) is { } file ? System.Text.Encoding.UTF8.GetString(file.Body) : null;
+
+        Assert.Equal("export default () => {}", Text("https://cards.verti.local/card/timer/card.js?v=1"));
+        Assert.Equal(".a{}", Text("https://cards.verti.local/card/timer/card.css"));
+        Assert.StartsWith("text/javascript", Get("https://cards.verti.local/card/timer/card.js")!.Value.Type);
+        Assert.Contains("id=\"card\"", Text("https://cards.verti.local/kit/box.html?card=timer&at=1"));
+        Assert.NotNull(Get("https://cards.verti.local/kit/kit.js"));
+        Assert.NotNull(Get("https://cards.verti.local/kit/kit.css"));
+        Assert.NotNull(Get("https://cards.verti.local/fonts/fonts.css"));
+        Assert.Equal("font/woff2", Get("https://cards.verti.local/fonts/inter-latin.woff2")!.Value.Type);
+
+        foreach (var no in new[]
+                 {
+                     "https://cards.verti.local/card/read/card.js", // not a built card
+                     "https://cards.verti.local/card/nobody/card.js",
+                     "https://cards.verti.local/card/timer/other.js",
+                     "https://cards.verti.local/card/timer/../../index.html",
+                     "https://cards.verti.local/index.html", "https://cards.verti.local/js/app.js", "https://cards.verti.local/i18n/tr.json", // Verti's own page
+                     "https://cards.verti.local/kit/../index.html", "https://cards.verti.local/kit/%2e%2e/index.html", "https://cards.verti.local/fonts/..%2Findex.html",
+                     "https://cards.verti.local/fonts/OFL.txt", "https://cards.verti.local/", "https://verti.local/kit/kit.js", "https://cards.verti.local.evil.example/kit/kit.js",
+                 })
+            Assert.Null(Get(no));
+
+        // The box's policy is the same in the file and in the header, and lets nothing in or out but the card's own files.
+        Assert.Contains($"content=\"{CardBox.Policy}\"", Text("https://cards.verti.local/kit/box.html"));
+        Assert.Contains("default-src 'none'", CardBox.Policy);
+        Assert.DoesNotContain("connect-src", CardBox.Policy);
+        Assert.DoesNotContain("unsafe", CardBox.Policy);
+        Assert.Contains("Content-Security-Policy: " + CardBox.Policy, CardBox.Headers("text/html; charset=utf-8"));
+        Assert.DoesNotContain("Content-Security-Policy", CardBox.Headers("text/css"));
+        Assert.Contains("X-Content-Type-Options: nosniff", CardBox.Headers("text/css"));
+    }
+
+    [Fact]
+    public void ACommandRunsOnlyAsTheOwnerAllowedIt()
+    {
+        using var store = new CustomCardStore(_db);
+        var card = new CustomCard("log", "Log", "terminal", 0, "", 0, "", "echo one", 5, "log", 1, 1);
+        store.Save(card);
+        Assert.Empty(store.Allowed()); // saved is not allowed
+        Assert.False(store.Allow("log", "echo two")); // the question was about another command
+        Assert.Empty(store.Allowed());
+        Assert.True(store.Allow("log", "echo one"));
+        Assert.Equal("echo one", Assert.Single(store.Allowed()).Command);
+        Assert.Contains("\"allowed\":true", JsonSerializer.Serialize(store.State(DateTime.Now)));
+
+        store.Save(card with { Name = "Renamed", Every = 10 }); // the same command: still allowed
+        Assert.Single(store.Allowed());
+        store.Save(card with { Command = "echo one & del x" }); // changed: asks again
+        Assert.Empty(store.Allowed());
+        Assert.Contains("\"allowed\":false", JsonSerializer.Serialize(store.State(DateTime.Now)));
+        store.Save(new("s", "S", "streak", 0, "", 0, ""));
+        Assert.False(store.Allow("s", "")); // only a command card
+    }
+}
+
+public sealed class CommandRunnerTests
+{
+    [Fact]
+    public void TheBufferKeepsTextAndDropsControlCodes()
+    {
+        var b = new TermBuffer();
+        b.Feed("one\r\ntwo \u001b[31mred\u001b[0m\n10%\r20%");
+        Assert.Equal("one\ntwo red\n20%", b.Text);
+        b.Feed("\u001b[2J\u001b[Hframe"); // a program that draws clears first
+        Assert.Equal("frame", b.Text);
+        b.Feed("\u001b["); // a code cut in two by the read
+        b.Feed("Hnext\u0007");
+        Assert.Equal("next", b.Text);
+    }
+
+    [Fact]
+    public void TheBufferKeepsTheLastLinesAndCutsLongOnes()
+    {
+        var b = new TermBuffer();
+        for (var i = 0; i < TermBuffer.MaxLines + 50; i++) b.Feed($"line {i}\n");
+        b.Feed(new string('x', TermBuffer.MaxLine + 100));
+        var lines = b.Text.Split('\n');
+        Assert.Equal(TermBuffer.MaxLines + 1, lines.Length);
+        Assert.Equal("line 50", lines[0]);
+        Assert.Equal(TermBuffer.MaxLine, lines[^1].Length);
+    }
+
+    private static JsonElement Json(object report) => JsonDocument.Parse(JsonSerializer.Serialize(report)).RootElement;
+
+    private static async Task<JsonElement> Until(List<JsonElement> reports, Func<JsonElement, bool> seen)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            lock (reports) if (reports.LastOrDefault(seen) is { ValueKind: JsonValueKind.Object } found) return found;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("the command reported nothing like it");
+    }
+
+    [Fact]
+    public async Task ACommandReportsWhatItWritesAndItsEnd()
+    {
+        var reports = new List<JsonElement>();
+        using var runner = new CommandRunner((_, r) => { lock (reports) reports.Add(Json(r)); });
+        runner.Set([("a", "echo hello", 0)]);
+        var end = await Until(reports, r => !r.GetProperty("running").GetBoolean() && r.GetProperty("exit").ValueKind == JsonValueKind.Number);
+        Assert.Equal(("a", "hello", 0), (end.GetProperty("id").GetString(), end.GetProperty("text").GetString()!.Trim(), end.GetProperty("exit").GetInt32()));
+
+        lock (reports) reports.Clear();
+        runner.Restart("a"); // "Run again"
+        await Until(reports, r => r.GetProperty("exit").ValueKind == JsonValueKind.Number);
+    }
+
+    [Fact]
+    public async Task ACommandOffTheListStops()
+    {
+        var reports = new List<JsonElement>();
+        using var runner = new CommandRunner((_, r) => { lock (reports) reports.Add(Json(r)); });
+        // Writes a line, then waits far longer than the test (ping: both shells have it).
+        runner.Set([("a", OperatingSystem.IsWindows() ? "echo up & ping -n 600 127.0.0.1 >nul" : "echo up; sleep 600", 0)]);
+        await Until(reports, r => r.GetProperty("running").GetBoolean() && r.GetProperty("text").GetString()!.Contains("up"));
+        runner.Set([]);
+        await Task.Delay(600);
+        int count;
+        lock (reports) count = reports.Count;
+        await Task.Delay(600);
+        lock (reports) Assert.Equal(count, reports.Count); // nothing more from it
+    }
+}
+
 public sealed class TodoReminderTests : IDisposable
 {
     private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
@@ -1197,12 +1530,13 @@ public sealed class DeviceSyncTests : IDisposable
         public readonly HydrationStore Water;
         public readonly FinanceStore Finance;
         public readonly DietStore Diet;
+        public readonly CustomCardStore Custom;
         private bool _synced;
 
         public Device(string id, string path)
         {
             Id = id;
-            (Plans, Subs, Water, Finance, Diet) = (new(path), new(path), new(path), new(path), new(path));
+            (Plans, Subs, Water, Finance, Diet, Custom) = (new(path), new(path), new(path), new(path), new(path), new(path));
             Db = new($"Data Source={path}");
             Db.Open();
         }
@@ -1221,7 +1555,7 @@ public sealed class DeviceSyncTests : IDisposable
 
         public void Dispose()
         {
-            Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose();
+            Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose(); Custom.Dispose();
         }
     }
 
@@ -1347,6 +1681,26 @@ public sealed class DeviceSyncTests : IDisposable
         pc.Sync(4000, laptop);
         laptop.Sync(5000, pc);
         Assert.Empty(laptop.Settings.CustomThemes);
+    }
+
+    [Fact]
+    public void CustomCardsAndTheirDaysCarry()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Custom.Save(new CustomCard("c1", "Reading", "progress", 20, "pages", 5, ""));
+        pc.Custom.Log("c1", new DateTime(2026, 12, 14), 12);
+        pc.Sync(1000);
+        var changed = laptop.Sync(2000, pc);
+        Assert.Contains("custom_cards", changed);
+        Assert.Contains("custom_values", changed);
+        Assert.Equal("Reading", laptop.Custom.All().Single().Name);
+        Assert.Contains("\"2026-12-14\":12", JsonSerializer.Serialize(laptop.Custom.State(new DateTime(2026, 12, 15))));
+
+        pc.Custom.Delete("c1");
+        pc.Sync(3000, laptop);
+        laptop.Sync(4000, pc);
+        Assert.Empty(laptop.Custom.All());
     }
 
     [Fact]

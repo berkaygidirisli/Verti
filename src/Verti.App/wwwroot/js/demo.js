@@ -86,6 +86,21 @@ if (query.has('demo') && !window.chrome?.webview) {
     target: 2500, sizes: [250, 500], remind: 60, today: 1500, canUndo: true, weekStart: key(monday),
     week: [0, 1, 2, 3, 4, 5, 6].map((i) => (i < weekday ? [2500, 2250, 2750, 1750, 2500, 2000][i] : i === weekday ? 1500 : 0)),
   };
+  // The owner's own cards (custom.js): in the catalog's "My cards" until added to a page.
+  const ago = (n) => key(day(-n));
+  const custom = [
+    { id: 'demo-reading', name: say('Reading', 'Kitap'), view: 'progress', goal: 30, unit: say('pages', 'sayfa'), step: 10, days: Object.fromEntries([[0, 20], [1, 30], [2, 15], [3, 35], [5, 30]].map(([n, v]) => [ago(n), v])) },
+    { id: 'demo-workout', name: say('Workout', 'Spor'), view: 'streak', days: Object.fromEntries([0, 1, 2, 4, 5, 6, 8, 9, 11, 12, 13, 15].map((n) => [ago(n), 1])) },
+    { id: 'demo-weight', name: say('Weight', 'Kilo'), view: 'chart', unit: 'kg', days: Object.fromEntries([[0, 78.4], [2, 78.9], [5, 79.1], [8, 79.6], [12, 79.4], [16, 80.2], [21, 80.5], [27, 81]].map(([n, v]) => [ago(n), v])) },
+    { id: 'demo-holiday', name: say('Holiday', 'Tatil'), view: 'countdown', date: ago(-38), days: {} },
+    { id: 'demo-cat', name: say('Cat', 'Kedi'), view: 'terminal', command: 'type cat.txt', every: 0, fit: 'art', cols: 2, blocks: 2, allowed: true, days: {} },
+    { id: 'demo-rain', name: say('Rain', 'Yağmur'), view: 'animation', fit: 'rain', cols: 2, blocks: 2, days: {} },
+    { id: 'demo-log', name: say('Server log', 'Sunucu günlüğü'), view: 'terminal', command: 'ssh home tail -f /var/log/syslog', every: 0, fit: 'log', cols: 2, blocks: 2, allowed: false, days: {} },
+  ];
+  // A card the assistant built runs from the host's address for cards; the demo has one only where something
+  // serves its files (the page tests' server and the pictures: window.vertiCards).
+  if (window.vertiCards) custom.push({ id: 'timer', name: say('Focus timer', 'Odak sayacı'), view: 'app', cols: 2, blocks: 2, version: '1', data: { day: new Date().toDateString(), count: 3 }, days: {} });
+  const customCards = () => post('customCards', { items: custom });
   const stats = () => ({
     machine: 'DESKTOP', cpu: 12 + Math.round(Math.random() * 10), cpuTemp: null, gpu: { name: 'RTX 4070 Ti', load: 8 + Math.round(Math.random() * 6), temp: 47 },
     ram: { usedGb: 14.2, totalGb: 31.8 },
@@ -115,7 +130,7 @@ if (query.has('demo') && !window.chrome?.webview) {
   let layout = null;
 
   const answers = {
-    ready: () => { post('settings', settings); post('mode', { edit: false, attach: 'demo' }); post('layout', { saved: layout }); post('stats', stats()); post('media', media); post('server', server); },
+    ready: () => { customCards(); post('settings', settings); post('mode', { edit: false, attach: 'demo' }); post('layout', { saved: layout }); post('stats', stats()); post('media', media); post('server', server); },
     saveSettings: (patch) => { Object.assign(settings, patch); post('settings', settings); },
     setEditMode: ({ edit }) => post('mode', { edit, attach: 'demo' }),
     saveLayout: (saved) => { layout = saved; },
@@ -124,6 +139,26 @@ if (query.has('demo') && !window.chrome?.webview) {
     getTodos: () => post('todos', { items: todos }),
     getPlans: () => post('plans', { items: plans }),
     getHydration: () => post('hydration', hydration),
+    getCustomCards: customCards,
+    // No command runs in the demo: an allowed card gets a sample of what one would write.
+    showCommands: ({ ids }) => ids.filter((id) => custom.find((c) => c.id === id)?.allowed).forEach((id) => post('commandOutput', {
+      id, running: true, exit: null,
+      text: id === 'demo-cat' ? ' /\\_/\\\n( o.o )\n > ^ <' : Array.from({ length: 12 }, (_, i) => `Dec 22 14:${String(10 + i).padStart(2, '0')}:07 home systemd[1]: Started backup.service ${i + 1}`).join('\n'),
+    })),
+    allowCommand: ({ id }) => { custom.find((c) => c.id === id).allowed = true; customCards(); answers.showCommands({ ids: custom.map((c) => c.id) }); },
+    saveCustomCard: (card) => {
+      const old = custom.find((c) => c.id === card.id);
+      if (old) Object.assign(old, card);
+      else custom.push({ ...card, days: {} });
+      customCards();
+    },
+    deleteCustomCard: ({ id }) => { custom.splice(custom.findIndex((c) => c.id === id) >>> 0, 1); customCards(); },
+    logCustom: ({ id, date, value }) => {
+      const card = custom.find((c) => c.id === id);
+      if (card && value) card.days[date] = value;
+      else if (card) delete card.days[date];
+      customCards();
+    },
     getSubscriptions: () => post('subscriptions', { items: subscriptions }),
     getFinance: () => post('finance', finance),
     getFinanceHistory: ({ id, days }) => {

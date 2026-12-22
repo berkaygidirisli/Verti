@@ -115,6 +115,9 @@ const connection = (s) => (s.backend === 'server' ? serviceOf(s.serverUrl ?? '')
 const size = (bytes) => (bytes >= 1e9 ? t('{0} GB', (bytes / 1e9).toFixed(1)) : t('{0} MB', Math.round(bytes / 1e6)));
 
 /** The assistant's part of the `settings` message. */
+/** The connected model's name, as Settings has it ('' = none known). */
+export const assistantModel = () => (settings.backend === 'claude' ? settings.claudeModel : settings.backend === 'server' ? settings.serverModel : '') || '';
+
 export function setAssistantSettings(s) {
   if (!s) return;
   settings = s;

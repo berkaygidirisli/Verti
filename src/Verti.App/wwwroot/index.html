@@ -6,7 +6,7 @@
      can't run a script or call out. Own files only, plus: YouTube's player (script and frame), the place search
      (Open-Meteo), and the host's photo and music addresses. No inline scripts or styles (set styles through
      element.style). A new outside address must be added here; tests/web fails on any refusal. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://photos.verti.local https://music.verti.local; media-src https://music.verti.local; connect-src 'self' https://geocoding-api.open-meteo.com; frame-src https://www.youtube.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://photos.verti.local https://music.verti.local; media-src https://music.verti.local; connect-src 'self' https://geocoding-api.open-meteo.com; frame-src https://www.youtube.com https://cards.verti.local; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verti</title>
 <link rel="stylesheet" href="fonts/fonts.css">
@@ -576,6 +576,7 @@
       <label class="setting-row" for="assistantServerModel">Model name
         <input id="assistantServerModel" class="text-input" maxlength="200" autocomplete="off" spellcheck="false">
       </label>
+      <p class="muted">Writing a new card is the hardest thing the assistant does. A more capable model writes better cards.</p>
       <label class="setting-row" for="openaiKey">API key
         <input id="openaiKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
       </label>
@@ -586,6 +587,7 @@
       <label class="setting-row" for="assistantClaudeModel">Model
         <input id="assistantClaudeModel" class="text-input" maxlength="100" autocomplete="off" spellcheck="false">
       </label>
+      <p class="muted">Writing a new card is the hardest thing the assistant does. A more capable model writes better cards.</p>
       <label class="setting-row" for="claudeKey">API key
         <input id="claudeKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
       </label>
@@ -742,6 +744,93 @@
     <div class="dialog-actions">
       <button type="button" class="btn" id="deleteSub">Delete</button>
       <button type="button" class="btn" id="cancelSub">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- A custom card's recipe (custom.js): a name, one of Verti's views and what that view needs; the card is drawn beside it. -->
+<dialog class="dialog custom-dialog" id="customDialog" aria-labelledby="customDialogTitle">
+  <form id="customForm" novalidate>
+    <h2 id="customDialogTitle">New card</h2>
+    <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off" placeholder="Reading, Workout…"></label>
+    <div class="field" id="customViewField">
+      <span id="customViewsLabel">Shown as</span>
+      <div class="custom-views" id="customViews" role="group" aria-labelledby="customViewsLabel"></div>
+      <span class="muted" id="customAbout"></span>
+    </div>
+    <div class="field-row" data-for="progress">
+      <label class="field">Daily goal <input name="goal" type="number" class="text-input" min="0.01" max="1000000" step="any" value="20"></label>
+      <label class="field">Unit <input name="unit" class="text-input" maxlength="12" autocomplete="off" placeholder="pages, km…"></label>
+      <label class="field">Quick add <input name="step" type="number" class="text-input" min="0.01" max="1000000" step="any" value="5"></label>
+    </div>
+    <label class="field" data-for="chart">Unit <input name="chartUnit" class="text-input" maxlength="12" autocomplete="off" placeholder="kg, km…"></label>
+    <label class="field" data-for="countdown">Date <input name="date" type="date" class="text-input"></label>
+    <label class="field" data-for="terminal">Command <input name="command" class="text-input term-input" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="ping -t 192.168.1.1"></label>
+    <div class="field-row" data-for="terminal">
+      <label class="field">Runs
+        <select name="every" class="text-input">
+          <option value="0">Once, kept running</option>
+          <option value="5">Every 5 seconds</option>
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every minute</option>
+          <option value="300">Every 5 minutes</option>
+          <option value="3600">Every hour</option>
+        </select>
+      </label>
+      <label class="field">Shown as
+        <select name="fit" class="text-input">
+          <option value="log">Log: newest lines</option>
+          <option value="art">Picture: fits the card</option>
+        </select>
+      </label>
+    </div>
+    <label class="field" data-for="animation">Animation <select name="anim" class="text-input"></select></label>
+    <div class="field-row" data-for="terminal animation app">
+      <label class="field">Largest size: columns
+        <select name="cols" class="text-input"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+      <label class="field">Blocks
+        <select name="blocks" class="text-input"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+    </div>
+    <p class="muted" data-for="terminal">Before it runs, Verti shows you the whole command and asks. It runs as you, without administrator rights, while its card is on screen.</p>
+    <div class="custom-preview" data-for="progress streak chart countdown terminal animation"><span class="muted">Preview</span><div id="customPreview"></div></div>
+    <p class="form-error" id="customError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="customDelete">Delete</button>
+      <button type="button" class="btn" id="customCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="customSave">Add card</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- A card the assistant wrote (custom.js, my_card_build): it runs in the preview's box; the owner names it and adds it. -->
+<dialog class="dialog custom-dialog" id="buildDialog" aria-labelledby="buildTitle">
+  <form id="buildForm" novalidate>
+    <h2 id="buildTitle">New card</h2>
+    <div id="buildPreview" role="group" aria-label="Preview"></div>
+    <div class="build-notes">
+      <p class="muted build-note">The assistant wrote this card. It runs in a closed box: it cannot reach your files, the web or the rest of Verti.</p>
+      <p class="muted build-note" id="buildModel"></p>
+    </div>
+    <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off"></label>
+    <p class="form-error" id="buildError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="buildCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="buildSave">Add card</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Today's number of a chart card. -->
+<dialog class="dialog" id="customLogDialog" aria-labelledby="customLogTitle">
+  <form id="customLogForm" novalidate>
+    <h2 id="customLogTitle"></h2>
+    <label class="field"><span id="customLogLabel">Today</span> <input class="text-input" type="number" id="customLogValue" min="0" max="1000000000" step="any"></label>
+    <p class="form-error" id="customLogError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="customLogCancel">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
     </div>
   </form>

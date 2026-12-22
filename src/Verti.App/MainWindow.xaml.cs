@@ -34,6 +34,8 @@ public partial class MainWindow : Window
     private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DietStore _diet = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly CustomCardStore _custom = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private CustomCard? _draftCard; // a card the assistant wrote, while the owner looks at its preview
     private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _financeTimer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -70,6 +72,8 @@ public partial class MainWindow : Window
     private bool _night;
     private bool _relaunching;
     private bool _closing; // a normal close (quit, logoff); a destroy without it means Explorer took the window down
+    private readonly CommandRunner _commands;
+    private HashSet<string> _shownCommands = []; // the command cards on the page on screen (the page says which)
     private bool _paused; // a fullscreen app is running: no stats, no server polls, UI animations stop
     // The attach strategy is shown in the edit banner in debug builds only.
 #if DEBUG
@@ -82,6 +86,7 @@ public partial class MainWindow : Window
     {
         _settings = settings;
         Strings.Language = settings.Language == "tr" ? "tr" : "en";
+        _commands = new CommandRunner((_, output) => Dispatcher.BeginInvoke(() => Post("commandOutput", output)));
         // Start in the theme's background, so launch shows no other color: the window, WebView2's own surface
         // (the variable applies from its very first frame) and, through the injected script below, the page.
         _night = IsNight();
@@ -155,6 +160,7 @@ public partial class MainWindow : Window
         {
             _paused = paused;
             Post("paused", new { active = paused });
+            RunCommands();
         }
         if (!_paused) SendStats();
         ReattachIfLost();
@@ -448,6 +454,7 @@ public partial class MainWindow : Window
         core.ProcessFailed += OnPageProcessFailed;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.AddWebResourceRequestedFilter(MusicLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter(CardBox.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
         await SetBootScriptAsync();
         core.Navigate("https://verti.local/index.html");
@@ -539,6 +546,13 @@ public partial class MainWindow : Window
         return (wall.Path, wall.Fit, $"{wall.Path}|{File.GetLastWriteTimeUtc(wall.Path).Ticks}");
     }
 
+    /// <summary>
+    /// Runs the commands of the command cards that are on screen and allowed on this PC, and stops the others:
+    /// none while a fullscreen app runs.
+    /// </summary>
+    private void RunCommands() =>
+        _commands.Set(_paused ? [] : _custom.Allowed().Where(c => _shownCommands.Contains(c.Id)).Select(c => (c.Id, c.Command, c.Every)));
+
     private void Post(string type, object? payload)
     {
         try
@@ -555,6 +569,8 @@ public partial class MainWindow : Window
         bool Setting(string name) => changed.Contains("settings:" + name);
         if (changed.Contains("plans") || changed.Contains("milestones")) Post("plans", new { items = _plans.All() });
         if (changed.Contains("subscriptions")) Post("subscriptions", _subscriptions.State());
+        if (changed.Contains("custom_cards") || changed.Contains("custom_values")) Post("customCards", _custom.State(DateTime.Now));
+        if (changed.Contains("custom_cards")) RunCommands(); // a command changed on another device stops until it is allowed here
         if (changed.Contains("drinks") || Setting(nameof(AppSettings.HydrationTarget)) || Setting(nameof(AppSettings.HydrationSizes)) || Setting(nameof(AppSettings.HydrationRemind)))
             Post("hydration", _hydration.State(_settings, DateTime.Now));
         if (changed.Contains("foods") || changed.Contains("diet_entries") || changed.Any(c => c.StartsWith("settings:Diet")))
@@ -609,6 +625,8 @@ public partial class MainWindow : Window
         _hydration.Dispose();
         _diet.Dispose();
         _subscriptions.Dispose();
+        _commands.Dispose();
+        _custom.Dispose();
         _music.Dispose();
         _finance.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);

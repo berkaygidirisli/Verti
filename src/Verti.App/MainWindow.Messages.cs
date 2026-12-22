@@ -32,6 +32,7 @@ public partial class MainWindow
                 Post("settings", SettingsMessage());
                 Post("mode", new { edit = _editMode, attach = AttachForUi });
                 SendStats();
+                Post("customCards", _custom.State(DateTime.Now)); // before the layout, which places them
                 Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
                 Post("google", _google.State());
                 _google.SyncNow();
@@ -332,6 +333,74 @@ public partial class MainWindow
                 Post("subscriptions", _subscriptions.State());
                 break;
 
+            case "getCustomCards":
+                Post("customCards", _custom.State(DateTime.Now));
+                break;
+
+            case "saveCustomCard":
+                var customOld = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var savedId) && savedId.ValueKind == JsonValueKind.String
+                    ? _custom.All().FirstOrDefault(c => c.Id == savedId.GetString()) : null;
+                if (!CustomCardStore.TryParse(data, out var custom, customOld) || !_custom.Save(custom)) DebugLog.Write("rejected an invalid custom card from the UI");
+                Post("customCards", _custom.State(DateTime.Now));
+                RunCommands();
+                break;
+
+            case "deleteCustomCard" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var customId) && customId.ValueKind == JsonValueKind.String)
+                    _custom.Delete(customId.GetString()!);
+                Post("customCards", _custom.State(DateTime.Now));
+                RunCommands();
+                break;
+
+            // The command cards on the page on screen: only their commands run.
+            case "showCommands" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("ids", out var shown) && shown.ValueKind == JsonValueKind.Array:
+                _shownCommands = shown.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).Take(CustomCardStore.MaxCards).ToHashSet();
+                RunCommands();
+                break;
+
+            // The owner is asked here, in a window of Windows that shows the whole command: the page only asks for the
+            // question, so nothing that writes recipes (the assistant, another device) can answer it.
+            case "allowCommand" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var allowId) && allowId.ValueKind == JsonValueKind.String:
+                if (_custom.All().FirstOrDefault(c => c.Id == allowId.GetString() && c.View == "terminal") is { } ask
+                    && System.Windows.MessageBox.Show(
+                        Strings.T("Run this command on this PC?") + "\n\n" + ask.Command + "\n\n" + Strings.T("The card \"{0}\" runs it as you, without administrator rights, while the card is on screen.", ask.Name),
+                        "Verti", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes)
+                    _custom.Allow(ask.Id, ask.Command);
+                Post("customCards", _custom.State(DateTime.Now));
+                RunCommands();
+                break;
+
+            case "runCommand" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var runId) && runId.ValueKind == JsonValueKind.String:
+                _commands.Restart(runId.GetString()!);
+                break;
+
+            // The assistant wrote a card: the owner sees it run in the preview's box before it is saved. Kept in
+            // memory only, and served to that box under CustomCardStore.DraftId.
+            case "previewCard":
+                _draftCard = CustomCardStore.ParseDraft(data);
+                if (_draftCard is null) DebugLog.Write("rejected an invalid card draft from the UI");
+                break;
+
+            // A built card's code, for the assistant to change it (the page doesn't keep it).
+            case "getCardCode" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var codeId) && codeId.ValueKind == JsonValueKind.String:
+                var coded = _custom.All().FirstOrDefault(c => c.Id == codeId.GetString() && c.View == "app");
+                Post("cardCode", new { id = codeId.GetString(), code = coded?.Code, style = coded?.Style });
+                break;
+
+            // A built card keeps its own data. No answer: the page has it already.
+            case "saveCardData" when data.ValueKind == JsonValueKind.Object:
+                if (!(data.TryGetProperty("id", out var dataId) && dataId.ValueKind == JsonValueKind.String
+                      && data.TryGetProperty("data", out var cardData) && cardData.ValueKind == JsonValueKind.String
+                      && _custom.SaveData(dataId.GetString()!, cardData.GetString()!)))
+                    DebugLog.Write("rejected a built card's data from the UI");
+                break;
+
+            case "logCustom":
+                if (!CustomCardStore.TryParseLog(data, DateTime.Now, out var logId, out var logDay, out var logValue) || !_custom.Log(logId, logDay, logValue))
+                    DebugLog.Write("rejected an invalid custom card value from the UI");
+                Post("customCards", _custom.State(DateTime.Now));
+                break;
+
             case "locate": // the astrology card's "Use my location"
                 _settings.UseLocation = true;
                 SettingsStore.Save(_settings);
@@ -510,6 +579,6 @@ public partial class MainWindow
     [
         "saveSettings", "locate", "savePlan", "deletePlan", "saveSubscription", "deleteSubscription", "drink", "undoDrink", "saveHydration",
         "saveFood", "deleteFood", "saveEntry", "deleteEntry", "saveDietGoal", "saveFinanceItem", "deleteFinanceItem", "saveHolding",
-        "deleteHolding", "setFundPrice", "saveAssistant",
+        "deleteHolding", "setFundPrice", "saveAssistant", "saveCustomCard", "deleteCustomCard", "logCustom",
     ];
 }
