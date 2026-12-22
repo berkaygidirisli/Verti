@@ -53,8 +53,11 @@ kept); "The screen" below says which cards are on which page.
   main one, `.quiet`, `.icon`), `.text-input`, `.meter-track` with `.meter-fill` inside, `.list` (scrolls).
 - `style` holds only the card's own layout. Colors only as `var(--text)`, `var(--muted)`, `var(--accent)`,
   `var(--line)`, `var(--soft)`, `var(--track)`, `var(--meter)`; never a color of your own, no text under 14px.
-- The card must fit every size up to its largest. `<html>` carries `data-cols` and `data-blocks`, so write rules
-  like `[data-blocks="1"] .extra { display: none; }`. One block under the name is only about 100px high.
+- The card must fit every size up to its largest, and the owner can make it 1 × 1. `<html>` carries `data-cols`
+  and `data-blocks`. One block under the name is only about 100px high and one column about 190px wide: there is
+  room for one number and one button. So `style` always has rules for the small sizes, such as
+  `[data-blocks="1"] .extra { display: none; }` and `[data-cols="1"] .options { display: none; }`, that keep only
+  the card's main thing.
 - Use real `<button type="button">` elements with `addEventListener`; no inline handlers, no `eval`.
 - Keep it small and certain to work. If the result says the card failed, read the error, fix the code and call
   `my_card_build` again. To change a card you built, read it with `my_card_code` first.

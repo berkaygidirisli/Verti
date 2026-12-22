@@ -37,7 +37,8 @@ h3, p { margin: 0; }
 
 .btn { padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: transparent; cursor: pointer; font-size: 14px; font-weight: 500; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.btn.quiet { border-color: transparent; color: var(--muted); }
+/* A quiet button a card marks as chosen with .primary stays readable. */
+.btn.quiet:not(.primary) { border-color: transparent; color: var(--muted); }
 .btn.icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; flex: none; }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn:not(.primary, :disabled):is(:hover, .hovered) { background: var(--soft); }
