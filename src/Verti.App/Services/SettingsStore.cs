@@ -108,7 +108,7 @@ public sealed class AppSettings
     public uint AssistantHotkeyKey { get; set; } = 0x41; // A
     /// <summary>What language Whisper listens for: "auto", "en" or "tr".</summary>
     public string AssistantSpeech { get; set; } = "auto";
-    /// <summary>The wake word: "off", "jarvis" (openWakeWord's ready-made "Hey Jarvis") or "custom" (AssistantWakeModel, e.g. a trained "Hey Verti").</summary>
+    /// <summary>The wake word: "off", "verti" (the shipped "Hey Verti"), "jarvis" (openWakeWord's ready-made "Hey Jarvis") or "custom" (AssistantWakeModel).</summary>
     public string AssistantWake { get; set; } = "off";
     public string AssistantWakeModel { get; set; } = "";
     /// <summary>Replies are spoken by a Windows voice too.</summary>
@@ -118,9 +118,11 @@ public sealed class AppSettings
     /// <summary>The Piper voices by name: Turkish `fahrettin`, `fettah` or `dfki`; English `ryan`, `amy`, `lessac` or `alba`.</summary>
     public string AssistantVoiceTr { get; set; } = "fahrettin";
     public string AssistantVoiceEn { get; set; } = "ryan";
-    /// <summary>The AI model: "builtin" (downloaded Qwen3 4B), "file" (AssistantModelFile, a GGUF), "server" (OpenAI-compatible) or "claude".</summary>
-    public string AssistantBackend { get; set; } = "builtin";
-    public string AssistantModelFile { get; set; } = "";
+    /// <summary>
+    /// The AI model the owner connected: "none", "server" (OpenAI-compatible) or "claude". Verti runs no model itself
+    /// (it did until 2026-12-22: "builtin" or "file" in an older settings.json counts as "none").
+    /// </summary>
+    public string AssistantBackend { get; set; } = "none";
     /// <summary>An OpenAI-compatible API root (e.g. http://192.168.1.20:11434/v1) and the model name it knows.</summary>
     public string AssistantServerUrl { get; set; } = "";
     public string AssistantServerModel { get; set; } = "";

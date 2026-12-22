@@ -39,8 +39,7 @@ public partial class MainWindow
         voiceEngine = _settings.AssistantVoiceEngine,
         voiceTr = _settings.AssistantVoiceTr,
         voiceEn = _settings.AssistantVoiceEn,
-        backend = _settings.AssistantBackend,
-        modelFile = _settings.AssistantModelFile,
+        backend = _settings.AssistantBackend is "server" or "claude" ? _settings.AssistantBackend : "none",
         serverUrl = _settings.AssistantServerUrl,
         serverModel = _settings.AssistantServerModel,
         claudeModel = _settings.AssistantClaudeModel,
@@ -89,6 +88,14 @@ public partial class MainWindow
                 else DebugLog.Write("rejected an invalid assistant request from the UI");
                 return true;
 
+            case "assistantNewChat":
+                _assistant.NewChat();
+                return true;
+
+            case "getAssistantChat":
+                _assistant.SendChat();
+                return true;
+
             case "assistantResult":
                 if (Str(data, "id", 20) is { } id && data.TryGetProperty("result", out var result) && result.GetRawText() is { Length: <= 120_000 } json) // up to a built card's code (my_card_code)
                     _assistant.ToolResult(id, json);
@@ -129,19 +136,20 @@ public partial class MainWindow
                 }
                 return true;
 
-            case "pickAssistantModel":
+            case "assistantTest":
+                _assistant.Test();
+                return true;
+
             case "pickWakeModel":
             {
-                var model = type == "pickAssistantModel";
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = Strings.T(model ? "Choose an AI model file" : "Choose a wake word model"),
-                    Filter = model ? Strings.T("GGUF model") + "|*.gguf" : Strings.T("openWakeWord model") + "|*.onnx",
+                    Title = Strings.T("Choose a wake word model"),
+                    Filter = Strings.T("openWakeWord model") + "|*.onnx",
                     InitialDirectory = ModelFiles.Dir,
                 };
                 if (dialog.ShowDialog(this) != true) return true;
-                if (model) (_settings.AssistantModelFile, _settings.AssistantBackend) = (dialog.FileName, "file");
-                else (_settings.AssistantWakeModel, _settings.AssistantWake) = (dialog.FileName, "custom");
+                (_settings.AssistantWakeModel, _settings.AssistantWake) = (dialog.FileName, "custom");
                 SettingsStore.Save(_settings);
                 _assistant.UpdateWakeWord();
                 _assistant.SendModels();
@@ -163,12 +171,16 @@ public partial class MainWindow
                 if (Str(data, "voiceTr", 20) is { } voiceTr && ModelFiles.VoicesTr.Any(v => v.Id == $"voice-tr-{voiceTr}")) _settings.AssistantVoiceTr = voiceTr;
                 if (Str(data, "voiceEn", 20) is { } voiceEn && ModelFiles.VoicesEn.Any(v => v.Id == $"voice-en-{voiceEn}")) _settings.AssistantVoiceEn = voiceEn;
                 if (Str(data, "speech", 10) is "auto" or "en" or "tr") _settings.AssistantSpeech = Str(data, "speech", 10)!;
-                if (Str(data, "wake", 10) is ("off" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
+                if (Str(data, "wake", 10) is ("off" or "verti" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
                     _settings.AssistantWake = wake;
-                if (Str(data, "backend", 10) is ("builtin" or "file" or "server" or "claude") and var backend) _settings.AssistantBackend = backend;
-                // An address the owner types; only http(s), as it is where requests (and the key) go.
+                if (Str(data, "backend", 10) is ("none" or "server" or "claude") and var backend) _settings.AssistantBackend = backend;
+                // An address the owner types or a service picked from the list; only http(s), as it is where requests
+                // (and the key) go. The key was saved for the server it was typed for: another one must not get it.
                 if (Str(data, "serverUrl", 300)?.Trim() is { } url && (url.Length == 0 || Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https"))
+                {
+                    if (_settings.AssistantServerUrl.Length > 0 && !ApiKeys.SameServer(_settings.AssistantServerUrl, url)) ApiKeys.Set("openai", "");
                     _settings.AssistantServerUrl = url;
+                }
                 if (Str(data, "serverModel", 200)?.Trim() is { } serverModel) _settings.AssistantServerModel = serverModel;
                 if (Str(data, "claudeModel", 100)?.Trim() is { Length: > 0 } claudeModel && Regex.IsMatch(claudeModel, "^[a-z0-9.-]+$")) _settings.AssistantClaudeModel = claudeModel;
                 SettingsStore.Save(_settings);

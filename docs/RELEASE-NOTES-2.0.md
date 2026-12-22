@@ -32,8 +32,9 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 
 - Speak or type, in English or Turkish: add, change or remove to-dos, reminders, events, plans, water, diet entries,
   subscriptions and holdings; control music; turn pages. Win + Shift + A, the mic button, or a wake word.
-- Speech and the default AI model run on this PC. Another model file, an OpenAI-compatible server or the Claude API
-  can be used instead.
+- Speech is understood on this PC. The AI model is one you connect in Settings → Assistant: Claude, OpenAI, Google
+  Gemini, OpenRouter, Ollama or LM Studio, or any other server or agent that speaks the OpenAI API. Verti runs no AI
+  model itself.
 - Model downloads are pinned to exact files and checked (size and SHA-256) before use.
 
 ## Everywhere else
@@ -55,7 +56,7 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 
 ## Known limits
 
-- No "Hey Verti" wake word model yet (openWakeWord's "Hey Jarvis" or your own `.onnx`).
+- The "Hey Verti" wake word model was trained on synthetic speech only; how well it hears a real voice is unproven.
 - CPU, motherboard and drive temperatures need admin rights, which Verti doesn't ask for.
 - Funds have no price source: prices are typed.
 - A rare crash inside Windows' media library on closing a media session (seen twice) has no proven cause yet.

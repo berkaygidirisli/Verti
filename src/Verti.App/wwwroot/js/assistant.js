@@ -100,7 +100,18 @@ function onReply({ text }) {
 
 // ---------- Settings → Assistant ----------
 
-const BACKEND_ROWS = { file: 'assistantFileRow', server: 'assistantServerRow', claude: 'assistantClaudeRow' };
+// The ready-made services of "Connect to": each is an OpenAI-compatible address, so nobody has to type one. An
+// address that is none of these shows as "Another server or agent".
+const SERVICES = {
+  openai: 'https://api.openai.com/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  openrouter: 'https://openrouter.ai/api/v1',
+  ollama: 'http://localhost:11434/v1',
+  lmstudio: 'http://localhost:1234/v1',
+};
+const serviceOf = (url) => Object.keys(SERVICES).find((id) => SERVICES[id] === url.replace(/\/+$/, '')) ?? 'other';
+/** What "Connect to" shows for the settings: none, claude, a service or other. */
+const connection = (s) => (s.backend === 'server' ? serviceOf(s.serverUrl ?? '') : s.backend === 'claude' ? 'claude' : 'none');
 const size = (bytes) => (bytes >= 1e9 ? t('{0} GB', (bytes / 1e9).toFixed(1)) : t('{0} MB', Math.round(bytes / 1e6)));
 
 /** The assistant's part of the `settings` message. */
@@ -128,9 +139,13 @@ export function setAssistantSettings(s) {
   $('assistantVoiceEn').value = s.voiceEn ?? 'ryan';
   for (const row of document.querySelectorAll('[data-voice-row]')) row.hidden = $('assistantVoiceEngine').value !== 'piper';
   $('assistantWindowsVoiceNote').hidden = $('assistantVoiceEngine').value !== 'windows';
-  $('assistantBackend').value = s.backend;
-  for (const [backend, row] of Object.entries(BACKEND_ROWS)) $(row).hidden = s.backend !== backend;
-  $('assistantModelFile').textContent = s.modelFile || t('No file chosen');
+  if (connection(s) !== connection(shown ?? s) || s.serverModel !== shown?.serverModel || s.claudeModel !== shown?.claudeModel) setTestResult('');
+  shown = s;
+  $('assistantBackend').value = connection(s);
+  $('assistantNoneNote').hidden = connection(s) !== 'none';
+  $('assistantServerRow').hidden = s.backend !== 'server';
+  $('assistantClaudeRow').hidden = s.backend !== 'claude';
+  $('assistantTestRow').hidden = connection(s) === 'none';
   if (document.activeElement !== $('assistantServerUrl')) $('assistantServerUrl').value = s.serverUrl;
   if (document.activeElement !== $('assistantServerModel')) $('assistantServerModel').value = s.serverModel;
   if (document.activeElement !== $('assistantClaudeModel')) $('assistantClaudeModel').value = s.claudeModel;
@@ -167,6 +182,12 @@ function renderModels() {
 }
 
 const save = (patch) => bridge.send('saveAssistant', patch);
+
+let shown = null; // the settings the AI model fields show: a test's result is about them
+function setTestResult(text, testing = false) {
+  $('assistantTestResult').textContent = text;
+  $('assistantTest').disabled = testing;
+}
 
 export function initAssistant() {
   $('assistantMic').addEventListener('click', () => {
@@ -209,6 +230,15 @@ export function initAssistant() {
   bridge.on('assistantLevel', ({ level }) => {
     if ($('assistant').dataset.state === 'listening') $('assistantWave').style.setProperty('--level', Math.max(0, Math.min(1, Number(level) || 0)));
   });
+  // The conversation goes on from request to request (the host keeps it); "New chat" starts over.
+  bridge.on('assistantChat', ({ requests }) => { $('assistantNewChat').hidden = !(requests > 0); });
+  $('assistantNewChat').addEventListener('click', () => {
+    bridge.send('assistantNewChat');
+    startRequest('');
+    setStatus(t('New chat started.'));
+    $('assistantInput').focus();
+    stayOpen();
+  });
   bridge.on('assistantCall', onCall);
   bridge.on('assistantReply', onReply);
   bridge.on('assistantModels', (m) => {
@@ -236,12 +266,17 @@ export function initAssistant() {
   });
   $('pickWakeModel').addEventListener('click', () => bridge.send('pickWakeModel'));
   $('assistantBackend').addEventListener('change', (e) => {
-    if (e.target.value === 'file' && !settings.modelFile) {
-      e.target.value = settings.backend;
-      bridge.send('pickAssistantModel');
-    } else save({ backend: e.target.value });
+    const to = e.target.value;
+    if (to === 'none' || to === 'claude') save({ backend: to });
+    else if (to !== 'other') save({ backend: 'server', serverUrl: SERVICES[to], ...(serviceOf(settings.serverUrl ?? '') === to ? {} : { serverModel: '' }) });
+    // Another server: the address is the owner's to type; a service's address would show as that service again.
+    else save({ backend: 'server', ...(serviceOf(settings.serverUrl ?? '') === 'other' ? {} : { serverUrl: '', serverModel: '' }) });
   });
-  $('pickAssistantModel').addEventListener('click', () => bridge.send('pickAssistantModel'));
+  $('assistantTest').addEventListener('click', () => {
+    setTestResult(t('Testing…'), true);
+    bridge.send('assistantTest');
+  });
+  bridge.on('assistantTest', ({ ok, error }) => setTestResult(ok ? t('Connected. The model answered.') : error || t('Something went wrong with the assistant.')));
   for (const [id, key] of [['assistantServerUrl', 'serverUrl'], ['assistantServerModel', 'serverModel'], ['assistantClaudeModel', 'claudeModel']]) {
     $(id).addEventListener('change', (e) => save({ [key]: e.target.value.trim() }));
   }
@@ -266,5 +301,5 @@ export function initAssistant() {
     if (modifiers) bridge.send('setAssistantHotkey', { modifiers, key: Number($('assistantHotkeyKey').value) });
   });
   $('tab-assistant').hidden = !bridge.isHosted; // the models are the host's
-  if (bridge.isHosted) bridge.send('getAssistantModels');
+  if (bridge.isHosted) { bridge.send('getAssistantModels'); bridge.send('getAssistantChat'); }
 }

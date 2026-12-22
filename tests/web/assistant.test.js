@@ -7,7 +7,7 @@ import { renderMarkdown } from '/js/markdown.js';
 const once = () => tall() && english();
 const ASSISTANT = {
   on: true, hotkey: 'Win + Shift + A', hotkeyModifiers: 12, hotkeyKey: 0x41, speech: 'auto', wake: 'off', wakeModel: '', voice: true,
-  voiceEngine: 'piper', voiceTr: 'fahrettin', voiceEn: 'ryan', backend: 'builtin', modelFile: '', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
+  voiceEngine: 'piper', voiceTr: 'fahrettin', voiceEn: 'ryan', backend: 'none', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
 };
 const count = (type) => sent.filter((m) => m.type === type).length;
 /** Runs an action as the host asks for it, and returns what the page answered. */
@@ -86,6 +86,24 @@ test('Assistant: typing a request, the reply, an error', () => {
   eq([$('assistant').hidden, count('assistantCancel')], [true, cancels], 'closed while idle: nothing to cancel');
 }, once);
 
+test('Assistant: New chat shows while there is a conversation, and starts over', () => {
+  host('settings', { assistant: ASSISTANT });
+  host('assistantChat', { requests: 0 });
+  $('assistantMic').click();
+  ok($('assistantNewChat').hidden, 'nothing to forget: no button');
+  host('assistantHeard', { text: 'what is on today?' });
+  host('assistantReply', { text: 'The dentist at 14:00.' });
+  host('assistantChat', { requests: 1 });
+  ok(!$('assistantNewChat').hidden, 'shown after a request');
+  const before = count('assistantNewChat');
+  $('assistantNewChat').click();
+  eq(count('assistantNewChat'), before + 1, 'the host is told');
+  eq([$('assistantHeard').hidden, $('assistantReply').hidden, $('assistantStatus').textContent], [true, true, 'New chat started.'], 'the panel is cleared');
+  host('assistantChat', { requests: 0 });
+  ok($('assistantNewChat').hidden, 'gone again');
+  $('assistantClose').click();
+}, once);
+
 test('Assistant: to-do actions run through the card, with Undo', async () => {
   host('todos', { items: [{ id: 'a', text: 'Call mum', done: false }, { id: 'b', text: 'Buy bread', done: false }, { id: 'c', text: 'Buy milk', done: false }] });
   host('assistantHeard', { text: 'add eggs, then check off bread' });
@@ -151,7 +169,8 @@ test('Assistant: calendar, plans, water, subscriptions and pages', async () => {
 
 test('Assistant: Settings → Assistant sends what changes; keys go one way', () => {
   host('settings', { assistant: ASSISTANT });
-  ok($('assistantServerRow').hidden && $('assistantClaudeRow').hidden, 'built-in: no server fields');
+  ok($('assistantServerRow').hidden && $('assistantClaudeRow').hidden && $('assistantTestRow').hidden && !$('assistantNoneNote').hidden, 'not connected: no fields, a note');
+  eq($('assistantBackend').value, 'none', 'not connected');
   $('assistantBackend').value = 'claude';
   $('assistantBackend').dispatchEvent(new Event('change'));
   eq(lastSent('saveAssistant'), { backend: 'claude' }, 'backend');
@@ -163,34 +182,65 @@ test('Assistant: Settings → Assistant sends what changes; keys go one way', ()
   host('settings', { assistant: { ...ASSISTANT, backend: 'claude', keys: { openai: false, claude: true } } });
   ok(!$('claudeForgetKey').hidden && $('claudeKey').placeholder.startsWith('Saved'), 'saved key shown as saved');
 
-  const picks = count('pickAssistantModel');
-  $('assistantBackend').value = 'file';
-  $('assistantBackend').dispatchEvent(new Event('change'));
-  eq([count('pickAssistantModel'), $('assistantBackend').value], [picks + 1, 'claude'], 'a file is picked first');
+  // A ready-made service is an OpenAI-compatible address, filled in for the owner.
+  const pick = (value) => { $('assistantBackend').value = value; $('assistantBackend').dispatchEvent(new Event('change')); };
+  pick('openrouter');
+  eq(lastSent('saveAssistant'), { backend: 'server', serverUrl: 'https://openrouter.ai/api/v1', serverModel: '' }, 'a service: its address');
+  const openrouter = { ...ASSISTANT, backend: 'server', serverUrl: 'https://openrouter.ai/api/v1', serverModel: 'some/model' };
+  host('settings', { assistant: openrouter });
+  eq([$('assistantBackend').value, $('assistantServerRow').hidden, $('assistantClaudeRow').hidden, $('assistantTestRow').hidden, $('assistantNoneNote').hidden],
+    ['openrouter', false, true, false, true], 'shown as that service');
+  pick('openrouter');
+  eq(lastSent('saveAssistant'), { backend: 'server', serverUrl: 'https://openrouter.ai/api/v1' }, 'the same service again keeps the model name');
+  pick('other');
+  eq(lastSent('saveAssistant'), { backend: 'server', serverUrl: '', serverModel: '' }, 'another server: the address is typed');
+  host('settings', { assistant: { ...openrouter, serverUrl: 'http://192.168.1.20:11434/v1/' } });
+  eq($('assistantBackend').value, 'other', 'an own address is another server');
+  pick('other');
+  eq(lastSent('saveAssistant'), { backend: 'server' }, 'and keeps its address');
+  host('settings', { assistant: { ...openrouter, serverUrl: 'http://localhost:11434/v1/' } });
+  eq($('assistantBackend').value, 'ollama', 'a known address is its service');
+  pick('none');
+  eq(lastSent('saveAssistant'), { backend: 'none' }, 'disconnected');
+
+  // Test connection: the host tries the connected model and says how it went.
+  host('settings', { assistant: openrouter });
+  const tests = count('assistantTest');
+  $('assistantTest').click();
+  eq([count('assistantTest'), $('assistantTestResult').textContent, $('assistantTest').disabled], [tests + 1, 'Testing…', true], 'test asked for');
+  host('assistantTest', { ok: false, error: 'The server refused the API key.' });
+  eq([$('assistantTestResult').textContent, $('assistantTest').disabled], ['The server refused the API key.', false], 'why it failed');
+  $('assistantTest').click();
+  host('assistantTest', { ok: true, error: null });
+  eq($('assistantTestResult').textContent, 'Connected. The model answered.', 'it works');
+  host('settings', { assistant: { ...openrouter, keys: { openai: true, claude: false } } });
+  eq($('assistantTestResult').textContent, 'Connected. The model answered.', 'the result stays while the connection is the same');
+  host('settings', { assistant: { ...openrouter, serverModel: 'another/model' } });
+  eq($('assistantTestResult').textContent, '', 'another model: the result is gone');
 
   host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
-    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
+    { id: 'voice-tr-fahrettin', name: 'Turkish voice', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
   const states = () => [...$('assistantModels').children].map((li) => li.querySelector('.muted').textContent);
   eq(states(), ['190 MB · Downloaded', '2.5 GB · 50%'], 'downloads');
   ok(!$('assistantDownloadNow').hidden && $('assistantDownloadNow').disabled, 'download button waits');
   const stops = [...$('assistantModels').querySelectorAll('button')];
-  eq(stops.map((b) => b.getAttribute('aria-label')), ['Stop downloading AI model'], 'a stop button on the running download only');
+  eq(stops.map((b) => b.getAttribute('aria-label')), ['Stop downloading Turkish voice'], 'a stop button on the running download only');
   stops[0].click();
-  eq(lastSent('assistantStopDownload'), { id: 'llm' }, 'stop sent');
+  eq(lastSent('assistantStopDownload'), { id: 'voice-tr-fahrettin' }, 'stop sent');
   host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
-    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: false, stopped: true, received: 1.25e9, total: 2.5e9, error: null },
+    { id: 'voice-tr-fahrettin', name: 'Turkish voice', size: 2.5e9, have: false, downloading: false, stopped: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
   eq(states(), ['190 MB · Downloaded', '2.5 GB · Stopped (50%)'], 'stopped, kept');
   ok(!$('assistantDownloadNow').hidden && !$('assistantDownloadNow').disabled && !$('assistantModels').querySelector('button'), 'download now carries on');
   host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
-    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
+    { id: 'voice-tr-fahrettin', name: 'Turkish voice', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
   host('assistant', { state: 'downloading', error: null });
-  eq($('assistantStatus').textContent, 'Downloading AI model: 50%', 'progress in the panel');
+  eq($('assistantStatus').textContent, 'Downloading Turkish voice: 50%', 'progress in the panel');
   host('assistant', { state: 'idle', error: null });
   host('settings', { assistant: ASSISTANT });
 }, once);
