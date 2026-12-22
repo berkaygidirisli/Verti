@@ -14,6 +14,7 @@ import { dayKey } from './calendar.js';
 import { defineTools } from '../tools.js';
 import { BRAILLE, brailleFrame } from '../braille.js';
 import { mountBox, updateBox, unmountBox } from '../box.js';
+import { assistantModel } from '../assistant.js';
 import { registerCard, unregisterCard, refreshLayout, addCard, onAPage } from '../layout.js';
 
 const KEY = 'verti.custom';
@@ -584,6 +585,8 @@ function openBuild(old, { name, code, style, cols, blocks }) {
   $('buildTitle').textContent = old ? t('Change {0}', old.name) : t('New card');
   $('buildSave').textContent = old ? t('Save') : t('Add card');
   $('buildError').textContent = '';
+  const model = assistantModel();
+  $('buildModel').textContent = (model ? t('Written by {0}.', model) + ' ' : '') + t('A more capable model usually writes better cards. You can change it in Settings, under Assistant.');
   const card = document.createElement('article');
   card.className = 'card custom-card';
   const [w, h] = [Math.min(cols, 2), Math.min(blocks, 2)];

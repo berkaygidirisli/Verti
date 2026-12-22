@@ -577,6 +577,7 @@
       <label class="setting-row" for="assistantServerModel">Model name
         <input id="assistantServerModel" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="qwen3:8b">
       </label>
+      <p class="muted">Writing a new card is the hardest thing the assistant does. A more capable model writes better cards.</p>
       <label class="setting-row" for="openaiKey">API key
         <input id="openaiKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
       </label>
@@ -587,6 +588,7 @@
       <label class="setting-row" for="assistantClaudeModel">Model
         <input id="assistantClaudeModel" class="text-input" maxlength="100" autocomplete="off" spellcheck="false">
       </label>
+      <p class="muted">Writing a new card is the hardest thing the assistant does. A more capable model writes better cards.</p>
       <label class="setting-row" for="claudeKey">API key
         <input id="claudeKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
       </label>
@@ -804,7 +806,10 @@
   <form id="buildForm" novalidate>
     <h2 id="buildTitle">New card</h2>
     <div id="buildPreview" role="group" aria-label="Preview"></div>
-    <p class="muted build-note">The assistant wrote this card. It runs in a closed box: it cannot reach your files, the web or the rest of Verti.</p>
+    <div class="build-notes">
+      <p class="muted build-note">The assistant wrote this card. It runs in a closed box: it cannot reach your files, the web or the rest of Verti.</p>
+      <p class="muted build-note" id="buildModel"></p>
+    </div>
     <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off"></label>
     <p class="form-error" id="buildError" role="alert"></p>
     <div class="dialog-actions">
