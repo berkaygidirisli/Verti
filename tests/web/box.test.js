@@ -2,6 +2,7 @@
 // kit (kit/kit.js). The cards here are tests/web/card/: `timer`, a well-behaved sample, and `broken`, which tries
 // what a card must not be able to do and then fails. This server stands in for the host's address for cards.
 import { test, host, sent, lastSent, eq, ok, wait, tall, english, gridNow } from './harness.js';
+import { runTool, toolSpecs } from '/js/tools.js';
 
 const once = () => tall() && english();
 const APP = { id: 'timer', name: 'Focus timer', view: 'app', cols: 2, blocks: 2, version: '1', data: { day: new Date().toDateString(), count: 3 }, days: {} };
@@ -136,5 +137,55 @@ test('Built card: the kit gives it the theme, its size and saved data, the point
   host('paused', { active: false });
   p = await told((d) => !d.still && d.frames > frames);
   ok(p && !p.still, 'and to go on, and its pictures run');
+  none();
+}, once);
+
+// ---------- The assistant builds a card ----------
+
+const CODE = "export default function start(verti) { verti.root.textContent = 'six'; }";
+
+test('Assistant: my_card_build shows the card running in a preview; only the owner\'s button saves it', async () => {
+  none();
+  const spec = toolSpecs().find((s) => s.name === 'my_card_build');
+  ok(spec.description.length <= 1000 && JSON.stringify(spec.parameters).length <= 8000, 'the action fits what the host passes on');
+  const before = sent.filter((m) => m.type === 'saveCustomCard').length;
+  const out = await runTool('my_card_build', { name: 'Dice', code: CODE, style: '.a { color: var(--text); }', columns: 2, blocks: 1 });
+  ok(out.result?.includes?.('started without an error'), `the model is told how it went: ${JSON.stringify(out.result)}`);
+  eq(lastSent('previewCard'), { code: CODE, style: '.a { color: var(--text); }' }, 'the draft goes to the host, for the box');
+  const dialog = document.getElementById('buildDialog');
+  ok(dialog.open, 'the preview is open');
+  const f = dialog.querySelector('iframe.box');
+  eq([f.getAttribute('sandbox'), new URL(f.src, location.href).searchParams.get('card')], ['allow-scripts', 'preview'], 'the draft runs in a box');
+  eq([dialog.querySelector('#buildPreview h2').textContent, document.getElementById('buildForm').name.value], ['Dice', 'Dice'], 'its name');
+  eq(sent.filter((m) => m.type === 'saveCustomCard').length, before, 'nothing is saved by the assistant');
+  eq(out.undo, undefined, 'and nothing to undo');
+  // The owner renames it and presses the button.
+  const form = document.getElementById('buildForm');
+  form.name.value = 'My dice';
+  form.name.dispatchEvent(new Event('input', { bubbles: true }));
+  eq(dialog.querySelector('#buildPreview h2').textContent, 'My dice', 'the preview follows the name');
+  form.requestSubmit();
+  const saved = lastSent('saveCustomCard');
+  eq({ ...saved, id: 'x' }, { id: 'x', name: 'My dice', view: 'app', cols: 2, blocks: 1, code: CODE, style: '.a { color: var(--text); }' }, 'the card as the owner added it');
+  ok(/^[a-z0-9-]{1,40}$/.test(saved.id), 'with an id of its own');
+  await wait(50); // the dialog's close event
+  eq([dialog.open, dialog.querySelector('iframe')], [false, null], 'the preview is closed and its box gone');
+}, once);
+
+test('Assistant: a built card is rebuilt under its own id, another kind is refused, and a card\'s code comes from the host', async () => {
+  host('customCards', { items: [{ id: 'timer', name: 'Focus timer', view: 'app', cols: 2, blocks: 2, version: '1', data: null, days: {} },
+    { id: 'gym', name: 'Workout', view: 'streak', goal: null, unit: '', step: null, date: null, days: {} }] });
+  ok((await runTool('my_card_build', { change: 'Workout', code: CODE })).result.error.includes('my_card_make'), 'a recipe card is not rebuilt');
+  ok((await runTool('my_card_build', { code: CODE })).result.error.includes('name'), 'a new card needs a name');
+  ok((await runTool('my_card_code', { card: 'Workout' })).result.error, 'a recipe card has no code');
+  const asked = runTool('my_card_code', { card: 'Focus timer' });
+  await wait(0);
+  eq(lastSent('getCardCode'), { id: 'timer' }, 'the host is asked');
+  host('cardCode', { id: 'timer', code: 'old code', style: 'old style' });
+  eq((await asked).result, { name: 'Focus timer', columns: 2, blocks: 2, code: 'old code', style: 'old style' }, 'the code, for the model');
+  await runTool('my_card_build', { change: 'Focus timer', code: CODE });
+  eq(document.getElementById('buildSave').textContent, 'Save', 'a change, not a new card');
+  document.getElementById('buildForm').requestSubmit();
+  eq(lastSent('saveCustomCard'), { id: 'timer', name: 'Focus timer', view: 'app', cols: 2, blocks: 2, code: CODE, style: '' }, 'saved over the same card, at its size');
   none();
 }, once);

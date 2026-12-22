@@ -542,6 +542,22 @@ export function initCustom() {
   });
   $('customLogCancel').addEventListener('click', () => $('customLogDialog').close());
 
+  $('buildForm').name.addEventListener('input', (e) => { $('buildPreview').querySelector('h2').textContent = e.target.value; });
+  $('buildForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('buildForm').name.value.trim();
+    if (!name) return void ($('buildError').textContent = t('Give the card a name.'));
+    if (!building.old && items.length >= 50) return void ($('buildError').textContent = t('There is room for 50 custom cards.'));
+    const { old, code, style, cols, blocks } = building;
+    const recipe = { id: old?.id ?? crypto.randomUUID(), name, view: 'app', cols, blocks, code, style };
+    if (!old) adding = recipe.id;
+    send('saveCustomCard', recipe);
+    $('buildDialog').close();
+  });
+  $('buildCancel').addEventListener('click', () => $('buildDialog').close());
+  $('buildDialog').addEventListener('close', closeBuild);
+  if (bridge.isHosted) bridge.on('cardCode', (m) => { codeAsked.get(m?.id)?.(m); codeAsked.delete(m?.id); });
+
   if (bridge.isHosted) {
     bridge.on('customCards', show);
     bridge.on('commandOutput', (out) => {
@@ -552,6 +568,47 @@ export function initCustom() {
     });
   } else show(local());
 }
+
+// ---------- A card the assistant wrote: its preview, and the owner's button ----------
+// The code never comes near this page: the host keeps the draft and serves it to the preview's box (js/box.js).
+
+let building = null; // { old, code, style, cols, blocks, box }
+const TILE = [232, 168, 20]; // a tile's width and height and the gap between two, as cards are drawn for
+
+/** Opens the preview of a built card; resolves with how it went there: { started } or { failed: why }. */
+function openBuild(old, { name, code, style, cols, blocks }) {
+  if (building?.box) unmountBox(building.box);
+  bridge.send('previewCard', { code, style });
+  const f = $('buildForm');
+  f.name.value = name;
+  $('buildTitle').textContent = old ? t('Change {0}', old.name) : t('New card');
+  $('buildSave').textContent = old ? t('Save') : t('Add card');
+  $('buildError').textContent = '';
+  const card = document.createElement('article');
+  card.className = 'card custom-card';
+  const [w, h] = [Math.min(cols, 2), Math.min(blocks, 2)];
+  Object.assign(card.dataset, { view: 'app', cols: w, blocks: h });
+  Object.assign(card.style, { width: `${w * TILE[0] + (w - 1) * TILE[2]}px`, height: `${h * TILE[1] + (h - 1) * TILE[2]}px` });
+  card.innerHTML = '<header class="card-head"><h2></h2></header><div class="custom-body"></div>';
+  card.querySelector('h2').textContent = name;
+  $('buildPreview').replaceChildren(card);
+  if (!$('buildDialog').open) $('buildDialog').showModal();
+  // A two-column card is wider than the dialog: shown smaller, whole.
+  card.style.zoom = Math.min(1, ($('buildPreview').clientWidth - 32) / (w * TILE[0] + (w - 1) * TILE[2]));
+  const box = mountBox(card, card.querySelector('.custom-body'), { id: 'preview', name, version: String(Date.now()) }, null, () => true);
+  building = { old, code, style, cols, blocks, box };
+  return new Promise((done) => {
+    box.onState = (state, detail) => done(state === 'started' ? { started: true } : { failed: detail });
+    setTimeout(() => done({}), 6000); // still loading: the owner sees how it goes
+  });
+}
+function closeBuild() {
+  if (building?.box) unmountBox(building.box);
+  building = null;
+  $('buildPreview').replaceChildren();
+}
+
+const codeAsked = new Map(); // card id → the answer's resolver (`cardCode`)
 
 // ---------- The assistant's actions (js/tools.js) ----------
 // The cards' own buttons: + (progress), the tick (streak) and today's number (chart), each through `log`.
@@ -591,6 +648,47 @@ defineTools('custom', [
       const done = item.view === 'streak' ? t('{0}: done today', item.name)
         : item.view === 'chart' ? t('{0}: {1} today', item.name, amount(item, round(by))) : t('{0}: added {1}', item.name, amount(item, by ?? item.step));
       return { done, undo: () => log(item, before) };
+    },
+  },
+  {
+    name: 'my_card_build',
+    description: "Build a card that does something Verti has no card for (a timer, a dice roller, a counter, a small game, a tool), by writing it as code with the card kit (the guide's \"Building a card\" says how). Use this only when no kind of my_card_make fits. The card runs in a closed box: it cannot fetch from the web, read files or reach the rest of Verti, so never promise that. This opens a preview where the card runs; the owner reads it and presses the button, so say that the preview is open, not that the card is made. If the result says the card failed, fix the code and call this again.",
+    params: {
+      change: { type: 'string', maxLength: 40, description: 'To rebuild a card you built before: its name, as my_cards gives it (read its code with my_card_code first). Left out: a new card.' },
+      name: { type: 'string', maxLength: 40, description: "The card's name, short, in the owner's language (required for a new card)." },
+      code: { type: 'string', required: true, maxLength: 50000, description: 'card.js: a JavaScript module with export default function start(verti) { … }. No imports.' },
+      style: { type: 'string', maxLength: 20000, description: "card.css: the card's own layout rules. Colors only as var(--text), var(--muted), var(--accent), var(--line), var(--soft), var(--track), var(--meter)." },
+      columns: { type: 'integer', min: 1, max: 4, description: 'Its largest width in columns (default 2). It must also look right at every smaller size.' },
+      blocks: { type: 'integer', min: 1, max: 4, description: 'Its largest height in blocks (default 2).' },
+    },
+    run: async ({ change, name, code, style = '', columns, blocks }) => {
+      const old = change == null ? null : find(change);
+      if (change != null && !old) return { error: `There is no card named "${change}". The cards: ${items.map((i) => i.name).join(', ') || 'none'}.` };
+      if (old && old.view !== 'app') return { error: 'Only a card built with my_card_build can be rebuilt. Change other cards with my_card_make.' };
+      if (!old && !name) return { error: 'A new card needs a name.' };
+      if (!old && items.length >= 50) return { error: 'There is room for 50 custom cards.' };
+      if (!bridge.isHosted && !window.vertiCards) return { error: 'Cards can only be built inside Verti.' };
+      const how = await openBuild(old, { name: name ?? old.name, code, style, cols: columns ?? old?.cols ?? 2, blocks: blocks ?? old?.blocks ?? 2 });
+      if (how.failed) return { error: `The card failed in the preview: ${how.failed}. Fix the code and call my_card_build again.` };
+      return { result: `The preview is open${how.started ? ' and the card started without an error' : ''}. The owner looks at it and presses the button to ${old ? 'save the change' : 'add the card'}.` };
+    },
+  },
+  {
+    name: 'my_card_code',
+    description: 'The code and style of a card you built before (my_cards marks them builtByAssistant), to change it: read it here, then call my_card_build with change and the whole new code.',
+    params: { card: { type: 'string', required: true, maxLength: 40, description: "The card's name, as my_cards gives it." } },
+    run: async ({ card }) => {
+      const item = find(card);
+      if (!item) return { error: `There is no card named "${card}". The cards: ${items.map((i) => i.name).join(', ') || 'none'}.` };
+      if (item.view !== 'app') return { error: 'This card is not code: change it with my_card_make.' };
+      if (!bridge.isHosted) return { error: 'Cards can only be read inside Verti.' };
+      const got = await new Promise((done) => {
+        codeAsked.set(item.id, done);
+        bridge.send('getCardCode', { id: item.id });
+        setTimeout(() => done(null), 5000);
+      });
+      if (typeof got?.code !== 'string') return { error: "The card's code could not be read." };
+      return { result: { name: item.name, columns: item.cols, blocks: item.blocks, code: got.code, style: got.style ?? '' } };
     },
   },
   {

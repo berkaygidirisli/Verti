@@ -41,6 +41,7 @@ function stop(box, text, detail = '') {
   box.fail.hidden = false;
   box.fail.querySelector('p').textContent = text;
   box.fail.querySelector('small').textContent = detail;
+  box.onState?.('failed', detail || text);
 }
 
 /** Starts a box's card, or puts it away: a card runs while it is on a page (any page), never from the catalog. */
@@ -107,7 +108,7 @@ addEventListener('message', (e) => {
   if (!box || m?.verti !== 'card') return;
   if (m.type === 'hello' || m.type === 'width') box.width = Number(m.width) > 0 ? Number(m.width) : 0;
   if (m.type === 'hello') { box.hello = true; box.sent = ''; tell(box); }
-  if (m.type === 'started') { box.started = true; clearTimeout(box.timer); box.frame.classList.add('on'); }
+  if (m.type === 'started') { box.started = true; clearTimeout(box.timer); box.frame.classList.add('on'); box.onState?.('started'); }
   if (m.type === 'failed') stop(box, t('This card stopped.'), typeof m.message === 'string' ? m.message.slice(0, 200) : '');
   if (m.type === 'typing' && bridge.isHosted) bridge.send('keyboard', { active: m.on === true && document.activeElement === box.frame });
   // Its data: JSON text within the limit, and at most one save a second reaches the host (the last one wins).

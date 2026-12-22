@@ -1337,6 +1337,9 @@ body.editing .card-edit {
 .custom-preview { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 #customPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); }
 #customPreview .card { width: 232px; height: 168px; flex: none; zoom: 1; animation: none; }
+#buildPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); overflow: hidden; }
+#buildPreview .card { flex: none; animation: none; } /* its size and zoom: custom.js, the card's largest up to 2 × 2 */
+.build-note { font-size: 14px; }
 #customDelete { margin-right: auto; }
 /* A command card: what the command wrote, in the type a terminal has. A log keeps its newest lines in view (the
    older ones leave at the top); a picture is scaled to the card. Both by custom.js (fitScreen). */

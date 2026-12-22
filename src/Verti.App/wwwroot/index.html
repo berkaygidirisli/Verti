@@ -799,6 +799,21 @@
   </form>
 </dialog>
 
+<!-- A card the assistant wrote (custom.js, my_card_build): it runs in the preview's box; the owner names it and adds it. -->
+<dialog class="dialog custom-dialog" id="buildDialog" aria-labelledby="buildTitle">
+  <form id="buildForm" novalidate>
+    <h2 id="buildTitle">New card</h2>
+    <div id="buildPreview" role="group" aria-label="Preview"></div>
+    <p class="muted build-note">The assistant wrote this card. It runs in a closed box: it cannot reach your files, the web or the rest of Verti.</p>
+    <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off"></label>
+    <p class="form-error" id="buildError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="buildCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="buildSave">Add card</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Today's number of a chart card. -->
 <dialog class="dialog" id="customLogDialog" aria-labelledby="customLogTitle">
   <form id="customLogForm" novalidate>
