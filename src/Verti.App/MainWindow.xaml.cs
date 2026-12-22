@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DietStore _diet = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly CustomCardStore _custom = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _financeTimer = new() { Interval = TimeSpan.FromMinutes(5) };
@@ -555,6 +556,7 @@ public partial class MainWindow : Window
         bool Setting(string name) => changed.Contains("settings:" + name);
         if (changed.Contains("plans") || changed.Contains("milestones")) Post("plans", new { items = _plans.All() });
         if (changed.Contains("subscriptions")) Post("subscriptions", _subscriptions.State());
+        if (changed.Contains("custom_cards") || changed.Contains("custom_values")) Post("customCards", _custom.State(DateTime.Now));
         if (changed.Contains("drinks") || Setting(nameof(AppSettings.HydrationTarget)) || Setting(nameof(AppSettings.HydrationSizes)) || Setting(nameof(AppSettings.HydrationRemind)))
             Post("hydration", _hydration.State(_settings, DateTime.Now));
         if (changed.Contains("foods") || changed.Contains("diet_entries") || changed.Any(c => c.StartsWith("settings:Diet")))
@@ -609,6 +611,7 @@ public partial class MainWindow : Window
         _hydration.Dispose();
         _diet.Dispose();
         _subscriptions.Dispose();
+        _custom.Dispose();
         _music.Dispose();
         _finance.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);

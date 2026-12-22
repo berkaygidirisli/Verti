@@ -812,6 +812,99 @@ public sealed class SubscriptionTests : IDisposable
     }
 }
 
+public sealed class CustomCardTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+    }
+
+    [Fact]
+    public void AcceptsOnlyAValidRecipe()
+    {
+        CustomCard? Parse(string json) => CustomCardStore.TryParse(JsonDocument.Parse(json).RootElement, out var c) ? c : null;
+        Assert.Equal(new CustomCard("a-1", "Reading", "progress", 20, "pages", 5, ""),
+            Parse("""{"id":"a-1","name":" Reading ","view":"progress","goal":20,"unit":"pages","step":5,"date":"2027-01-01"}"""));
+        Assert.Equal(new CustomCard("a", "Trip", "countdown", 0, "", 0, "2027-01-14"), Parse("""{"id":"a","name":"Trip","view":"countdown","date":"2027-01-14","goal":9}"""));
+        Assert.NotNull(Parse("""{"id":"a","name":"Workout","view":"streak"}"""));
+        Assert.NotNull(Parse("""{"id":"a","name":"Running","view":"chart","unit":"km"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"html","code":"<script>"}"""));          // only Verti's views
+        Assert.Null(Parse("""{"id":"A b","name":"X","view":"streak"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"  ","view":"streak"}"""));
+        Assert.Null(Parse($$"""{"id":"a","name":"{{new string('x', 41)}}","view":"streak"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"progress","goal":0,"step":1}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"progress","goal":10}"""));              // no step
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"progress","goal":"10","step":1}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"chart","unit":"a unit too long"}"""));
+        Assert.Null(Parse("""{"id":"a","name":"X","view":"countdown","date":"14/01/2027"}"""));
+        Assert.Null(Parse("""[]"""));
+    }
+
+    [Fact]
+    public void KeepsANumberADayAndDropsThemWithTheCard()
+    {
+        using var store = new CustomCardStore(_db);
+        var now = new DateTime(2026, 12, 15, 10, 0, 0);
+        Assert.True(store.Save(new("a", "Reading", "progress", 20, "pages", 5, "")));
+        Assert.True(store.Log("a", now.Date, 5));
+        Assert.True(store.Log("a", now.Date, 12.5));              // the day's number is replaced
+        Assert.True(store.Log("a", now.Date.AddDays(-1), 20));
+        Assert.False(store.Log("gone", now.Date, 1));             // no such card
+        string State() => JsonSerializer.Serialize(store.State(now));
+        Assert.Contains("\"days\":{\"2026-12-15\":12.5,\"2026-12-14\":20}", State());
+        Assert.True(store.Log("a", now.Date, 0));                 // 0 takes the day away
+        Assert.Contains("\"days\":{\"2026-12-14\":20}", State());
+        Assert.True(store.Save(new("a", "Books", "progress", 30, "pages", 10, "")));
+        Assert.Equal(("Books", 30), (store.All().Single().Name, store.All().Single().Goal));
+        store.Delete("a");
+        Assert.True(store.Save(new("a", "Again", "streak", 0, "", 0, "")));
+        Assert.Contains("\"days\":{}", State());                 // the old card's days did not come back
+    }
+
+    [Fact]
+    public void AcceptsOnlyAValidDayAndNumber()
+    {
+        var today = new DateTime(2026, 12, 15, 23, 0, 0);
+        bool Ok(string json) => CustomCardStore.TryParseLog(JsonDocument.Parse(json).RootElement, today, out _, out _, out _);
+        Assert.True(Ok("""{"id":"a","date":"2026-12-15","value":3.5}"""));
+        Assert.True(Ok("""{"id":"a","date":"2026-12-01","value":0}"""));
+        Assert.False(Ok("""{"id":"a","date":"2026-12-16","value":1}"""));   // tomorrow
+        Assert.False(Ok("""{"id":"a","date":"2025-01-01","value":1}"""));   // too long ago
+        Assert.False(Ok("""{"id":"a","date":"2026-12-15","value":-1}"""));
+        Assert.False(Ok("""{"id":"a","date":"2026-12-15","value":"1"}"""));
+        Assert.False(Ok("""{"id":"a","date":"2026-12-15"}"""));
+        Assert.False(Ok("""{"id":"","date":"2026-12-15","value":1}"""));
+    }
+
+    [Fact]
+    public void ARowThatIsNotARecipeIsLeftOut()
+    {
+        using var store = new CustomCardStore(_db);
+        store.Save(new("a", "Workout", "streak", 0, "", 0, ""));
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_db}")) // as sync from another device writes
+        {
+            db.Open();
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT INTO custom_cards (id, name, view, goal) VALUES ('b', 'Bad', 'script', 'x'); INSERT INTO custom_values VALUES ('a', 'someday', 'x')";
+            cmd.ExecuteNonQuery();
+        }
+        Assert.Equal("a", store.All().Single().Id);
+        Assert.Contains("\"days\":{}", JsonSerializer.Serialize(store.State(new DateTime(2026, 12, 15))));
+    }
+
+    [Fact]
+    public void StopsAtFiftyCards()
+    {
+        using var store = new CustomCardStore(_db);
+        for (var i = 0; i < CustomCardStore.MaxCards; i++) Assert.True(store.Save(new($"c{i}", "Card", "streak", 0, "", 0, "")));
+        Assert.False(store.Save(new("one-more", "Card", "streak", 0, "", 0, "")));
+        Assert.True(store.Save(new("c0", "Renamed", "streak", 0, "", 0, "")));
+    }
+}
+
 public sealed class TodoReminderTests : IDisposable
 {
     private readonly string _db = Path.Combine(Path.GetTempPath(), $"verti-test-{Guid.NewGuid():N}.db");
@@ -1125,12 +1218,13 @@ public sealed class DeviceSyncTests : IDisposable
         public readonly HydrationStore Water;
         public readonly FinanceStore Finance;
         public readonly DietStore Diet;
+        public readonly CustomCardStore Custom;
         private bool _synced;
 
         public Device(string id, string path)
         {
             Id = id;
-            (Plans, Subs, Water, Finance, Diet) = (new(path), new(path), new(path), new(path), new(path));
+            (Plans, Subs, Water, Finance, Diet, Custom) = (new(path), new(path), new(path), new(path), new(path), new(path));
             Db = new($"Data Source={path}");
             Db.Open();
         }
@@ -1149,7 +1243,7 @@ public sealed class DeviceSyncTests : IDisposable
 
         public void Dispose()
         {
-            Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose();
+            Db.Dispose(); Plans.Dispose(); Subs.Dispose(); Water.Dispose(); Finance.Dispose(); Diet.Dispose(); Custom.Dispose();
         }
     }
 
@@ -1275,6 +1369,26 @@ public sealed class DeviceSyncTests : IDisposable
         pc.Sync(4000, laptop);
         laptop.Sync(5000, pc);
         Assert.Empty(laptop.Settings.CustomThemes);
+    }
+
+    [Fact]
+    public void CustomCardsAndTheirDaysCarry()
+    {
+        using var pc = new Device("a", _pc);
+        using var laptop = new Device("b", _laptop);
+        pc.Custom.Save(new CustomCard("c1", "Reading", "progress", 20, "pages", 5, ""));
+        pc.Custom.Log("c1", new DateTime(2026, 12, 14), 12);
+        pc.Sync(1000);
+        var changed = laptop.Sync(2000, pc);
+        Assert.Contains("custom_cards", changed);
+        Assert.Contains("custom_values", changed);
+        Assert.Equal("Reading", laptop.Custom.All().Single().Name);
+        Assert.Contains("\"2026-12-14\":12", JsonSerializer.Serialize(laptop.Custom.State(new DateTime(2026, 12, 15))));
+
+        pc.Custom.Delete("c1");
+        pc.Sync(3000, laptop);
+        laptop.Sync(4000, pc);
+        Assert.Empty(laptop.Custom.All());
     }
 
     [Fact]

@@ -32,6 +32,7 @@ public partial class MainWindow
                 Post("settings", SettingsMessage());
                 Post("mode", new { edit = _editMode, attach = AttachForUi });
                 SendStats();
+                Post("customCards", _custom.State(DateTime.Now)); // before the layout, which places them
                 Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
                 Post("google", _google.State());
                 _google.SyncNow();
@@ -332,6 +333,27 @@ public partial class MainWindow
                 Post("subscriptions", _subscriptions.State());
                 break;
 
+            case "getCustomCards":
+                Post("customCards", _custom.State(DateTime.Now));
+                break;
+
+            case "saveCustomCard":
+                if (!CustomCardStore.TryParse(data, out var custom) || !_custom.Save(custom)) DebugLog.Write("rejected an invalid custom card from the UI");
+                Post("customCards", _custom.State(DateTime.Now));
+                break;
+
+            case "deleteCustomCard" when data.ValueKind == JsonValueKind.Object:
+                if (data.TryGetProperty("id", out var customId) && customId.ValueKind == JsonValueKind.String)
+                    _custom.Delete(customId.GetString()!);
+                Post("customCards", _custom.State(DateTime.Now));
+                break;
+
+            case "logCustom":
+                if (!CustomCardStore.TryParseLog(data, DateTime.Now, out var logId, out var logDay, out var logValue) || !_custom.Log(logId, logDay, logValue))
+                    DebugLog.Write("rejected an invalid custom card value from the UI");
+                Post("customCards", _custom.State(DateTime.Now));
+                break;
+
             case "locate": // the astrology card's "Use my location"
                 _settings.UseLocation = true;
                 SettingsStore.Save(_settings);
@@ -510,6 +532,6 @@ public partial class MainWindow
     [
         "saveSettings", "locate", "savePlan", "deletePlan", "saveSubscription", "deleteSubscription", "drink", "undoDrink", "saveHydration",
         "saveFood", "deleteFood", "saveEntry", "deleteEntry", "saveDietGoal", "saveFinanceItem", "deleteFinanceItem", "saveHolding",
-        "deleteHolding", "setFundPrice", "saveAssistant",
+        "deleteHolding", "setFundPrice", "saveAssistant", "saveCustomCard", "deleteCustomCard", "logCustom",
     ];
 }
