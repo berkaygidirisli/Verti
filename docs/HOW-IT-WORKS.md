@@ -335,6 +335,7 @@ All under `src/Verti.App/`.
 | `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`, and `WriteSafely`: writes a temp file, flushes it to the disk, then swaps it in, so a crash mid-save never leaves an empty file. |
 | `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. `EventStore.TakeDueReminders` and `TodoStore.TakeDueReminders` give the one-minute timer the event and to-do reminders that are due and not yet shown. |
 | `HydrationStore.cs` | The `drinks` table (one row per drink, local time), today and this week's totals for the `hydration` message, the goal's checks (kept in settings.json), and `ReminderDue`: `MainWindow` asks it every minute and shows the tray icon's notification. |
+| `CustomCardStore.cs` | The owner's own cards: `custom_cards` (a recipe each: name, view and what the view needs; checked by `TryParse`, at most 50) and `custom_values` (one number per card and day). `State` is the `customCards` message: every recipe with its days of the last 400. Both tables carry between devices. |
 | `SubscriptionStore.cs` | The `subscriptions` table (price in cents), the `subscriptions` message, `Next` (the next renewal from the first payment and the period) and `TakeDueReminders`, which the same one-minute timer asks for the renewals of today and tomorrow not yet reminded of. |
 | `FinanceStore.cs` | The finance card's tables (`finance_items`, `finance_holdings`, `finance_prices`: one price per item and day) and the checks on what the page sends. |
 | `DietStore.cs` | The diet card's tables (`foods`, `diet_entries`: each entry keeps the values it was saved with) and the checks on what the page sends. |
@@ -397,7 +398,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/places.js` | The city search (Open-Meteo, only the typed text is sent) of the astrology card and the setup. |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/youtube-frame.js` | YouTube's embedded player as a frame driven with `postMessage` (commands out, state and events in). Verti doesn't load YouTube's own player script, which would run inside Verti's page with everything the page may do. |
-| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
+| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `custom` (the owner's own cards: four views drawn from a recipe, the "New card" form, registered with `layout.js`'s `registerCard` when their recipes arrive), `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
 
 **How a widget is written.** Each one exports an `init…()` that finds its elements by id, adds event listeners,
 subscribes with `bridge.on(…)` and asks the host for its data. Drawing is plain DOM work: build elements with
