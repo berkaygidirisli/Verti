@@ -179,6 +179,7 @@ public sealed class AssistantService : IDisposable
     {
         var key = _settings.AssistantOn ? _settings.AssistantWake switch
         {
+            "verti" => ModelFiles.HeyVerti,
             "jarvis" => ModelFiles.PathOf(ModelFiles.Jarvis),
             "custom" when File.Exists(_settings.AssistantWakeModel) => _settings.AssistantWakeModel,
             _ => "",
@@ -446,7 +447,7 @@ public sealed class AssistantService : IDisposable
     public IEnumerable<ModelFile> Needed()
     {
         yield return ModelFiles.Whisper;
-        if (_settings.AssistantWake is "jarvis" or "custom") { yield return ModelFiles.Melspec; yield return ModelFiles.Embedding; }
+        if (_settings.AssistantWake is "verti" or "jarvis" or "custom") { yield return ModelFiles.Melspec; yield return ModelFiles.Embedding; }
         if (_settings.AssistantWake == "jarvis") yield return ModelFiles.Jarvis;
         foreach (var voice in Voices()) yield return voice;
     }

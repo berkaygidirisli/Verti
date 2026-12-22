@@ -163,7 +163,7 @@ public partial class MainWindow
                 if (Str(data, "voiceTr", 20) is { } voiceTr && ModelFiles.VoicesTr.Any(v => v.Id == $"voice-tr-{voiceTr}")) _settings.AssistantVoiceTr = voiceTr;
                 if (Str(data, "voiceEn", 20) is { } voiceEn && ModelFiles.VoicesEn.Any(v => v.Id == $"voice-en-{voiceEn}")) _settings.AssistantVoiceEn = voiceEn;
                 if (Str(data, "speech", 10) is "auto" or "en" or "tr") _settings.AssistantSpeech = Str(data, "speech", 10)!;
-                if (Str(data, "wake", 10) is ("off" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
+                if (Str(data, "wake", 10) is ("off" or "verti" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
                     _settings.AssistantWake = wake;
                 if (Str(data, "backend", 10) is ("none" or "server" or "claude") and var backend) _settings.AssistantBackend = backend;
                 // An address the owner types or a service picked from the list; only http(s), as it is where requests

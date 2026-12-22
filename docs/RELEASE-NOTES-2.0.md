@@ -56,7 +56,7 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 
 ## Known limits
 
-- No "Hey Verti" wake word model yet (openWakeWord's "Hey Jarvis" or your own `.onnx`).
+- The "Hey Verti" wake word model was trained on synthetic speech only; how well it hears a real voice is unproven.
 - CPU, motherboard and drive temperatures need admin rights, which Verti doesn't ask for.
 - Funds have no price source: prices are typed.
 - A rare crash inside Windows' media library on closing a media session (seen twice) has no proven cause yet.

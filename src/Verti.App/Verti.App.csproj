@@ -97,6 +97,8 @@
     <!-- What the assistant's AI model is told about Verti (its system prompt). -->
     <!-- Only the guide: Windows takes assistant\ and Assistant\ for one folder, so a wildcard ships the C# sources too. -->
     <Content Include="assistant\GUIDE.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The "Hey Verti" wake word model. -->
+    <Content Include="Assets\hey_verti.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

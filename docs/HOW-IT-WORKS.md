@@ -599,6 +599,6 @@ Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or
 
 Whisper loads while the owner speaks (or as soon as the text field gets focus); it and the voice stay loaded for 10 minutes after a request, then are unloaded to free memory.
 
-The wake word: openWakeWord has no "Hey Verti" model. Settings offers its ready-made "Hey Jarvis", or a `.onnx` file
-trained with openWakeWord's training notebook.
+The wake word: Settings offers "Hey Verti" (Verti's own model, `Assets/hey_verti.onnx`, trained with openWakeWord's
+training on synthetic speech), openWakeWord's ready-made "Hey Jarvis", or a `.onnx` file of your own.
 
