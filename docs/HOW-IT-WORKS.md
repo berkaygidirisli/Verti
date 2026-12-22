@@ -597,6 +597,16 @@ Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or
    keeps the `undo`s for the Undo button. Up to 6 rounds, then the model answers.
 5. **Reply.** `assistantReply` shows the answer (Markdown) and, with "Speak the replies" on, `Voice` reads it in its own language: a Piper voice (Turkish or English, about 65 MB each, downloaded on first use) or a Windows voice.
 
+**The conversation goes on.** A request is sent to the model with the requests and answers before it
+(`Assistant/Conversation.cs`), so "move it to Friday" or a short answer to the assistant's question is understood.
+`Agent.Converse` returns a request's own turns (the owner's words, the actions and their results, the final answer)
+and `AssistantService.Ask` adds them once the answer stands; a cancelled or failed request is not remembered. The
+conversation is kept in `%AppData%\Verti\assistant-chat.json`, so it goes on after a restart, until the panel's
+"New chat" (`assistantNewChat`), which shows while there is something to forget (`assistantChat { requests }`).
+It is kept short, as all of it goes with every request: the newest 12 requests, 24,000 characters in all, a long
+action result cut to 2,000; the oldest requests fall off whole. Each remembered request carries its time, and
+`GUIDE.md` tells the model that old results may be out of date and to look again before changing anything.
+
 Whisper loads while the owner speaks (or as soon as the text field gets focus); it and the voice stay loaded for 10 minutes after a request, then are unloaded to free memory.
 
 The wake word: Settings offers "Hey Verti" (Verti's own model, `Assets/hey_verti.onnx`, trained with openWakeWord's

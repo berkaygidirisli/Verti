@@ -1030,7 +1030,9 @@ body.no-anim .assistant-mic.active::after, body.paused .assistant-mic.active::af
 body.no-anim .assistant { animation: none; }
 .assistant-head { display: flex; align-items: center; gap: 10px; }
 .assistant-head .icon-btn { width: 32px; height: 32px; border-radius: 10px; margin-left: auto; flex: none; }
-.assistant-status { color: var(--muted); font-size: 14px; }
+.assistant-head #assistantNewChat { margin-left: auto; flex: none; }
+.assistant-head #assistantNewChat:not([hidden]) + .icon-btn { margin-left: 0; }
+.assistant-status { color: var(--muted); font-size: 14px; min-width: 0; }
 .assistant[data-state="listening"] { border-color: var(--accent); }
 /* The bars: while it listens they follow the microphone (--level, 0..1, from assistantLevel); while it gets what was
    said, thinks or downloads they ripple; idle they go. Only transform moves. */

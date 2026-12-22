@@ -22,6 +22,7 @@ public sealed class AssistantService : IDisposable
     private readonly Dictionary<string, (long Received, long Total, string? Error)> _progress = [];
     private readonly HashSet<string> _stopped = []; // stopped by the owner: not fetched ahead again until asked for
     private readonly Dictionary<string, TaskCompletionSource<string>> _calls = [];
+    private readonly Conversation _chat;
     private readonly System.Windows.Threading.DispatcherTimer _idle = new() { Interval = TimeSpan.FromMinutes(1) };
     private WakeWord? _wake;
     private string _wakeKey = "";
@@ -34,9 +35,10 @@ public sealed class AssistantService : IDisposable
     private int _listen; // counts the requests to listen and the cancels: a download that ends looks whether it is still wanted
 
     /// <summary>`post` sends a message to the page; `onUi` runs work on the UI thread (microphone events come from NAudio's).</summary>
-    public AssistantService(AppSettings settings, Action<string, object?> post, Action<Action> onUi)
+    public AssistantService(AppSettings settings, Action<string, object?> post, Action<Action> onUi, Conversation? chat = null)
     {
         _settings = settings;
+        _chat = chat ?? new Conversation(Conversation.DefaultPath);
         _post = post;
         _onUi = onUi;
         _downloads = new ModelDownloader((f, received, total) => onUi(() =>
@@ -233,8 +235,13 @@ public sealed class AssistantService : IDisposable
         {
             var model = GetModelReady();
             if (model is null) return; // the reason is shown already
-            var answer = await Task.Run(() => Agent.Run(model, SystemPrompt(context), text, tools, RunTool, work.Token), work.Token);
+            // What was said before goes with it, so a request can follow the last one. Read here, on the UI thread,
+            // where the conversation also changes.
+            var (asked, before) = (DateTime.Now, _chat.Turns.ToArray());
+            var (answer, exchange) = await Task.Run(() => Agent.Converse(model, SystemPrompt(context), before, text, tools, RunTool, work.Token), work.Token);
             if (work.IsCancellationRequested) return;
+            _chat.Add(exchange, asked); // only a request that got its answer: a cancelled or failed one is not remembered
+            SendChat();
             if (answer.Length == 0) answer = Strings.T("Done.");
             SetState("idle");
             _post("assistantReply", new { text = answer });
@@ -253,6 +260,17 @@ public sealed class AssistantService : IDisposable
         }
         finally { _lastUse = DateTime.Now; }
     }
+
+    /// <summary>A new chat (the panel's button): what runs stops, and the next request starts with nothing before it.</summary>
+    public void NewChat()
+    {
+        Cancel();
+        _chat.Clear();
+        SendChat();
+    }
+
+    /// <summary>Tells the page how many requests the conversation holds (0 = a new chat).</summary>
+    public void SendChat() => _post("assistantChat", new { requests = _chat.Count });
 
     /// <summary>Stops whatever runs: a recording, a request, the voice.</summary>
     public void Cancel()

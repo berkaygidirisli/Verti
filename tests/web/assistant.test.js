@@ -86,6 +86,24 @@ test('Assistant: typing a request, the reply, an error', () => {
   eq([$('assistant').hidden, count('assistantCancel')], [true, cancels], 'closed while idle: nothing to cancel');
 }, once);
 
+test('Assistant: New chat shows while there is a conversation, and starts over', () => {
+  host('settings', { assistant: ASSISTANT });
+  host('assistantChat', { requests: 0 });
+  $('assistantMic').click();
+  ok($('assistantNewChat').hidden, 'nothing to forget: no button');
+  host('assistantHeard', { text: 'what is on today?' });
+  host('assistantReply', { text: 'The dentist at 14:00.' });
+  host('assistantChat', { requests: 1 });
+  ok(!$('assistantNewChat').hidden, 'shown after a request');
+  const before = count('assistantNewChat');
+  $('assistantNewChat').click();
+  eq(count('assistantNewChat'), before + 1, 'the host is told');
+  eq([$('assistantHeard').hidden, $('assistantReply').hidden, $('assistantStatus').textContent], [true, true, 'New chat started.'], 'the panel is cleared');
+  host('assistantChat', { requests: 0 });
+  ok($('assistantNewChat').hidden, 'gone again');
+  $('assistantClose').click();
+}, once);
+
 test('Assistant: to-do actions run through the card, with Undo', async () => {
   host('todos', { items: [{ id: 'a', text: 'Call mum', done: false }, { id: 'b', text: 'Buy bread', done: false }, { id: 'c', text: 'Buy milk', done: false }] });
   host('assistantHeard', { text: 'add eggs, then check off bread' });
