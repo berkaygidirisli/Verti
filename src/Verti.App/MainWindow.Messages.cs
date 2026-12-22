@@ -338,7 +338,9 @@ public partial class MainWindow
                 break;
 
             case "saveCustomCard":
-                if (!CustomCardStore.TryParse(data, out var custom) || !_custom.Save(custom)) DebugLog.Write("rejected an invalid custom card from the UI");
+                var customOld = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var savedId) && savedId.ValueKind == JsonValueKind.String
+                    ? _custom.All().FirstOrDefault(c => c.Id == savedId.GetString()) : null;
+                if (!CustomCardStore.TryParse(data, out var custom, customOld) || !_custom.Save(custom)) DebugLog.Write("rejected an invalid custom card from the UI");
                 Post("customCards", _custom.State(DateTime.Now));
                 RunCommands();
                 break;
@@ -370,6 +372,14 @@ public partial class MainWindow
 
             case "runCommand" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var runId) && runId.ValueKind == JsonValueKind.String:
                 _commands.Restart(runId.GetString()!);
+                break;
+
+            // A built card keeps its own data. No answer: the page has it already.
+            case "saveCardData" when data.ValueKind == JsonValueKind.Object:
+                if (!(data.TryGetProperty("id", out var dataId) && dataId.ValueKind == JsonValueKind.String
+                      && data.TryGetProperty("data", out var cardData) && cardData.ValueKind == JsonValueKind.String
+                      && _custom.SaveData(dataId.GetString()!, cardData.GetString()!)))
+                    DebugLog.Write("rejected a built card's data from the UI");
                 break;
 
             case "logCustom":

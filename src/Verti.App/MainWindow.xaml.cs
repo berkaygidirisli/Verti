@@ -453,6 +453,7 @@ public partial class MainWindow : Window
         core.ProcessFailed += OnPageProcessFailed;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
         core.AddWebResourceRequestedFilter(MusicLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter(CardBox.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
         await SetBootScriptAsync();
         core.Navigate("https://verti.local/index.html");

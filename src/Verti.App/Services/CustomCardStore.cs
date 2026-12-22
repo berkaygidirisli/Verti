@@ -14,9 +14,12 @@ namespace Verti.Services;
 /// card of up to `Cols` × `Blocks`. A command only runs once the owner allowed it on this PC (CustomCardStore.Allow).
 /// animation: one of Verti's own braille animations (CustomCardStore.Animations), named in `Fit`, drawn by the page
 /// on a card of up to `Cols` × `Blocks`; nothing runs for it.
+/// app is the one kind that is code: a card the assistant built, `Code` (a JavaScript module) and `Style` (CSS). It
+/// never runs in Verti's page: the host serves the two as files (CardBox) and the page shows them in a sandboxed
+/// frame, on a card of up to `Cols` × `Blocks`.
 /// </summary>
 public sealed record CustomCard(string Id, string Name, string View, double Goal, string Unit, double Step, string Date,
-    string Command = "", int Every = 0, string Fit = "", int Cols = 0, int Blocks = 0);
+    string Command = "", int Every = 0, string Fit = "", int Cols = 0, int Blocks = 0, string Code = "", string Style = "");
 
 /// <summary>
 /// The owner's custom cards in %AppData%\Verti\verti.db, in the order they were made, and their own data: one number
@@ -25,12 +28,16 @@ public sealed record CustomCard(string Id, string Name, string View, double Goal
 /// </summary>
 public sealed class CustomCardStore : IDisposable
 {
-    public static readonly string[] Views = ["progress", "streak", "chart", "countdown", "terminal", "animation"];
+    public static readonly string[] Views = ["progress", "streak", "chart", "countdown", "terminal", "animation", "app"];
     /// <summary>The braille animations the page can draw (js/braille.js, in its order).</summary>
     public static readonly string[] Animations = ["braille", "orbit", "breathe", "snake", "fillsweep", "diagswipe", "scan", "pulse", "cascade",
         "columns", "scanline", "checkerboard", "rain", "sparkle", "waverows", "helix", "braillewave", "dna"];
     public const int MaxCommand = 2000;
     public const int MaxCards = 50;
+    public const int MaxCode = 200_000;
+    public const int MaxStyle = 50_000;
+    /// <summary>What a built card may keep for itself (JSON text).</summary>
+    public const int MaxData = 100_000;
     public const double MaxValue = 1_000_000_000;
 
     private readonly SqliteConnection _db;
@@ -55,25 +62,31 @@ public sealed class CustomCardStore : IDisposable
               value REAL NOT NULL,
               PRIMARY KEY (card, day)
             );
+            -- What a built card (view app) keeps for itself: JSON text. shortcut: not carried between devices yet.
+            CREATE TABLE IF NOT EXISTS custom_data (
+              card TEXT PRIMARY KEY,
+              data TEXT NOT NULL
+            );
             """);
         // The command card's columns. `allowed` is the command line the owner allowed on this PC: it is not carried
         // to other devices, and a command that differs from it doesn't run. They may be NULL: a device with an older Verti
         // sends rows without them.
         foreach (var (column, definition) in new[] { ("command", "TEXT DEFAULT ''"), ("every", "INTEGER DEFAULT 0"), ("fit", "TEXT DEFAULT ''"),
-                     ("cols", "INTEGER DEFAULT 0"), ("blocks", "INTEGER DEFAULT 0"), ("allowed", "TEXT DEFAULT ''") })
+                     ("cols", "INTEGER DEFAULT 0"), ("blocks", "INTEGER DEFAULT 0"), ("allowed", "TEXT DEFAULT ''"),
+                     ("code", "TEXT DEFAULT ''"), ("style", "TEXT DEFAULT ''") })
             SqliteSchema.AddColumn(_db, "custom_cards", column, definition);
     }
 
     public List<CustomCard> All()
     {
         using var cmd = _db.CreateCommand();
-        cmd.CommandText = "SELECT id, name, view, goal, unit, step, date, command, every, fit, cols, blocks FROM custom_cards ORDER BY rowid";
+        cmd.CommandText = "SELECT id, name, view, goal, unit, step, date, command, every, fit, cols, blocks, code, style FROM custom_cards ORDER BY rowid";
         using var r = cmd.ExecuteReader();
         var list = new List<CustomCard>();
         while (r.Read() && list.Count < MaxCards)
         {
             var card = new CustomCard(Text(r, 0), Text(r, 1), Text(r, 2), Number(r, 3), Text(r, 4), Number(r, 5), Text(r, 6),
-                Text(r, 7), Whole(r, 8), Text(r, 9), Whole(r, 10), Whole(r, 11));
+                Text(r, 7), Whole(r, 8), Text(r, 9), Whole(r, 10), Whole(r, 11), Text(r, 12), Text(r, 13));
             if (Valid(card)) list.Add(card);
         }
         return list;
@@ -84,13 +97,13 @@ public sealed class CustomCardStore : IDisposable
     {
         if (All().Count(x => x.Id != c.Id) >= MaxCards) return false;
         Exec("""
-            INSERT INTO custom_cards (id, name, view, goal, unit, step, date, command, every, fit, cols, blocks)
-            VALUES ($id, $name, $view, $goal, $unit, $step, $date, $command, $every, $fit, $cols, $blocks)
+            INSERT INTO custom_cards (id, name, view, goal, unit, step, date, command, every, fit, cols, blocks, code, style)
+            VALUES ($id, $name, $view, $goal, $unit, $step, $date, $command, $every, $fit, $cols, $blocks, $code, $style)
             ON CONFLICT(id) DO UPDATE SET name = excluded.name, view = excluded.view, goal = excluded.goal, unit = excluded.unit,
               step = excluded.step, date = excluded.date, command = excluded.command, every = excluded.every, fit = excluded.fit,
-              cols = excluded.cols, blocks = excluded.blocks
+              cols = excluded.cols, blocks = excluded.blocks, code = excluded.code, style = excluded.style
             """, ("$id", c.Id), ("$name", c.Name), ("$view", c.View), ("$goal", c.Goal), ("$unit", c.Unit), ("$step", c.Step), ("$date", c.Date),
-            ("$command", c.Command), ("$every", c.Every), ("$fit", c.Fit), ("$cols", c.Cols), ("$blocks", c.Blocks));
+            ("$command", c.Command), ("$every", c.Every), ("$fit", c.Fit), ("$cols", c.Cols), ("$blocks", c.Blocks), ("$code", c.Code), ("$style", c.Style));
         return true;
     }
 
@@ -122,8 +135,38 @@ public sealed class CustomCardStore : IDisposable
     public void Delete(string id)
     {
         Exec("DELETE FROM custom_values WHERE card = $id", ("$id", id));
+        Exec("DELETE FROM custom_data WHERE card = $id", ("$id", id));
         Exec("DELETE FROM custom_cards WHERE id = $id", ("$id", id));
     }
+
+    /// <summary>
+    /// A built card keeps its own data: `json`, JSON text of up to MaxData characters. False for anything else, or
+    /// for a card that isn't a built one. The card's code wrote this, so it is only ever stored and handed back to
+    /// that card.
+    /// </summary>
+    public bool SaveData(string card, string json)
+    {
+        if (json.Length > MaxData || All().All(c => c.Id != card || c.View != "app")) return false;
+        try { using var _ = JsonDocument.Parse(json); }
+        catch (JsonException) { return false; }
+        Exec("INSERT INTO custom_data (card, data) VALUES ($card, $data) ON CONFLICT(card) DO UPDATE SET data = excluded.data", ("$card", card), ("$data", json));
+        return true;
+    }
+
+    /// <summary>A built card's kept data as JSON, or null.</summary>
+    private JsonElement? Data(string card)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "SELECT data FROM custom_data WHERE card = $card";
+        cmd.Parameters.AddWithValue("$card", card);
+        if (cmd.ExecuteScalar() is not string text || text.Length > MaxData) return null;
+        try { using var doc = JsonDocument.Parse(text); return doc.RootElement.Clone(); }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>What a card's code is known by: it changes when the code or style does, so the page starts the card afresh.</summary>
+    public static string Version(CustomCard c) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(c.Code + "\0" + c.Style)))[..12].ToLowerInvariant();
 
     /// <summary>A card's number for a day; 0 takes the day's row away. False for a card that isn't there.</summary>
     public bool Log(string card, DateTime day, double value)
@@ -165,12 +208,18 @@ public sealed class CustomCardStore : IDisposable
                 id = c.Id, name = c.Name, view = c.View, goal = c.Goal, unit = c.Unit, step = c.Step, date = c.Date,
                 command = c.Command, every = c.Every, fit = c.Fit, cols = c.Cols, blocks = c.Blocks, allowed = allowed.Contains(c.Id),
                 days = days.GetValueOrDefault(c.Id) ?? [],
+                // A built card: never its code (the page doesn't run it; CardBox serves it to the card's frame).
+                version = c.View == "app" ? Version(c) : null,
+                data = c.View == "app" ? Data(c.Id) : null,
             }),
         };
     }
 
-    /// <summary>Validates a saveCustomCard message. The UI makes the ids. Fields the view doesn't use are dropped.</summary>
-    public static bool TryParse(JsonElement data, out CustomCard card)
+    /// <summary>
+    /// Validates a saveCustomCard message. The UI makes the ids. Fields the view doesn't use are dropped. A built card
+    /// saved without `code` (renamed or resized in the form) keeps the code and style of `old`, the card as it is.
+    /// </summary>
+    public static bool TryParse(JsonElement data, out CustomCard card, CustomCard? old = null)
     {
         card = null!;
         if (data.ValueKind != JsonValueKind.Object) return false;
@@ -182,6 +231,11 @@ public sealed class CustomCardStore : IDisposable
             made = made with { Command = Str(data, "command").Trim(), Every = Int(data, "every"), Fit = Str(data, "fit"), Cols = Int(data, "cols"), Blocks = Int(data, "blocks") };
         if (view == "animation")
             made = made with { Fit = Str(data, "fit"), Cols = Int(data, "cols"), Blocks = Int(data, "blocks") };
+        if (view == "app")
+        {
+            var kept = old?.View == "app" && !data.TryGetProperty("code", out _);
+            made = made with { Cols = Int(data, "cols"), Blocks = Int(data, "blocks"), Code = kept ? old!.Code : Str(data, "code"), Style = kept ? old!.Style : Str(data, "style") };
+        }
         if (!Valid(made)) return false;
         card = made;
         return true;
@@ -208,6 +262,7 @@ public sealed class CustomCardStore : IDisposable
             "terminal" => c.Command.Length is > 0 and <= MaxCommand && c.Command == c.Command.Trim() && !c.Command.Any(char.IsControl)
                 && c.Every is 0 or (>= 2 and <= 86_400) && c.Fit is "log" or "art" && c.Cols is >= 1 and <= 4 && c.Blocks is >= 1 and <= 4,
             "animation" => Animations.Contains(c.Fit) && c.Cols is >= 1 and <= 4 && c.Blocks is >= 1 and <= 4,
+            "app" => c.Code.Length is > 0 and <= MaxCode && c.Style.Length <= MaxStyle && c.Cols is >= 1 and <= 4 && c.Blocks is >= 1 and <= 4,
             _ => false,
         };
 

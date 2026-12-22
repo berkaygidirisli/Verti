@@ -87,6 +87,14 @@ public partial class MainWindow
     {
         if (e.Request.Uri.StartsWith(MusicLibrary.Origin, StringComparison.OrdinalIgnoreCase)) { OnMusicRequested(e); return; }
         var env = Web.CoreWebView2.Environment;
+        // A built card's box and files (CardBox): the kit from Verti's own folder, the card's code from the store.
+        if (e.Request.Uri.StartsWith(CardBox.Origin, StringComparison.OrdinalIgnoreCase))
+        {
+            var file = CardBox.Answer(e.Request.Uri, Path.Combine(AppContext.BaseDirectory, "wwwroot"), id => _custom.All().FirstOrDefault(c => c.Id == id && c.View == "app"));
+            e.Response = file is null ? env.CreateWebResourceResponse(null, 404, "Not Found", CardBox.Headers("text/plain"))
+                : env.CreateWebResourceResponse(new MemoryStream(file.Value.Body), 200, "OK", CardBox.Headers(file.Value.Type));
+            return;
+        }
         var photo = new Uri(e.Request.Uri).AbsolutePath == "/background"
             ? _background is { } bg && File.Exists(bg.Path) ? (bg.Path, PhotoLibrary.TypeOf(bg.Path) ?? "image/jpeg") : null // Windows may keep the wallpaper without an extension
             : PhotoLibrary.Resolve(e.Request.Uri, _settings.PhotoFolders);

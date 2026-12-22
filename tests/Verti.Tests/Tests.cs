@@ -333,6 +333,8 @@ public sealed class TypingTests
     [InlineData("https://verti.local/index.html", true)]
     [InlineData("https://VERTI.local/", true)]
     [InlineData("https://www.youtube.com/embed/x", false)]
+    [InlineData("https://cards.verti.local/kit/box.html?card=x", false)] // a built card's frame is not the page
+    [InlineData("about:srcdoc", false)]
     [InlineData("https://verti.local.evil.example/", false)]
     [InlineData("http://verti.local/index.html", false)]
     [InlineData("", false)]
@@ -935,6 +937,104 @@ public sealed class CustomCardTests : IDisposable
         store.Save(card);
         Assert.Empty(store.Allowed()); // nothing to allow, nothing to run
         Assert.False(store.Allow("a", ""));
+    }
+
+    [Fact]
+    public void ABuiltCardIsCodeTheHostKeepsAndThePageNeverGets()
+    {
+        const string ok = """{"id":"timer","name":"Timer","view":"app","cols":2,"blocks":2,"code":"export default () => {}","style":".a{}","command":"calc"}""";
+        Assert.True(Parses(ok, out var card));
+        Assert.Equal(("export default () => {}", ".a{}", 2, 2, ""), (card.Code, card.Style, card.Cols, card.Blocks, card.Command));
+        Assert.False(Parses(ok.Replace("export default () => {}", ""), out _)); // a new one needs its code
+        Assert.False(Parses(ok.Replace("export default () => {}", new string('x', CustomCardStore.MaxCode + 1)), out _));
+        Assert.False(Parses(ok.Replace(".a{}", new string('x', CustomCardStore.MaxStyle + 1)), out _));
+        Assert.False(Parses(ok.Replace("\"blocks\":2", "\"blocks\":5"), out _));
+        // Another view takes no code along.
+        Assert.True(Parses("""{"id":"s","name":"S","view":"streak","code":"alert(1)"}""", out var streak));
+        Assert.Equal("", streak.Code);
+
+        using var store = new CustomCardStore(_db);
+        store.Save(card);
+        // Renamed and resized by the form, which has no code to send: the code stays. Not for a card of another kind.
+        var renamed = JsonDocument.Parse("""{"id":"timer","name":"Pomodoro","view":"app","cols":3,"blocks":1}""").RootElement;
+        Assert.False(CustomCardStore.TryParse(renamed, out _));
+        Assert.False(CustomCardStore.TryParse(renamed, out _, streak));
+        Assert.True(CustomCardStore.TryParse(renamed, out var kept, card));
+        Assert.Equal(("Pomodoro", 3, 1, card.Code, card.Style), (kept.Name, kept.Cols, kept.Blocks, kept.Code, kept.Style));
+        store.Save(kept);
+        Assert.Equal(CustomCardStore.Version(card), CustomCardStore.Version(kept));
+        Assert.NotEqual(CustomCardStore.Version(card), CustomCardStore.Version(card with { Code = "export default () => 1" }));
+
+        // The page is told the card's version and what it kept, never its code.
+        var state = JsonSerializer.Serialize(store.State(DateTime.Now));
+        Assert.Contains(CustomCardStore.Version(card), state);
+        Assert.DoesNotContain("export default", state);
+        Assert.Empty(store.Allowed()); // nothing of it runs on the PC
+    }
+
+    [Fact]
+    public void ABuiltCardKeepsItsOwnDataAsJsonWithinALimit()
+    {
+        using var store = new CustomCardStore(_db);
+        store.Save(new CustomCard("timer", "Timer", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: "export default () => {}"));
+        store.Save(new CustomCard("read", "Reading", "streak", 0, "", 0, ""));
+        Assert.True(store.SaveData("timer", """{"count":3,"note":"<b>"}"""));
+        Assert.Contains("\"count\":3", JsonSerializer.Serialize(store.State(DateTime.Now)));
+        Assert.False(store.SaveData("timer", "{not json"));
+        Assert.False(store.SaveData("timer", "\"" + new string('x', CustomCardStore.MaxData) + "\""));
+        Assert.False(store.SaveData("read", "{}")); // not a built card
+        Assert.False(store.SaveData("nobody", "{}"));
+        Assert.Contains("\"count\":3", JsonSerializer.Serialize(store.State(DateTime.Now))); // the refused ones changed nothing
+        store.Delete("timer");
+        store.Save(new CustomCard("timer", "Timer", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: "export default () => {}"));
+        Assert.DoesNotContain("count", JsonSerializer.Serialize(store.State(DateTime.Now))); // its data went with it
+    }
+
+    /// <summary>The page's folder in the repository (the tests run from tests/Verti.Tests/bin/…).</summary>
+    private static string Wwwroot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "src", "Verti.App", "wwwroot"))) dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "src", "Verti.App", "wwwroot");
+    }
+
+    [Fact]
+    public void TheHostServesABuiltCardItsBoxItsKitAndItsOwnFilesAndNothingElse()
+    {
+        var card = new CustomCard("timer", "Timer", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: "export default () => {}", Style: ".a{}");
+        var streak = new CustomCard("read", "Reading", "streak", 0, "", 0, "");
+        (byte[] Body, string Type)? Get(string path) => CardBox.Answer(path, Wwwroot(), id => id == "timer" ? card : id == "read" ? streak : null);
+        string? Text(string path) => Get(path) is { } file ? System.Text.Encoding.UTF8.GetString(file.Body) : null;
+
+        Assert.Equal("export default () => {}", Text("https://cards.verti.local/card/timer/card.js?v=1"));
+        Assert.Equal(".a{}", Text("https://cards.verti.local/card/timer/card.css"));
+        Assert.StartsWith("text/javascript", Get("https://cards.verti.local/card/timer/card.js")!.Value.Type);
+        Assert.Contains("id=\"card\"", Text("https://cards.verti.local/kit/box.html?card=timer&at=1"));
+        Assert.NotNull(Get("https://cards.verti.local/kit/kit.js"));
+        Assert.NotNull(Get("https://cards.verti.local/kit/kit.css"));
+        Assert.NotNull(Get("https://cards.verti.local/fonts/fonts.css"));
+        Assert.Equal("font/woff2", Get("https://cards.verti.local/fonts/inter-latin.woff2")!.Value.Type);
+
+        foreach (var no in new[]
+                 {
+                     "https://cards.verti.local/card/read/card.js", // not a built card
+                     "https://cards.verti.local/card/nobody/card.js",
+                     "https://cards.verti.local/card/timer/other.js",
+                     "https://cards.verti.local/card/timer/../../index.html",
+                     "https://cards.verti.local/index.html", "https://cards.verti.local/js/app.js", "https://cards.verti.local/i18n/tr.json", // Verti's own page
+                     "https://cards.verti.local/kit/../index.html", "https://cards.verti.local/kit/%2e%2e/index.html", "https://cards.verti.local/fonts/..%2Findex.html",
+                     "https://cards.verti.local/fonts/OFL.txt", "https://cards.verti.local/", "https://verti.local/kit/kit.js", "https://cards.verti.local.evil.example/kit/kit.js",
+                 })
+            Assert.Null(Get(no));
+
+        // The box's policy is the same in the file and in the header, and lets nothing in or out but the card's own files.
+        Assert.Contains($"content=\"{CardBox.Policy}\"", Text("https://cards.verti.local/kit/box.html"));
+        Assert.Contains("default-src 'none'", CardBox.Policy);
+        Assert.DoesNotContain("connect-src", CardBox.Policy);
+        Assert.DoesNotContain("unsafe", CardBox.Policy);
+        Assert.Contains("Content-Security-Policy: " + CardBox.Policy, CardBox.Headers("text/html; charset=utf-8"));
+        Assert.DoesNotContain("Content-Security-Policy", CardBox.Headers("text/css"));
+        Assert.Contains("X-Content-Type-Options: nosniff", CardBox.Headers("text/css"));
     }
 
     [Fact]
