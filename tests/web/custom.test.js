@@ -20,6 +20,7 @@ const RECIPES = [
   { id: 'trip', name: 'Holiday', view: 'countdown', goal: null, unit: '', step: null, date: day(38), days: {} },
 ];
 const TERM = { id: 'log', name: 'Server log', view: 'terminal', goal: null, unit: '', step: null, date: null, command: 'ping -t 10.0.0.2', every: 0, fit: 'log', cols: 2, blocks: 2, allowed: false, days: {} };
+const ANIM = { id: 'rain', name: 'Rain', view: 'animation', goal: null, unit: '', step: null, date: null, command: '', every: 0, fit: 'rain', cols: 2, blocks: 2, allowed: false, days: {} };
 const add = (id, size) => document.querySelector(`.catalog-size[data-widget="custom-${id}"]${size ? `[data-size="${size}"]` : ''}`).click();
 const none = () => host('customCards', { items: [] });
 
@@ -154,6 +155,7 @@ test('Custom cards: each size is filled, with nothing out of the card or cut off
     { ...RECIPES[2], days: days([[0, 1078.45], [-3, 1079], [-10, 1080.5]]) },
     { ...RECIPES[3], date: day(-1234) },
     { ...TERM, allowed: true }, // a log longer than any card
+    ANIM,
   ];
   host('customCards', { items: long });
   const cols = Number(getComputedStyle(document.querySelector('.grid')).getPropertyValue('--cols'));
@@ -262,5 +264,67 @@ test('Command card: the form sends the command recipe; the assistant can only fi
   $('customCancel').click();
   ok((await runTool('my_card_make', { change: 'nope', goal: 1 })).result.error, 'a card that is not there');
   ok((await runTool('my_card_make', { name: 'X' })).result.error && !$('customDialog').open, 'a new card without a kind');
+  none();
+}, once);
+
+// ---------- Animation cards ----------
+
+test('Animation card: braille dots fill the card and move; no command is involved, and it stands still with animations off', async () => {
+  host('customCards', { items: [ANIM] });
+  room();
+  const count = sent.length;
+  add('rain', '2x2');
+  await wait(150);
+  const pre = card('rain').querySelector('.term pre');
+  const lines = pre.textContent.split('\n');
+  ok(lines.length >= 4 && lines[0].length >= 10 && lines.every((l) => l.length === lines[0].length && /^[\u2800-\u28ff]+$/.test(l)), `a field of braille characters: ${lines.length} × ${lines[0].length}`);
+  ok(/[\u2801-\u28ff]/.test(pre.textContent), 'some dots are lit');
+  const box = pre.parentElement.getBoundingClientRect();
+  const drawn = pre.getBoundingClientRect();
+  ok(Math.abs(drawn.height - box.height) < 2 && Math.abs(drawn.width - box.width) < 2, `it fills its room: ${Math.round(drawn.width)}×${Math.round(drawn.height)} of ${Math.round(box.width)}×${Math.round(box.height)}`);
+  ok(card('rain').querySelector('.term').getAttribute('aria-label') === (english() ? 'Rain animation' : 'Yağmur animasyonu'), 'named for a screen reader');
+  ok(!sent.slice(count).some((m) => ['allowCommand', 'runCommand'].includes(m.type)) && !(lastSent('showCommands')?.ids ?? []).includes('rain'), 'a command was asked for');
+
+  const before = pre.textContent;
+  await wait(350);
+  ok(pre.textContent !== before, 'it moves');
+  document.body.classList.add('no-anim');
+  await wait(150);
+  const held = pre.textContent;
+  await wait(350);
+  eq(pre.textContent, held, 'still while animations are off');
+  document.body.classList.remove('no-anim');
+  document.body.classList.add('paused');
+  await wait(150);
+  const paused = pre.textContent;
+  await wait(350);
+  eq(pre.textContent, paused, 'still while a fullscreen app runs');
+  document.body.classList.remove('paused');
+  none();
+});
+
+test('Animation card: every style draws, the form sends its recipe, and the assistant fills the form in', async () => {
+  none();
+  const { BRAILLE, brailleFrame } = await import('/js/braille.js');
+  eq(BRAILLE.length, 18, 'styles');
+  for (const style of BRAILLE) {
+    const frames = [0, 7, 23].map((tick) => brailleFrame(style, 40 + tick, 24, 8));
+    ok(frames.every((f) => f.split('\n').length === 8 && /[\u2801-\u28ff]/.test(f)), `${style}: dots in every picture`);
+    ok(new Set(frames).size > 1, `${style}: it moves`);
+  }
+  const { runTool } = await import('/js/tools.js');
+  const f = $('customForm');
+  const count = sent.length;
+  const made = await runTool('my_card_make', { name: 'Helix', kind: 'animation', animation: 'helix' });
+  ok(!made.result.error && $('customDialog').open, 'the form opens');
+  eq([f.name.value, f.anim.value, f.anim.options.length], ['Helix', 'helix', 18], 'filled in');
+  ok(f.command.closest('[data-for]').hidden && !f.cols.closest('[data-for]').hidden, 'the animation and size fields, not the command');
+  await wait(150);
+  ok(/[\u2801-\u28ff]/.test($('customPreview').textContent), 'the preview shows it');
+  ok(!sent.slice(count).some((m) => m.type === 'saveCustomCard'), 'the assistant saved a card by itself');
+  f.cols.value = '4';
+  f.blocks.value = '3';
+  f.requestSubmit(); // the owner's press
+  eq({ ...lastSent('saveCustomCard'), id: '' }, { id: '', name: 'Helix', view: 'animation', fit: 'helix', cols: 4, blocks: 3 }, 'recipe');
   none();
 }, once);

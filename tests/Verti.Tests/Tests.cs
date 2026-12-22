@@ -924,6 +924,20 @@ public sealed class CustomCardTests : IDisposable
     }
 
     [Fact]
+    public void AnAnimationCardNamesOneOfVertisAnimationsAndTakesNoCommand()
+    {
+        const string ok = """{"id":"a","name":"Rain","view":"animation","fit":"rain","cols":4,"blocks":4,"command":"calc"}""";
+        Assert.True(Parses(ok, out var card));
+        Assert.Equal(("rain", 4, 4, ""), (card.Fit, card.Cols, card.Blocks, card.Command));
+        Assert.False(Parses(ok.Replace("\"fit\":\"rain\"", "\"fit\":\"<b>\""), out _)); // not one of the names
+        Assert.False(Parses(ok.Replace("\"blocks\":4", "\"blocks\":5"), out _));
+        using var store = new CustomCardStore(_db);
+        store.Save(card);
+        Assert.Empty(store.Allowed()); // nothing to allow, nothing to run
+        Assert.False(store.Allow("a", ""));
+    }
+
+    [Fact]
     public void ACommandRunsOnlyAsTheOwnerAllowedIt()
     {
         using var store = new CustomCardStore(_db);

@@ -1350,4 +1350,7 @@ body.editing .card-edit {
 .term-ask code { flex: 0 1 auto; min-height: 20px; align-self: stretch; overflow: hidden; padding: 6px 8px; border-radius: 8px; background: var(--bg); font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; overflow-wrap: anywhere; }
 .term-ask .btn { flex: none; margin-top: auto; }
 .card[data-blocks="1"] .term-ask p { display: none; } /* one block: the command and the button */
+/* An animation card: braille characters, as many as fill the card (custom.js counts them from one's size). */
+.term.anim { justify-content: center; align-items: center; }
+.term.anim pre { font-size: 20px; line-height: 1; white-space: pre; overflow-wrap: normal; }
 .term-input { font-family: Consolas, 'Cascadia Mono', monospace; }

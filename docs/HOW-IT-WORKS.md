@@ -399,7 +399,7 @@ All under `src/Verti.App/wwwroot/`.
 | `js/places.js` | The city search (Open-Meteo, only the typed text is sent) of the astrology card and the setup. |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/youtube-frame.js` | YouTube's embedded player as a frame driven with `postMessage` (commands out, state and events in). Verti doesn't load YouTube's own player script, which would run inside Verti's page with everything the page may do. |
-| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `custom` (the owner's own cards: four views drawn from a recipe, the "New card" form, registered with `layout.js`'s `registerCard` when their recipes arrive), `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
+| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `custom` (the owner's own cards: views drawn from a recipe, among them a command's output and the braille animations of `js/braille.js`, which the page draws itself, the "New card" form, registered with `layout.js`'s `registerCard` when their recipes arrive), `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
 
 **How a widget is written.** Each one exports an `init…()` that finds its elements by id, adds event listeners,
 subscribes with `bridge.on(…)` and asks the host for its data. Drawing is plain DOM work: build elements with

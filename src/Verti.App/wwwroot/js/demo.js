@@ -94,6 +94,7 @@ if (query.has('demo') && !window.chrome?.webview) {
     { id: 'demo-weight', name: say('Weight', 'Kilo'), view: 'chart', unit: 'kg', days: Object.fromEntries([[0, 78.4], [2, 78.9], [5, 79.1], [8, 79.6], [12, 79.4], [16, 80.2], [21, 80.5], [27, 81]].map(([n, v]) => [ago(n), v])) },
     { id: 'demo-holiday', name: say('Holiday', 'Tatil'), view: 'countdown', date: ago(-38), days: {} },
     { id: 'demo-cat', name: say('Cat', 'Kedi'), view: 'terminal', command: 'type cat.txt', every: 0, fit: 'art', cols: 2, blocks: 2, allowed: true, days: {} },
+    { id: 'demo-rain', name: say('Rain', 'Yağmur'), view: 'animation', fit: 'rain', cols: 2, blocks: 2, days: {} },
     { id: 'demo-log', name: say('Server log', 'Sunucu günlüğü'), view: 'terminal', command: 'ssh home tail -f /var/log/syslog', every: 0, fit: 'log', cols: 2, blocks: 2, allowed: false, days: {} },
   ];
   const customCards = () => post('customCards', { items: custom });

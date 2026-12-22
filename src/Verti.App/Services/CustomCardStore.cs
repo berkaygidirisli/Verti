@@ -12,6 +12,8 @@ namespace Verti.Services;
 /// are 0 or empty. terminal: the output of `Command`, a command line the owner typed or allowed, run again `Every`
 /// seconds after it ends (0: once, kept running), shown as a log or as a picture that shrinks to fit (`Fit`), on a
 /// card of up to `Cols` × `Blocks`. A command only runs once the owner allowed it on this PC (CustomCardStore.Allow).
+/// animation: one of Verti's own braille animations (CustomCardStore.Animations), named in `Fit`, drawn by the page
+/// on a card of up to `Cols` × `Blocks`; nothing runs for it.
 /// </summary>
 public sealed record CustomCard(string Id, string Name, string View, double Goal, string Unit, double Step, string Date,
     string Command = "", int Every = 0, string Fit = "", int Cols = 0, int Blocks = 0);
@@ -23,7 +25,10 @@ public sealed record CustomCard(string Id, string Name, string View, double Goal
 /// </summary>
 public sealed class CustomCardStore : IDisposable
 {
-    public static readonly string[] Views = ["progress", "streak", "chart", "countdown", "terminal"];
+    public static readonly string[] Views = ["progress", "streak", "chart", "countdown", "terminal", "animation"];
+    /// <summary>The braille animations the page can draw (js/braille.js, in its order).</summary>
+    public static readonly string[] Animations = ["braille", "orbit", "breathe", "snake", "fillsweep", "diagswipe", "scan", "pulse", "cascade",
+        "columns", "scanline", "checkerboard", "rain", "sparkle", "waverows", "helix", "braillewave", "dna"];
     public const int MaxCommand = 2000;
     public const int MaxCards = 50;
     public const double MaxValue = 1_000_000_000;
@@ -175,6 +180,8 @@ public sealed class CustomCardStore : IDisposable
             view == "progress" ? Num(data, "step") : 0, view == "countdown" ? Str(data, "date") : "");
         if (view == "terminal")
             made = made with { Command = Str(data, "command").Trim(), Every = Int(data, "every"), Fit = Str(data, "fit"), Cols = Int(data, "cols"), Blocks = Int(data, "blocks") };
+        if (view == "animation")
+            made = made with { Fit = Str(data, "fit"), Cols = Int(data, "cols"), Blocks = Int(data, "blocks") };
         if (!Valid(made)) return false;
         card = made;
         return true;
@@ -200,6 +207,7 @@ public sealed class CustomCardStore : IDisposable
             // One line, so that what the owner reads when asked is all there is; no control characters.
             "terminal" => c.Command.Length is > 0 and <= MaxCommand && c.Command == c.Command.Trim() && !c.Command.Any(char.IsControl)
                 && c.Every is 0 or (>= 2 and <= 86_400) && c.Fit is "log" or "art" && c.Cols is >= 1 and <= 4 && c.Blocks is >= 1 and <= 4,
+            "animation" => Animations.Contains(c.Fit) && c.Cols is >= 1 and <= 4 && c.Blocks is >= 1 and <= 4,
             _ => false,
         };
 
