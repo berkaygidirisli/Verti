@@ -227,6 +227,15 @@ export function initAssistant() {
   bridge.on('assistantLevel', ({ level }) => {
     if ($('assistant').dataset.state === 'listening') $('assistantWave').style.setProperty('--level', Math.max(0, Math.min(1, Number(level) || 0)));
   });
+  // The conversation goes on from request to request (the host keeps it); "New chat" starts over.
+  bridge.on('assistantChat', ({ requests }) => { $('assistantNewChat').hidden = !(requests > 0); });
+  $('assistantNewChat').addEventListener('click', () => {
+    bridge.send('assistantNewChat');
+    startRequest('');
+    setStatus(t('New chat started.'));
+    $('assistantInput').focus();
+    stayOpen();
+  });
   bridge.on('assistantCall', onCall);
   bridge.on('assistantReply', onReply);
   bridge.on('assistantModels', (m) => {
@@ -289,5 +298,5 @@ export function initAssistant() {
     if (modifiers) bridge.send('setAssistantHotkey', { modifiers, key: Number($('assistantHotkeyKey').value) });
   });
   $('tab-assistant').hidden = !bridge.isHosted; // the models are the host's
-  if (bridge.isHosted) bridge.send('getAssistantModels');
+  if (bridge.isHosted) { bridge.send('getAssistantModels'); bridge.send('getAssistantChat'); }
 }

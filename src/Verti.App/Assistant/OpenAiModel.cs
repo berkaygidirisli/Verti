@@ -28,7 +28,9 @@ public sealed class OpenAiModel(string baseUrl, string model, string? key) : ICh
                     var calls = new JsonArray();
                     foreach (var c in turn.Calls ?? [])
                         calls.Add(new JsonObject { ["id"] = c.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Args.GetRawText() } });
-                    messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = turn.Text, ["tool_calls"] = calls });
+                    var said = new JsonObject { ["role"] = "assistant", ["content"] = turn.Text };
+                    if (calls.Count > 0) said["tool_calls"] = calls; // an earlier answer has none, and an empty list is refused
+                    messages.Add(said);
                     break;
                 case "tool":
                     foreach (var (call, result) in turn.Results ?? [])

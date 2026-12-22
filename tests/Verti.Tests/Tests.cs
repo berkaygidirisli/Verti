@@ -996,6 +996,92 @@ public sealed class AssistantTests
         Assert.Equal(["todo_add", "todo_list"], ran); // an action that wasn't offered never runs
     }
 
+    /// <summary>Answers each request with what it was shown, so a test sees what the model saw.</summary>
+    private sealed class Echo : Verti.Assistant.IChatModel
+    {
+        public List<IReadOnlyList<Verti.Assistant.Turn>> Seen { get; } = [];
+        public Task<Verti.Assistant.Reply> Next(string system, IReadOnlyList<Verti.Assistant.Turn> turns, IReadOnlyList<Verti.Assistant.ToolSpec> tools, CancellationToken cancel)
+        {
+            Seen.Add([.. turns]);
+            return Task.FromResult(new Verti.Assistant.Reply($"answer {Seen.Count}", []));
+        }
+    }
+
+    private static async Task Ask(Verti.Assistant.IChatModel model, Verti.Assistant.Conversation chat, string request, Func<Verti.Assistant.ToolCall, Task<string>>? run = null)
+    {
+        var (_, exchange) = await Verti.Assistant.Agent.Converse(model, "", [.. chat.Turns], request, Tools, run ?? (_ => Task.FromResult("{}")), CancellationToken.None);
+        chat.Add(exchange, new DateTime(2026, 12, 22, 14, 5, 0));
+    }
+
+    [Fact]
+    public async Task ARequestFollowsTheOnesBefore()
+    {
+        var (model, chat) = (new Echo(), new Verti.Assistant.Conversation());
+        await Ask(model, chat, "what is on tomorrow?");
+        await Ask(model, chat, "move it to Friday");
+        Assert.Equal(["user", "assistant", "user"], model.Seen[1].Select(t => t.Role));
+        Assert.Equal(["[2026-12-22 14:05] what is on tomorrow?", "answer 1", "move it to Friday"], model.Seen[1].Select(t => t.Text));
+        Assert.Equal(2, chat.Count);
+        chat.Clear(); // New chat
+        await Ask(model, chat, "and now?");
+        Assert.Equal(["and now?"], model.Seen[2].Select(t => t.Text));
+    }
+
+    [Fact]
+    public async Task RemembersTheActionsWithTheirResultsCutShort()
+    {
+        var chat = new Verti.Assistant.Conversation();
+        var model = new Script(new("", [new("1", "todo_list", Verti.Assistant.Agent.Empty)]), new("", []));
+        await Ask(model, chat, "list them", _ => Task.FromResult(new string('x', 50_000)));
+        Assert.Equal(["user", "assistant", "tool", "assistant"], chat.Turns.Select(t => t.Role));
+        Assert.Equal("1", chat.Turns[2].Results![0].Call.Id); // the result stays with its call
+        Assert.InRange(chat.Turns[2].Results![0].Result.Length, Verti.Assistant.Conversation.MaxResultChars, Verti.Assistant.Conversation.MaxResultChars + 200);
+        Assert.Equal("Done.", chat.Turns[3].Text); // an empty answer is never sent back empty
+    }
+
+    [Fact]
+    public async Task ForgetsTheOldestRequestsWhole()
+    {
+        var (model, chat) = (new Echo(), new Verti.Assistant.Conversation());
+        for (var i = 0; i < Verti.Assistant.Conversation.MaxExchanges + 5; i++) await Ask(model, chat, $"request {i}");
+        Assert.Equal(Verti.Assistant.Conversation.MaxExchanges, chat.Count);
+        Assert.Equal("user", chat.Turns[0].Role);
+        Assert.EndsWith("request 5", chat.Turns[0].Text);
+        // Too long in all: old requests go, the newest always stays, and never half a request.
+        for (var i = 0; i < 20; i++)
+        {
+            var listing = new Script(new("", [new("1", "todo_list", Verti.Assistant.Agent.Empty), new("2", "todo_list", Verti.Assistant.Agent.Empty)]), new("ok", []));
+            await Ask(listing, chat, new string('y', 900), _ => Task.FromResult(new string('x', 5_000)));
+        }
+        Assert.InRange(chat.Count, 1, Verti.Assistant.Conversation.MaxExchanges - 1);
+        Assert.Equal("user", chat.Turns[0].Role);
+        Assert.Equal("assistant", chat.Turns[^1].Role);
+        Assert.Equal(chat.Turns.Count(t => t.Role == "tool"), chat.Turns.Count(t => t.Calls is { Count: > 0 }));
+    }
+
+    [Fact]
+    public async Task TheConversationGoesOnAfterARestart()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"verti-chat-{Guid.NewGuid():N}.json");
+        try
+        {
+            var chat = new Verti.Assistant.Conversation(path);
+            var model = new Script(new("Looking.", [new("7", "todo_list", JsonSerializer.SerializeToElement(new { item = "süt" }))]), new("**Süt** is on it.", []));
+            await Ask(model, chat, "is milk on my list?", _ => Task.FromResult("""{"items":[{"id":"a","text":"Süt"}]}"""));
+
+            var again = new Verti.Assistant.Conversation(path);
+            Assert.Equal(chat.Turns.Select(t => (t.Role, t.Text)), again.Turns.Select(t => (t.Role, t.Text)));
+            Assert.Equal("süt", again.Turns[1].Calls![0].Args.GetProperty("item").GetString());
+            Assert.Equal(("7", """{"items":[{"id":"a","text":"Süt"}]}"""), (again.Turns[2].Results![0].Call.Id, again.Turns[2].Results![0].Result));
+
+            again.Clear();
+            Assert.False(File.Exists(path));
+            File.WriteAllText(path, "not json");
+            Assert.Empty(new Verti.Assistant.Conversation(path).Turns); // a damaged file is a new chat, not a crash
+        }
+        finally { File.Delete(path); }
+    }
+
     [Fact]
     public async Task StopsAfterTheLastRound()
     {

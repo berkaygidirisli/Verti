@@ -30,7 +30,7 @@ public sealed class ClaudeModel(string model, string key) : IChatModel
                     if (turn.Text.Length > 0) said.Add(new BetaTextBlockParam { Text = turn.Text });
                     foreach (var c in turn.Calls ?? [])
                         said.Add(new BetaToolUseBlockParam { ID = c.Id, Name = c.Name, Input = ToDictionary(c.Args) });
-                    messages.Add(new BetaAssistantMessageParam { Content = said });
+                    if (said.Count > 0) messages.Add(new BetaAssistantMessageParam { Content = said }); // nothing said and nothing asked: an empty message is refused
                     break;
                 case "tool":
                     List<BetaContentBlockParam> results = [.. (turn.Results ?? []).Select(r => (BetaContentBlockParam)new BetaToolResultBlockParam { ToolUseID = r.Call.Id, Content = r.Result })];

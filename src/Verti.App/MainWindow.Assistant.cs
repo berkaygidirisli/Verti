@@ -88,6 +88,14 @@ public partial class MainWindow
                 else DebugLog.Write("rejected an invalid assistant request from the UI");
                 return true;
 
+            case "assistantNewChat":
+                _assistant.NewChat();
+                return true;
+
+            case "getAssistantChat":
+                _assistant.SendChat();
+                return true;
+
             case "assistantResult":
                 if (Str(data, "id", 20) is { } id && data.TryGetProperty("result", out var result) && result.GetRawText() is { Length: <= 20_000 } json)
                     _assistant.ToolResult(id, json);
