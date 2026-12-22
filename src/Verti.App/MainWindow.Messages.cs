@@ -340,12 +340,36 @@ public partial class MainWindow
             case "saveCustomCard":
                 if (!CustomCardStore.TryParse(data, out var custom) || !_custom.Save(custom)) DebugLog.Write("rejected an invalid custom card from the UI");
                 Post("customCards", _custom.State(DateTime.Now));
+                RunCommands();
                 break;
 
             case "deleteCustomCard" when data.ValueKind == JsonValueKind.Object:
                 if (data.TryGetProperty("id", out var customId) && customId.ValueKind == JsonValueKind.String)
                     _custom.Delete(customId.GetString()!);
                 Post("customCards", _custom.State(DateTime.Now));
+                RunCommands();
+                break;
+
+            // The command cards on the page on screen: only their commands run.
+            case "showCommands" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("ids", out var shown) && shown.ValueKind == JsonValueKind.Array:
+                _shownCommands = shown.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).Take(CustomCardStore.MaxCards).ToHashSet();
+                RunCommands();
+                break;
+
+            // The owner is asked here, in a window of Windows that shows the whole command: the page only asks for the
+            // question, so nothing that writes recipes (the assistant, another device) can answer it.
+            case "allowCommand" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var allowId) && allowId.ValueKind == JsonValueKind.String:
+                if (_custom.All().FirstOrDefault(c => c.Id == allowId.GetString() && c.View == "terminal") is { } ask
+                    && System.Windows.MessageBox.Show(
+                        Strings.T("Run this command on this PC?") + "\n\n" + ask.Command + "\n\n" + Strings.T("The card \"{0}\" runs it as you, without administrator rights, while the card is on screen.", ask.Name),
+                        "Verti", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes)
+                    _custom.Allow(ask.Id, ask.Command);
+                Post("customCards", _custom.State(DateTime.Now));
+                RunCommands();
+                break;
+
+            case "runCommand" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var runId) && runId.ValueKind == JsonValueKind.String:
+                _commands.Restart(runId.GetString()!);
                 break;
 
             case "logCustom":

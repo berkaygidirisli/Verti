@@ -848,5 +848,7 @@
   "since {0}": "{0} tarihinden beri",
   "{0}: added {1}": "{0}: {1} eklendi",
   "{0}: done today": "{0}: bugün yapıldı",
-  "{0}: {1} today": "{0}: bugün {1}"
+  "{0}: {1} today": "{0}: bugün {1}",
+  "Run this command on this PC?": "Bu komut bu bilgisayarda çalıştırılsın mı?",
+  "The card \"{0}\" runs it as you, without administrator rights, while the card is on screen.": "\"{0}\" kartı bunu sizin adınıza, yönetici hakları olmadan, kart ekrandayken çalıştırır."
 }

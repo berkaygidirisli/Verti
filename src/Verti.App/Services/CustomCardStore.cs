@@ -9,9 +9,12 @@ namespace Verti.Services;
 /// A custom card's recipe: a name, where its data comes from and which of Verti's views shows it. Never code.
 /// `View` progress: a number a day against `Goal`, in `Unit`, added `Step` at a time; streak: a tick a day;
 /// chart: a number a day in `Unit`; countdown: the days to (or since) `Date` (yyyy-MM-dd). Fields a view doesn't use
-/// are 0 or empty.
+/// are 0 or empty. terminal: the output of `Command`, a command line the owner typed or allowed, run again `Every`
+/// seconds after it ends (0: once, kept running), shown as a log or as a picture that shrinks to fit (`Fit`), on a
+/// card of up to `Cols` × `Blocks`. A command only runs once the owner allowed it on this PC (CustomCardStore.Allow).
 /// </summary>
-public sealed record CustomCard(string Id, string Name, string View, double Goal, string Unit, double Step, string Date);
+public sealed record CustomCard(string Id, string Name, string View, double Goal, string Unit, double Step, string Date,
+    string Command = "", int Every = 0, string Fit = "", int Cols = 0, int Blocks = 0);
 
 /// <summary>
 /// The owner's custom cards in %AppData%\Verti\verti.db, in the order they were made, and their own data: one number
@@ -20,7 +23,8 @@ public sealed record CustomCard(string Id, string Name, string View, double Goal
 /// </summary>
 public sealed class CustomCardStore : IDisposable
 {
-    public static readonly string[] Views = ["progress", "streak", "chart", "countdown"];
+    public static readonly string[] Views = ["progress", "streak", "chart", "countdown", "terminal"];
+    public const int MaxCommand = 2000;
     public const int MaxCards = 50;
     public const double MaxValue = 1_000_000_000;
 
@@ -47,17 +51,24 @@ public sealed class CustomCardStore : IDisposable
               PRIMARY KEY (card, day)
             );
             """);
+        // The command card's columns. `allowed` is the command line the owner allowed on this PC: it is not carried
+        // to other devices, and a command that differs from it doesn't run. They may be NULL: a device with an older Verti
+        // sends rows without them.
+        foreach (var (column, definition) in new[] { ("command", "TEXT DEFAULT ''"), ("every", "INTEGER DEFAULT 0"), ("fit", "TEXT DEFAULT ''"),
+                     ("cols", "INTEGER DEFAULT 0"), ("blocks", "INTEGER DEFAULT 0"), ("allowed", "TEXT DEFAULT ''") })
+            SqliteSchema.AddColumn(_db, "custom_cards", column, definition);
     }
 
     public List<CustomCard> All()
     {
         using var cmd = _db.CreateCommand();
-        cmd.CommandText = "SELECT id, name, view, goal, unit, step, date FROM custom_cards ORDER BY rowid";
+        cmd.CommandText = "SELECT id, name, view, goal, unit, step, date, command, every, fit, cols, blocks FROM custom_cards ORDER BY rowid";
         using var r = cmd.ExecuteReader();
         var list = new List<CustomCard>();
         while (r.Read() && list.Count < MaxCards)
         {
-            var card = new CustomCard(Text(r, 0), Text(r, 1), Text(r, 2), Number(r, 3), Text(r, 4), Number(r, 5), Text(r, 6));
+            var card = new CustomCard(Text(r, 0), Text(r, 1), Text(r, 2), Number(r, 3), Text(r, 4), Number(r, 5), Text(r, 6),
+                Text(r, 7), Whole(r, 8), Text(r, 9), Whole(r, 10), Whole(r, 11));
             if (Valid(card)) list.Add(card);
         }
         return list;
@@ -68,11 +79,38 @@ public sealed class CustomCardStore : IDisposable
     {
         if (All().Count(x => x.Id != c.Id) >= MaxCards) return false;
         Exec("""
-            INSERT INTO custom_cards (id, name, view, goal, unit, step, date) VALUES ($id, $name, $view, $goal, $unit, $step, $date)
+            INSERT INTO custom_cards (id, name, view, goal, unit, step, date, command, every, fit, cols, blocks)
+            VALUES ($id, $name, $view, $goal, $unit, $step, $date, $command, $every, $fit, $cols, $blocks)
             ON CONFLICT(id) DO UPDATE SET name = excluded.name, view = excluded.view, goal = excluded.goal, unit = excluded.unit,
-              step = excluded.step, date = excluded.date
-            """, ("$id", c.Id), ("$name", c.Name), ("$view", c.View), ("$goal", c.Goal), ("$unit", c.Unit), ("$step", c.Step), ("$date", c.Date));
+              step = excluded.step, date = excluded.date, command = excluded.command, every = excluded.every, fit = excluded.fit,
+              cols = excluded.cols, blocks = excluded.blocks
+            """, ("$id", c.Id), ("$name", c.Name), ("$view", c.View), ("$goal", c.Goal), ("$unit", c.Unit), ("$step", c.Step), ("$date", c.Date),
+            ("$command", c.Command), ("$every", c.Every), ("$fit", c.Fit), ("$cols", c.Cols), ("$blocks", c.Blocks));
         return true;
+    }
+
+    /// <summary>
+    /// The owner said yes to this exact command line for this card, on this PC. False when the card's command is
+    /// another one by now (changed here or by another device while the question was open): that one isn't allowed.
+    /// </summary>
+    public bool Allow(string id, string command)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "UPDATE custom_cards SET allowed = $command WHERE id = $id AND view = 'terminal' AND command = $command";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$command", command);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>The command cards whose command, as it is now, the owner allowed on this PC.</summary>
+    public List<CustomCard> Allowed()
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "SELECT id FROM custom_cards WHERE view = 'terminal' AND command <> '' AND allowed = command";
+        using var r = cmd.ExecuteReader();
+        var ids = new HashSet<string>();
+        while (r.Read()) ids.Add(Text(r, 0));
+        return All().Where(c => c.View == "terminal" && ids.Contains(c.Id)).ToList();
     }
 
     /// <summary>The card and its data.</summary>
@@ -114,11 +152,13 @@ public sealed class CustomCardStore : IDisposable
                 of[day] = value;
             }
         }
+        var allowed = Allowed().Select(c => c.Id).ToHashSet();
         return new
         {
             items = All().Select(c => new
             {
                 id = c.Id, name = c.Name, view = c.View, goal = c.Goal, unit = c.Unit, step = c.Step, date = c.Date,
+                command = c.Command, every = c.Every, fit = c.Fit, cols = c.Cols, blocks = c.Blocks, allowed = allowed.Contains(c.Id),
                 days = days.GetValueOrDefault(c.Id) ?? [],
             }),
         };
@@ -133,6 +173,8 @@ public sealed class CustomCardStore : IDisposable
         var made = new CustomCard(Str(data, "id"), Str(data, "name").Trim(), view,
             view == "progress" ? Num(data, "goal") : 0, view is "progress" or "chart" ? Str(data, "unit").Trim() : "",
             view == "progress" ? Num(data, "step") : 0, view == "countdown" ? Str(data, "date") : "");
+        if (view == "terminal")
+            made = made with { Command = Str(data, "command").Trim(), Every = Int(data, "every"), Fit = Str(data, "fit"), Cols = Int(data, "cols"), Blocks = Int(data, "blocks") };
         if (!Valid(made)) return false;
         card = made;
         return true;
@@ -155,6 +197,9 @@ public sealed class CustomCardStore : IDisposable
             "progress" => c.Goal is > 0 and <= 1_000_000 && c.Step is > 0 and <= 1_000_000,
             "streak" or "chart" => true,
             "countdown" => ParseDate(c.Date) is not null,
+            // One line, so that what the owner reads when asked is all there is; no control characters.
+            "terminal" => c.Command.Length is > 0 and <= MaxCommand && c.Command == c.Command.Trim() && !c.Command.Any(char.IsControl)
+                && c.Every is 0 or (>= 2 and <= 86_400) && c.Fit is "log" or "art" && c.Cols is >= 1 and <= 4 && c.Blocks is >= 1 and <= 4,
             _ => false,
         };
 
@@ -168,6 +213,10 @@ public sealed class CustomCardStore : IDisposable
     /// <summary>A finite number, or NaN (which fails every range check).</summary>
     private static double Num(JsonElement data, string name) =>
         data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var n) && double.IsFinite(n) ? n : double.NaN;
+    /// <summary>A whole number, or -1 (which fails every range check).</summary>
+    private static int Int(JsonElement data, string name) =>
+        data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : -1;
+    private static int Whole(SqliteDataReader r, int i) => r.GetValue(i) is long l and >= 0 and <= int.MaxValue ? (int)l : -1;
     // Sync can leave any type in a column: read without throwing.
     private static string Text(SqliteDataReader r, int i) => r.GetValue(i) as string ?? "";
     private static double Number(SqliteDataReader r, int i) => r.GetValue(i) switch { double d when double.IsFinite(d) => d, long l => l, _ => 0 };

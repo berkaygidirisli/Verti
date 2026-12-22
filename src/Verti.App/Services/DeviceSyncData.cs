@@ -42,7 +42,7 @@ public static class DeviceSyncData
         new("drinks", ["at", "ml"], [], Unique: false, Day: "at"),
         new("foods", ["id"], ["name", "unit", "kcal", "protein", "carbs", "fat", "portion"]),
         new("diet_entries", ["id"], ["date", "meal", "food", "name", "amount", "unit", "kcal", "protein", "carbs", "fat"], Day: "date"),
-        new("custom_cards", ["id"], ["name", "view", "goal", "unit", "step", "date"]),
+        new("custom_cards", ["id"], ["name", "view", "goal", "unit", "step", "date", "command", "every", "fit", "cols", "blocks"]),
         new("custom_values", ["card", "day"], ["value"], Day: "day"),
         new("finance_items", ["id"], ["kind", "code", "name"]),
         new("finance_holdings", ["id"], ["item", "amount", "cost", "date"]),

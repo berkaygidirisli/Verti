@@ -903,6 +903,117 @@ public sealed class CustomCardTests : IDisposable
         Assert.False(store.Save(new("one-more", "Card", "streak", 0, "", 0, "")));
         Assert.True(store.Save(new("c0", "Renamed", "streak", 0, "", 0, "")));
     }
+
+    private static bool Parses(string json, out CustomCard card) => CustomCardStore.TryParse(JsonDocument.Parse(json).RootElement, out card);
+
+    [Fact]
+    public void ACommandCardIsOneLineOfCommandAndItsLimits()
+    {
+        const string ok = """{"id":"log","name":"Log","view":"terminal","command":"  ping -t 10.0.0.2 ","every":0,"fit":"log","cols":2,"blocks":3}""";
+        Assert.True(Parses(ok, out var card));
+        Assert.Equal(("ping -t 10.0.0.2", 0, "log", 2, 3), (card.Command, card.Every, card.Fit, card.Cols, card.Blocks));
+        Assert.False(Parses(ok.Replace("  ping -t 10.0.0.2 ", ""), out _)); // no command
+        Assert.False(Parses(ok.Replace("ping -t", "ping\\ndel"), out _)); // a second line the owner might not see
+        Assert.False(Parses(ok.Replace("\"every\":0", "\"every\":1"), out _)); // faster than every 2 seconds
+        Assert.False(Parses(ok.Replace("\"fit\":\"log\"", "\"fit\":\"html\""), out _));
+        Assert.False(Parses(ok.Replace("\"cols\":2", "\"cols\":5"), out _));
+        Assert.False(Parses(ok.Replace("ping -t 10.0.0.2", new string('x', CustomCardStore.MaxCommand + 1)), out _));
+        // Another view takes no command along.
+        Assert.True(Parses("""{"id":"s","name":"S","view":"streak","command":"calc"}""", out var streak));
+        Assert.Equal("", streak.Command);
+    }
+
+    [Fact]
+    public void ACommandRunsOnlyAsTheOwnerAllowedIt()
+    {
+        using var store = new CustomCardStore(_db);
+        var card = new CustomCard("log", "Log", "terminal", 0, "", 0, "", "echo one", 5, "log", 1, 1);
+        store.Save(card);
+        Assert.Empty(store.Allowed()); // saved is not allowed
+        Assert.False(store.Allow("log", "echo two")); // the question was about another command
+        Assert.Empty(store.Allowed());
+        Assert.True(store.Allow("log", "echo one"));
+        Assert.Equal("echo one", Assert.Single(store.Allowed()).Command);
+        Assert.Contains("\"allowed\":true", JsonSerializer.Serialize(store.State(DateTime.Now)));
+
+        store.Save(card with { Name = "Renamed", Every = 10 }); // the same command: still allowed
+        Assert.Single(store.Allowed());
+        store.Save(card with { Command = "echo one & del x" }); // changed: asks again
+        Assert.Empty(store.Allowed());
+        Assert.Contains("\"allowed\":false", JsonSerializer.Serialize(store.State(DateTime.Now)));
+        store.Save(new("s", "S", "streak", 0, "", 0, ""));
+        Assert.False(store.Allow("s", "")); // only a command card
+    }
+}
+
+public sealed class CommandRunnerTests
+{
+    [Fact]
+    public void TheBufferKeepsTextAndDropsControlCodes()
+    {
+        var b = new TermBuffer();
+        b.Feed("one\r\ntwo \u001b[31mred\u001b[0m\n10%\r20%");
+        Assert.Equal("one\ntwo red\n20%", b.Text);
+        b.Feed("\u001b[2J\u001b[Hframe"); // a program that draws clears first
+        Assert.Equal("frame", b.Text);
+        b.Feed("\u001b["); // a code cut in two by the read
+        b.Feed("Hnext\u0007");
+        Assert.Equal("next", b.Text);
+    }
+
+    [Fact]
+    public void TheBufferKeepsTheLastLinesAndCutsLongOnes()
+    {
+        var b = new TermBuffer();
+        for (var i = 0; i < TermBuffer.MaxLines + 50; i++) b.Feed($"line {i}\n");
+        b.Feed(new string('x', TermBuffer.MaxLine + 100));
+        var lines = b.Text.Split('\n');
+        Assert.Equal(TermBuffer.MaxLines + 1, lines.Length);
+        Assert.Equal("line 50", lines[0]);
+        Assert.Equal(TermBuffer.MaxLine, lines[^1].Length);
+    }
+
+    private static JsonElement Json(object report) => JsonDocument.Parse(JsonSerializer.Serialize(report)).RootElement;
+
+    private static async Task<JsonElement> Until(List<JsonElement> reports, Func<JsonElement, bool> seen)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            lock (reports) if (reports.LastOrDefault(seen) is { ValueKind: JsonValueKind.Object } found) return found;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException("the command reported nothing like it");
+    }
+
+    [Fact]
+    public async Task ACommandReportsWhatItWritesAndItsEnd()
+    {
+        var reports = new List<JsonElement>();
+        using var runner = new CommandRunner((_, r) => { lock (reports) reports.Add(Json(r)); });
+        runner.Set([("a", "echo hello", 0)]);
+        var end = await Until(reports, r => !r.GetProperty("running").GetBoolean() && r.GetProperty("exit").ValueKind == JsonValueKind.Number);
+        Assert.Equal(("a", "hello", 0), (end.GetProperty("id").GetString(), end.GetProperty("text").GetString()!.Trim(), end.GetProperty("exit").GetInt32()));
+
+        lock (reports) reports.Clear();
+        runner.Restart("a"); // "Run again"
+        await Until(reports, r => r.GetProperty("exit").ValueKind == JsonValueKind.Number);
+    }
+
+    [Fact]
+    public async Task ACommandOffTheListStops()
+    {
+        var reports = new List<JsonElement>();
+        using var runner = new CommandRunner((_, r) => { lock (reports) reports.Add(Json(r)); });
+        // Writes a line, then waits far longer than the test (ping: both shells have it).
+        runner.Set([("a", OperatingSystem.IsWindows() ? "echo up & ping -n 600 127.0.0.1 >nul" : "echo up; sleep 600", 0)]);
+        await Until(reports, r => r.GetProperty("running").GetBoolean() && r.GetProperty("text").GetString()!.Contains("up"));
+        runner.Set([]);
+        await Task.Delay(600);
+        int count;
+        lock (reports) count = reports.Count;
+        await Task.Delay(600);
+        lock (reports) Assert.Equal(count, reports.Count); // nothing more from it
+    }
 }
 
 public sealed class TodoReminderTests : IDisposable
