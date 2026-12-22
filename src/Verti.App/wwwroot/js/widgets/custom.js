@@ -1,6 +1,8 @@
 // Custom cards: cards the owner makes. Each is a recipe, never code: a name and one of Verti's views, which this file
 // draws for every size: progress (a number a day against a goal), streak (a tick a day), chart (a number logged, as a
-// line over 30 days) and countdown (the days to a date, or since one). Hosted: recipes and a number per card and day in
+// line over 30 days), countdown (the days to a date, or since one) and terminal (what a command on this PC writes: the
+// host runs it, and only once the owner said yes to that exact command in a window of Windows; this page can ask for
+// the question, never answer it). Hosted: recipes and a number per card and day in
 // SQLite (Services/CustomCardStore.cs). In a plain browser: localStorage.
 // Layout mode's "Add card" has "+ New card" (the form below, with a live preview) and a pencil on each custom card.
 import * as bridge from '../bridge.js';
@@ -43,10 +45,20 @@ const VIEWS = {
     head: '',
     body: '<div class="custom-figure"><span class="custom-number" data-is="value"></span> <span class="muted" data-is="unit"></span><p class="muted" data-is="left"></p></div>',
   },
+  terminal: {
+    name: t('Command'), about: t('What a command on this PC writes: a log, or a picture made of text'), sizes: [],
+    head: '<button type="button" class="btn small" data-act="rerun" hidden></button>',
+    body: '<div class="term-ask" data-is="ask"><p class="muted" data-is="why"></p><code data-is="command"></code><button type="button" class="btn small" data-act="allow"></button></div>'
+      + '<div class="term" data-is="screen"><pre data-is="out"></pre></div><p class="muted" data-is="left"></p>',
+  },
 };
+/** The sizes a card comes in; a command card: every size up to the largest its recipe names. */
+const sizesOf = (item) => (item.view !== 'terminal' ? VIEWS[item.view].sizes
+  : Array.from({ length: item.cols * item.blocks }, (_, i) => [1 + (i % item.cols), 1 + Math.floor(i / item.cols)]));
 
 let items = []; // the recipes, each with its `days` (date → number)
 const cards = new Map(); // recipe id → its card
+const outputs = new Map(); // command card id → { text, running, exit }: what its command wrote (`commandOutput`)
 const undone = new Map(); // recipe id → { day, before: [the day's numbers before each + of this session] }
 let adding = null; // the recipe the form just made: its card goes onto the page once it is here
 
@@ -86,6 +98,10 @@ function build(item) {
   card.className = 'card custom-card';
   Object.assign(card.dataset, { widget: `custom-${item.id}`, view: item.view });
   card.innerHTML = `<header class="card-head"><h2></h2><span class="head-end">${VIEWS[item.view].head}</span></header><div class="custom-body">${VIEWS[item.view].body}</div>`;
+  if (item.view === 'terminal' && item.id !== 'preview') {
+    new MutationObserver(tellShown).observe(card, { attributes: true, attributeFilter: ['hidden'] }); // on or off the page on screen
+    new ResizeObserver(() => fitScreen(card)).observe(card.querySelector('.term'));
+  }
   return card;
 }
 
@@ -185,6 +201,49 @@ const DRAW = {
   },
 };
 
+/** A log shows its newest lines; a picture made of text is drawn as large as its card allows (measured at 10 px, then scaled). */
+function fitScreen(card) {
+  const pre = card.querySelector('.term pre');
+  const box = pre.parentElement;
+  if (card.dataset.fit !== 'art' || !pre.textContent) {
+    pre.style.removeProperty('font-size');
+    box.scrollTop = box.scrollHeight;
+    return;
+  }
+  pre.style.fontSize = '10px';
+  const size = 10 * Math.min(box.clientWidth / pre.scrollWidth, box.clientHeight / pre.scrollHeight);
+  pre.style.fontSize = `${Math.max(2, Math.min(64, Math.floor(size * 10) / 10))}px`;
+}
+
+DRAW.terminal = (card, item, is) => {
+  const out = outputs.get(item.id);
+  card.dataset.fit = item.fit;
+  // Not allowed on this PC (yet, or its command changed): the whole command, and a button that asks the host to ask.
+  card.querySelector('[data-is="ask"]').hidden = item.allowed;
+  card.querySelector('[data-is="screen"]').hidden = !item.allowed;
+  is('why').textContent = t('This card runs a command on this PC. It waits for your OK.');
+  is('command').textContent = item.command;
+  card.querySelector('[data-act="allow"]').textContent = t('Allow…');
+  const text = (out?.text ?? '').replace(/\s+$/, '');
+  card.querySelector('[data-is="out"]').textContent = text;
+  const status = !item.allowed ? '' : !out ? t('Starting…') : out.exit ? t('Ended with code {0}', out.exit) : !text && !out.running ? t('It wrote nothing') : '';
+  is('left').textContent = status;
+  is('left').hidden = !status;
+  const rerun = card.querySelector('[data-act="rerun"]');
+  rerun.textContent = t('Run again');
+  rerun.hidden = !(item.allowed && out && !out.running && item.every === 0); // one that repeats starts again by itself
+  fitScreen(card);
+};
+
+/** Tells the host which command cards are on the page on screen: only their commands run. */
+let told = '';
+function tellShown() {
+  const ids = items.filter((i) => i.view === 'terminal' && cards.get(i.id) && !cards.get(i.id).hidden).map((i) => i.id);
+  if (!bridge.isHosted || told === ids.join()) return;
+  told = ids.join();
+  bridge.send('showCommands', { ids });
+}
+
 function render(card, item) {
   card.querySelector('h2').textContent = item.name;
   DRAW[item.view](card, item, (name) => card.querySelector(`[data-is="${name}"]`));
@@ -200,18 +259,23 @@ function show({ items: list }) {
     gone ||= onAPage(card.dataset.widget);
     unregisterCard(card.dataset.widget);
     cards.delete(id);
+    outputs.delete(id);
     changed = true;
   }
   for (const item of items) {
     let card = cards.get(item.id);
-    changed ||= !card || card.querySelector('h2').textContent !== item.name;
+    const sizes = sizesOf(item);
+    changed ||= !card || card.querySelector('h2').textContent !== item.name || card.dataset.sizes !== String(sizes.length);
     if (!card) cards.set(item.id, card = build(item));
-    registerCard(card, { name: item.name, about: VIEWS[item.view].name, sizes: VIEWS[item.view].sizes, d: 0 });
+    card.dataset.sizes = sizes.length;
+    // A command card is added at its largest size, the others at their smallest.
+    registerCard(card, { name: item.name, about: VIEWS[item.view].name, sizes, d: item.view === 'terminal' ? sizes.length - 1 : 0 });
     render(card, item);
   }
   if (changed) refreshLayout(gone);
   if (adding && cards.has(adding)) addCard(`custom-${adding}`);
   if (cards.has(adding)) adding = null;
+  tellShown();
 }
 
 // ---------- Messages (in a plain browser: the same state in localStorage) ----------
@@ -258,6 +322,8 @@ function press(e) {
   if (btn.dataset.act === 'undo') log(item, undone.get(item.id)?.before.pop() ?? 0);
   if (btn.dataset.act === 'tick') log(item, valueAt(item, 0) ? 0 : 1);
   if (btn.dataset.act === 'log') openLog(item);
+  if (btn.dataset.act === 'allow') send('allowCommand', { id: item.id });
+  if (btn.dataset.act === 'rerun') send('runCommand', { id: item.id });
 }
 
 // A chart's number for today, typed in a small dialog (a 1-block card has no room for a field).
@@ -288,6 +354,10 @@ function fromForm() {
     if (!(recipe.step > 0 && recipe.step <= 1_000_000)) return t('The quick add must be a number above 0.');
   }
   if (view === 'chart') recipe.unit = f.chartUnit.value.trim();
+  if (view === 'terminal') {
+    Object.assign(recipe, { command: f.command.value.trim(), every: Number(f.every.value), fit: f.fit.value, cols: Number(f.cols.value), blocks: Number(f.blocks.value) });
+    if (!recipe.command) return t('Type the command.');
+  }
   if (view === 'countdown') {
     recipe.date = f.date.value;
     if (Number.isNaN(new Date(`${recipe.date}T12:00`).getTime())) return t('Choose a date.');
@@ -299,18 +369,20 @@ function fromForm() {
 function preview() {
   const made = fromForm();
   const recipe = typeof made === 'string' ? { id: 'preview', name: $('customForm').name.value.trim() || t('New card'), view, goal: 20, step: 5, unit: '', date: dayKey(dayAt(30)) } : made;
-  const sample = { progress: (n) => (n === 0 ? recipe.goal * 0.6 : recipe.goal * [1, 0.5, 0.8, 1, 0.3, 1, 0.7][(-n) % 7]), streak: (n) => (n % 3 === -2 ? 0 : 1), chart: (n) => 60 + n * 0.4 + (n % 4), countdown: () => 0 }[view];
+  const sample = { progress: (n) => (n === 0 ? recipe.goal * 0.6 : recipe.goal * [1, 0.5, 0.8, 1, 0.3, 1, 0.7][(-n) % 7]), streak: (n) => (n % 3 === -2 ? 0 : 1), chart: (n) => 60 + n * 0.4 + (n % 4), countdown: () => 0, terminal: () => 0 }[view];
   const days = Object.fromEntries(Array.from({ length: 30 }, (_, i) => -i).map((n) => [dayKey(dayAt(n)), round(sample(n))]).filter(([, v]) => v > 0));
   const card = build({ ...recipe, id: 'preview' });
   Object.assign(card.dataset, { cols: 1, blocks: 1 });
   card.inert = true; // a picture of the card: its buttons do nothing here
-  render(card, { ...recipe, days });
+  outputs.set('preview', { running: true, text: recipe.fit === 'art' ? ' /\\_/\\\n( o.o )\n > ^ <' : `09:00 ${t('started')}\n09:02 ${t('all quiet')}\n09:04 ${t('all quiet')}` });
+  render(card, { ...recipe, id: 'preview', allowed: true, days });
   $('customPreview').replaceChildren(card);
 }
 
-function openForm(item = null) {
+/** `fill`: values to put in the form over the card's own (the assistant's suggestions; the owner still presses the button). */
+function openForm(item = null, fill = {}) {
   editing = item;
-  view = item?.view ?? 'progress';
+  view = item?.view ?? (VIEWS[fill.view] ? fill.view : 'progress');
   const f = $('customForm');
   f.reset();
   $('customDialogTitle').textContent = item ? t('Edit {0}', item.name) : t('New card');
@@ -323,6 +395,12 @@ function openForm(item = null) {
   if (item?.view === 'progress') for (const k of ['goal', 'step', 'unit']) f[k].value = item[k];
   if (item?.view === 'chart') f.chartUnit.value = item.unit;
   if (item?.view === 'countdown') f.date.value = item.date;
+  if (item?.view === 'terminal') for (const k of ['command', 'every', 'fit', 'cols', 'blocks']) f[k].value = item[k];
+  // Only what the form has a field (and, in a list, a choice) for.
+  for (const [k, v] of Object.entries(fill)) {
+    const field = f.elements[k === 'unit' && view === 'chart' ? 'chartUnit' : k];
+    if (field && v != null && (field.tagName !== 'SELECT' || [...field.options].some((o) => o.value === String(v)))) field.value = v;
+  }
   $('customError').textContent = '';
   showView();
   $('customDialog').showModal();
@@ -383,8 +461,15 @@ export function initCustom() {
   });
   $('customLogCancel').addEventListener('click', () => $('customLogDialog').close());
 
-  if (bridge.isHosted) bridge.on('customCards', show);
-  else show(local());
+  if (bridge.isHosted) {
+    bridge.on('customCards', show);
+    bridge.on('commandOutput', (out) => {
+      const item = items.find((i) => i.id === out?.id && i.view === 'terminal');
+      if (!item) return;
+      outputs.set(item.id, { text: String(out.text ?? ''), running: out.running === true, exit: Number.isInteger(out.exit) ? out.exit : null });
+      render(cards.get(item.id), item);
+    });
+  } else show(local());
 }
 
 // ---------- The assistant's actions (js/tools.js) ----------
@@ -402,6 +487,7 @@ defineTools('custom', [
         ...(i.view === 'streak' && { doneToday: valueAt(i, 0) > 0, daysInARow: runs(i).now }),
         ...(i.view === 'chart' && { today: valueAt(i, 0) || null, unit: i.unit }),
         ...(i.view === 'countdown' && { date: i.date, daysLeft: daysTo(i) }),
+        ...(i.view === 'terminal' && { command: i.command, everySeconds: i.every, allowedByOwner: i.allowed }),
       })),
     }),
   },
@@ -415,13 +501,37 @@ defineTools('custom', [
     run: ({ card, amount: by }) => {
       const item = find(card);
       if (!item) return { error: `There is no card named "${card}". The cards: ${items.map((i) => i.name).join(', ') || 'none'}.` };
-      if (item.view === 'countdown') return { error: 'A countdown has nothing to log.' };
+      if (item.view === 'countdown' || item.view === 'terminal') return { error: 'This card has nothing to log.' };
       if (item.view === 'chart' && by == null) return { error: 'Give the number for today.' };
       const before = valueAt(item, 0);
       log(item, item.view === 'streak' ? 1 : item.view === 'chart' ? round(by) : round(before + (by ?? item.step)));
       const done = item.view === 'streak' ? t('{0}: done today', item.name)
         : item.view === 'chart' ? t('{0}: {1} today', item.name, amount(item, round(by))) : t('{0}: added {1}', item.name, amount(item, by ?? item.step));
       return { done, undo: () => log(item, before) };
+    },
+  },
+  {
+    name: 'my_card_make',
+    description: "Make a new card of the owner's own, or change one. This opens the card's form filled in, with a preview: the owner reads it and presses the button, so say that the form is open, not that the card is made. Kinds: progress (a number a day against a goal), streak (a tick a day), chart (a logged number as a line), countdown (days to a date), command (shows what a command line on this PC writes: a log, or ASCII art; Verti asks the owner to allow the command before it ever runs). The new card goes into free space; the owner moves it in layout mode.",
+    params: {
+      change: { type: 'string', maxLength: 40, description: "To change a card: its name, as my_cards gives it. Left out: a new card." },
+      name: { type: 'string', maxLength: 40, description: "The card's name (required for a new card)." },
+      kind: { type: 'string', enum: ['progress', 'streak', 'chart', 'countdown', 'command'], description: "A new card's kind (a card keeps its kind)." },
+      goal: { type: 'number', min: 0.01, max: 1000000, description: 'Progress: the daily goal.' },
+      quick_add: { type: 'number', min: 0.01, max: 1000000, description: 'Progress: how much its + button adds.' },
+      unit: { type: 'string', maxLength: 12, description: 'Progress and chart: the unit, like pages or kg.' },
+      date: { type: 'string', description: 'Countdown: the date, YYYY-MM-DD.' },
+      command: { type: 'string', maxLength: 2000, description: 'Command: one command line for cmd.exe on Windows (PowerShell through powershell -NoProfile -Command "…"). Only what reads or shows things; nothing that deletes, installs or changes the PC.' },
+      every_seconds: { type: 'integer', enum: [0, 5, 30, 60, 300, 3600], description: 'Command: run it again this long after it ends; 0 for one that keeps running (a log that follows, an animation).' },
+      show_as: { type: 'string', enum: ['log', 'art'], description: 'Command: log keeps the newest lines readable; art shrinks a picture made of text to fit.' },
+    },
+    run: ({ change, name, kind, goal, quick_add: step, unit, date, command, every_seconds: every, show_as: fit }) => {
+      const item = change == null ? null : find(change);
+      if (change != null && !item) return { error: `There is no card named "${change}". The cards: ${items.map((i) => i.name).join(', ') || 'none'}.` };
+      if (!item && !(name && kind)) return { error: 'A new card needs a name and a kind.' };
+      if (!item && items.length >= 50) return { error: 'There is room for 50 custom cards.' };
+      openForm(item, { name, view: kind === 'command' ? 'terminal' : kind, goal, step, unit, date, command, every, fit });
+      return { result: 'The form is open with these values and a preview. The owner checks it and presses the button to finish' + ((item?.view ?? kind) === 'terminal' || kind === 'command' ? '; then the card shows the command and waits for the owner to allow it.' : '.') };
     },
   },
 ]);

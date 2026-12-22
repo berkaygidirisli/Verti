@@ -760,6 +760,34 @@
     </div>
     <label class="field" data-for="chart">Unit <input name="chartUnit" class="text-input" maxlength="12" autocomplete="off" placeholder="kg, km…"></label>
     <label class="field" data-for="countdown">Date <input name="date" type="date" class="text-input"></label>
+    <label class="field" data-for="terminal">Command <input name="command" class="text-input term-input" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="ping -t 192.168.1.1"></label>
+    <div class="field-row" data-for="terminal">
+      <label class="field">Runs
+        <select name="every" class="text-input">
+          <option value="0">Once, kept running</option>
+          <option value="5">Every 5 seconds</option>
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every minute</option>
+          <option value="300">Every 5 minutes</option>
+          <option value="3600">Every hour</option>
+        </select>
+      </label>
+      <label class="field">Shown as
+        <select name="fit" class="text-input">
+          <option value="log">Log: newest lines</option>
+          <option value="art">Picture: fits the card</option>
+        </select>
+      </label>
+    </div>
+    <div class="field-row" data-for="terminal">
+      <label class="field">Largest size: columns
+        <select name="cols" class="text-input"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+      <label class="field">Blocks
+        <select name="blocks" class="text-input"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+    </div>
+    <p class="muted" data-for="terminal">Before it runs, Verti shows you the whole command and asks. It runs as you, without administrator rights, while its card is on screen.</p>
     <div class="custom-preview"><span class="muted">Preview</span><div id="customPreview"></div></div>
     <p class="form-error" id="customError" role="alert"></p>
     <div class="dialog-actions">

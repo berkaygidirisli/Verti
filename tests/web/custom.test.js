@@ -19,6 +19,7 @@ const RECIPES = [
   { id: 'kg', name: 'Weight', view: 'chart', goal: null, unit: 'kg', step: null, date: null, days: days([[0, 78.4], [-3, 79], [-10, 80.5]]) },
   { id: 'trip', name: 'Holiday', view: 'countdown', goal: null, unit: '', step: null, date: day(38), days: {} },
 ];
+const TERM = { id: 'log', name: 'Server log', view: 'terminal', goal: null, unit: '', step: null, date: null, command: 'ping -t 10.0.0.2', every: 0, fit: 'log', cols: 2, blocks: 2, allowed: false, days: {} };
 const add = (id, size) => document.querySelector(`.catalog-size[data-widget="custom-${id}"]${size ? `[data-size="${size}"]` : ''}`).click();
 const none = () => host('customCards', { items: [] });
 
@@ -152,6 +153,7 @@ test('Custom cards: each size is filled, with nothing out of the card or cut off
     RECIPES[1],
     { ...RECIPES[2], days: days([[0, 1078.45], [-3, 1079], [-10, 1080.5]]) },
     { ...RECIPES[3], date: day(-1234) },
+    { ...TERM, allowed: true }, // a log longer than any card
   ];
   host('customCards', { items: long });
   const cols = Number(getComputedStyle(document.querySelector('.grid')).getPropertyValue('--cols'));
@@ -160,6 +162,7 @@ test('Custom cards: each size is filled, with nothing out of the card or cut off
     for (const b of [...document.querySelectorAll(`.catalog-size[data-widget="custom-${r.id}"]`)].map((s) => s.dataset.size)) {
       host('layout', { saved: { page: 0, grid: gridNow(), pages: [{ items: [{ id: 'clock', x: 0, y: 0, w: 1, h: 6 }] }] } }); // room for any size
       add(r.id, b);
+      if (r.view === 'terminal') host('commandOutput', { id: r.id, running: true, exit: null, text: Array.from({ length: 60 }, (_, i) => `Dec 22 14:${10 + i}:07 home systemd[1]: Started backup.service, run number ${i}`).join('\n') });
       await wait(60);
       const c = card(r.id);
       const where = `${r.view} ${c.dataset.cols}×${c.dataset.blocks}`;
@@ -183,3 +186,81 @@ test('Custom cards: each size is filled, with nothing out of the card or cut off
   eq(bad, [], 'cards');
   none();
 });
+
+// ---------- Command cards ----------
+
+const room = () => host('layout', { saved: { page: 0, grid: gridNow(), pages: [{ items: [{ id: 'clock', x: 0, y: 0, w: 1, h: 6 }] }] } }); // a page with room for any card
+
+test('Command card: it shows its command and asks; only an allowed one shows output, as text', async () => {
+  host('customCards', { items: [TERM] });
+  eq([...document.querySelectorAll('.catalog-size[data-widget="custom-log"]')].map((b) => b.dataset.size), ['1x1', '2x1', '1x2', '2x2'], 'every size up to its largest');
+  room();
+  add('log', '1x1');
+  await wait(30);
+  eq(lastSent('showCommands'), { ids: ['log'] }, 'the host hears which command cards are on screen');
+  const c = card('log');
+  ok(!c.querySelector('[data-is="ask"]').hidden && c.querySelector('[data-is="screen"]').hidden, 'not allowed: the question, no output');
+  eq(is('log', 'command'), 'ping -t 10.0.0.2', 'the whole command');
+  // Output for a card that isn't allowed is not shown as its output.
+  host('commandOutput', { id: 'log', text: 'early', running: true, exit: null });
+  ok(c.querySelector('[data-is="screen"]').hidden, 'output of a command that is not allowed');
+  c.querySelector('[data-act="allow"]').click();
+  eq(lastSent('allowCommand'), { id: 'log' }, 'asks the host to ask the owner');
+
+  host('customCards', { items: [{ ...TERM, allowed: true }] });
+  ok(c.querySelector('[data-is="ask"]').hidden && !c.querySelector('[data-is="screen"]').hidden, 'allowed');
+  host('commandOutput', { id: 'log', text: 'one\n<img src=x onerror=alert(1)>\n', running: true, exit: null });
+  eq(is('log', 'out'), 'one\n<img src=x onerror=alert(1)>', 'output as text');
+  ok(!c.querySelector('img') && c.querySelector('[data-act="rerun"]').hidden, 'no markup from output; no Run again while it runs');
+  host('commandOutput', { id: 'log', text: 'one', running: false, exit: 1 });
+  eq(is('log', 'left'), 'Ended with code 1', 'how it ended');
+  c.querySelector('[data-act="rerun"]').click();
+  eq(lastSent('runCommand'), { id: 'log' }, 'Run again');
+
+  // Off the page: the host is told, so the command stops.
+  c.querySelector('.card-hide').click();
+  await wait(30);
+  eq(lastSent('showCommands'), { ids: [] }, 'off the page');
+  none();
+}, once);
+
+test('Command card: a picture made of text is scaled to fit its card', async () => {
+  host('customCards', { items: [{ ...TERM, fit: 'art', allowed: true }] });
+  room();
+  add('log', '1x1');
+  const pre = card('log').querySelector('.term pre');
+  const fits = () => pre.scrollWidth <= pre.parentElement.clientWidth + 1 && pre.scrollHeight <= pre.parentElement.clientHeight + 1;
+  host('commandOutput', { id: 'log', text: Array.from({ length: 40 }, () => '#'.repeat(120)).join('\n'), running: true, exit: null });
+  await wait(30);
+  ok(fits() && parseFloat(pre.style.fontSize) < 6, `a large picture shrinks: ${pre.style.fontSize}`);
+  host('commandOutput', { id: 'log', text: ' /\\_/\\\n( o.o )', running: true, exit: null });
+  await wait(30);
+  ok(fits() && parseFloat(pre.style.fontSize) > 14, `a small one grows: ${pre.style.fontSize}`);
+  none();
+}, once);
+
+test('Command card: the form sends the command recipe; the assistant can only fill the form in', async () => {
+  none();
+  const { runTool } = await import('/js/tools.js');
+  const f = $('customForm');
+  const count = sent.length;
+  const made = await runTool('my_card_make', { name: 'Cat', kind: 'command', command: 'type cat.txt', every_seconds: 0, show_as: 'art' });
+  ok(!made.result.error && $('customDialog').open, 'the form opens');
+  eq([f.name.value, f.command.value, f.every.value, f.fit.value], ['Cat', 'type cat.txt', '0', 'art'], 'filled in');
+  ok(!sent.slice(count).some((m) => ['saveCustomCard', 'allowCommand'].includes(m.type)), 'the assistant saved or allowed a card by itself');
+  f.command.value = ' ';
+  f.requestSubmit();
+  ok($('customDialog').open && $('customError').textContent === 'Type the command.', 'a card without a command');
+  f.command.value = 'type cat.txt';
+  f.cols.value = '3';
+  f.requestSubmit(); // the owner's press
+  eq({ ...lastSent('saveCustomCard'), id: '' }, { id: '', name: 'Cat', view: 'terminal', command: 'type cat.txt', every: 0, fit: 'art', cols: 3, blocks: 2 }, 'recipe');
+
+  host('customCards', { items: RECIPES.slice(0, 1) });
+  const changed = await runTool('my_card_make', { change: 'reading', goal: 50 });
+  ok(!changed.result.error && $('customDialog').open && f.goal.value === '50' && f.name.value === 'Reading', 'a change opens the card with the new value');
+  $('customCancel').click();
+  ok((await runTool('my_card_make', { change: 'nope', goal: 1 })).result.error, 'a card that is not there');
+  ok((await runTool('my_card_make', { name: 'X' })).result.error && !$('customDialog').open, 'a new card without a kind');
+  none();
+}, once);

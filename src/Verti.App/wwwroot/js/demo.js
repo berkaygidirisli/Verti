@@ -93,6 +93,8 @@ if (query.has('demo') && !window.chrome?.webview) {
     { id: 'demo-workout', name: say('Workout', 'Spor'), view: 'streak', days: Object.fromEntries([0, 1, 2, 4, 5, 6, 8, 9, 11, 12, 13, 15].map((n) => [ago(n), 1])) },
     { id: 'demo-weight', name: say('Weight', 'Kilo'), view: 'chart', unit: 'kg', days: Object.fromEntries([[0, 78.4], [2, 78.9], [5, 79.1], [8, 79.6], [12, 79.4], [16, 80.2], [21, 80.5], [27, 81]].map(([n, v]) => [ago(n), v])) },
     { id: 'demo-holiday', name: say('Holiday', 'Tatil'), view: 'countdown', date: ago(-38), days: {} },
+    { id: 'demo-cat', name: say('Cat', 'Kedi'), view: 'terminal', command: 'type cat.txt', every: 0, fit: 'art', cols: 2, blocks: 2, allowed: true, days: {} },
+    { id: 'demo-log', name: say('Server log', 'Sunucu günlüğü'), view: 'terminal', command: 'ssh home tail -f /var/log/syslog', every: 0, fit: 'log', cols: 2, blocks: 2, allowed: false, days: {} },
   ];
   const customCards = () => post('customCards', { items: custom });
   const stats = () => ({
@@ -134,6 +136,12 @@ if (query.has('demo') && !window.chrome?.webview) {
     getPlans: () => post('plans', { items: plans }),
     getHydration: () => post('hydration', hydration),
     getCustomCards: customCards,
+    // No command runs in the demo: an allowed card gets a sample of what one would write.
+    showCommands: ({ ids }) => ids.filter((id) => custom.find((c) => c.id === id)?.allowed).forEach((id) => post('commandOutput', {
+      id, running: true, exit: null,
+      text: id === 'demo-cat' ? ' /\\_/\\\n( o.o )\n > ^ <' : Array.from({ length: 12 }, (_, i) => `Dec 22 14:${String(10 + i).padStart(2, '0')}:07 home systemd[1]: Started backup.service ${i + 1}`).join('\n'),
+    })),
+    allowCommand: ({ id }) => { custom.find((c) => c.id === id).allowed = true; customCards(); answers.showCommands({ ids: custom.map((c) => c.id) }); },
     saveCustomCard: (card) => {
       const old = custom.find((c) => c.id === card.id);
       if (old) Object.assign(old, card);

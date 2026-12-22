@@ -1338,3 +1338,16 @@ body.editing .card-edit {
 #customPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); }
 #customPreview .card { width: 232px; height: 168px; flex: none; zoom: 1; animation: none; }
 #customDelete { margin-right: auto; }
+/* A command card: what the command wrote, in the type a terminal has. A log keeps its newest lines in view (the
+   older ones leave at the top); a picture is scaled to the card. Both by custom.js (fitScreen). */
+.term { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.term pre { margin: 0; font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.custom-card[data-fit="art"] .term { justify-content: center; align-items: center; }
+.custom-card[data-fit="art"] .term pre { white-space: pre; overflow-wrap: normal; line-height: 1.2; }
+.custom-card[data-view="terminal"] [data-is="left"] { flex: none; margin-top: 6px; }
+.custom-card[data-view="terminal"] [hidden] { display: none; }
+.term-ask { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.term-ask code { flex: 0 1 auto; min-height: 20px; align-self: stretch; overflow: hidden; padding: 6px 8px; border-radius: 8px; background: var(--bg); font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; overflow-wrap: anywhere; }
+.term-ask .btn { flex: none; margin-top: auto; }
+.card[data-blocks="1"] .term-ask p { display: none; } /* one block: the command and the button */
+.term-input { font-family: Consolas, 'Cascadia Mono', monospace; }
