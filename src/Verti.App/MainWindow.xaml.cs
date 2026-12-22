@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private readonly DietStore _diet = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly CustomCardStore _custom = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private CustomCard? _draftCard; // a card the assistant wrote, while the owner looks at its preview
     private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly DispatcherTimer _financeTimer = new() { Interval = TimeSpan.FromMinutes(5) };

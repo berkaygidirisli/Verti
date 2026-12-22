@@ -252,6 +252,20 @@ public sealed class CustomCardStore : IDisposable
 
     public static bool IsId(string id) => Regex.IsMatch(id, "^[a-z0-9-]{1,40}$");
 
+    /// <summary>The id the page's preview of a card not saved yet runs under (CardBox serves the draft there).</summary>
+    public const string DraftId = "preview";
+
+    /// <summary>
+    /// Validates a previewCard message: { code, style } of a card the assistant wrote, shown to the owner before it
+    /// is saved. The same limits as a saved one.
+    /// </summary>
+    public static CustomCard? ParseDraft(JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object) return null;
+        var draft = new CustomCard(DraftId, "Preview", "app", 0, "", 0, "", Cols: 1, Blocks: 1, Code: Str(data, "code"), Style: Str(data, "style"));
+        return Valid(draft) ? draft : null;
+    }
+
     private static bool Valid(CustomCard c) => IsId(c.Id) && c.Name.Length is > 0 and <= 40 && c.Name == c.Name.Trim() && c.Unit.Length <= 12
         && c.View switch
         {

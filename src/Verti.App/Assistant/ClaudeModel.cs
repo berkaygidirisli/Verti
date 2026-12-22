@@ -42,7 +42,7 @@ public sealed class ClaudeModel(string model, string key) : IChatModel
         var parameters = new MessageCreateParams
         {
             Model = model,
-            MaxTokens = 4096,
+            MaxTokens = 16384, // room for a card's code (my_card_build)
             System = system,
             Messages = messages,
             Tools = [.. tools.Select(t => (BetaToolUnion)new BetaTool

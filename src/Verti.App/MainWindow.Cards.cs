@@ -90,7 +90,7 @@ public partial class MainWindow
         // A built card's box and files (CardBox): the kit from Verti's own folder, the card's code from the store.
         if (e.Request.Uri.StartsWith(CardBox.Origin, StringComparison.OrdinalIgnoreCase))
         {
-            var file = CardBox.Answer(e.Request.Uri, Path.Combine(AppContext.BaseDirectory, "wwwroot"), id => _custom.All().FirstOrDefault(c => c.Id == id && c.View == "app"));
+            var file = CardBox.Answer(e.Request.Uri, Path.Combine(AppContext.BaseDirectory, "wwwroot"), id => id == CustomCardStore.DraftId ? _draftCard : _custom.All().FirstOrDefault(c => c.Id == id && c.View == "app"));
             e.Response = file is null ? env.CreateWebResourceResponse(null, 404, "Not Found", CardBox.Headers("text/plain"))
                 : env.CreateWebResourceResponse(new MemoryStream(file.Value.Body), 200, "OK", CardBox.Headers(file.Value.Type));
             return;

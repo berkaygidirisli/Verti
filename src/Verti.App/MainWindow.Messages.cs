@@ -374,6 +374,19 @@ public partial class MainWindow
                 _commands.Restart(runId.GetString()!);
                 break;
 
+            // The assistant wrote a card: the owner sees it run in the preview's box before it is saved. Kept in
+            // memory only, and served to that box under CustomCardStore.DraftId.
+            case "previewCard":
+                _draftCard = CustomCardStore.ParseDraft(data);
+                if (_draftCard is null) DebugLog.Write("rejected an invalid card draft from the UI");
+                break;
+
+            // A built card's code, for the assistant to change it (the page doesn't keep it).
+            case "getCardCode" when data.ValueKind == JsonValueKind.Object && data.TryGetProperty("id", out var codeId) && codeId.ValueKind == JsonValueKind.String:
+                var coded = _custom.All().FirstOrDefault(c => c.Id == codeId.GetString() && c.View == "app");
+                Post("cardCode", new { id = codeId.GetString(), code = coded?.Code, style = coded?.Style });
+                break;
+
             // A built card keeps its own data. No answer: the page has it already.
             case "saveCardData" when data.ValueKind == JsonValueKind.Object:
                 if (!(data.TryGetProperty("id", out var dataId) && dataId.ValueKind == JsonValueKind.String

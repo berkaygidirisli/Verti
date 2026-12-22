@@ -990,6 +990,21 @@ public sealed class CustomCardTests : IDisposable
         Assert.DoesNotContain("count", JsonSerializer.Serialize(store.State(DateTime.Now))); // its data went with it
     }
 
+    [Fact]
+    public void ADraftOfABuiltCardIsCheckedLikeASavedOne()
+    {
+        JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
+        var draft = CustomCardStore.ParseDraft(Json("""{"code":"export default () => {}","style":".a{}","id":"timer","view":"streak"}"""));
+        Assert.Equal((CustomCardStore.DraftId, "app", "export default () => {}", ".a{}"), (draft!.Id, draft.View, draft.Code, draft.Style));
+        Assert.Null(CustomCardStore.ParseDraft(Json("""{"style":".a{}"}"""))); // no code
+        Assert.Null(CustomCardStore.ParseDraft(Json("""{"code":5}""")));
+        Assert.Null(CustomCardStore.ParseDraft(Json("\"text\"")));
+        Assert.Null(CustomCardStore.ParseDraft(Json("{\"code\":\"" + new string('x', CustomCardStore.MaxCode + 1) + "\"}")));
+        // Served to the preview's box under the draft's id.
+        var file = CardBox.Answer("https://cards.verti.local/card/preview/card.js", Wwwroot(), id => id == CustomCardStore.DraftId ? draft : null);
+        Assert.Equal("export default () => {}", System.Text.Encoding.UTF8.GetString(file!.Value.Body));
+    }
+
     /// <summary>The page's folder in the repository (the tests run from tests/Verti.Tests/bin/…).</summary>
     private static string Wwwroot()
     {

@@ -90,7 +90,7 @@ public partial class MainWindow
                 return true;
 
             case "assistantResult":
-                if (Str(data, "id", 20) is { } id && data.TryGetProperty("result", out var result) && result.GetRawText() is { Length: <= 20_000 } json)
+                if (Str(data, "id", 20) is { } id && data.TryGetProperty("result", out var result) && result.GetRawText() is { Length: <= 120_000 } json) // up to a built card's code (my_card_code)
                     _assistant.ToolResult(id, json);
                 return true;
 
