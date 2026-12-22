@@ -587,7 +587,7 @@ defineTools('custom', [
       unit: { type: 'string', maxLength: 12, description: 'Progress and chart: the unit, like pages or kg.' },
       date: { type: 'string', description: 'Countdown: the date, YYYY-MM-DD.' },
       animation: { type: 'string', enum: BRAILLE, description: 'Animation: which one. rain, helix, dna, orbit, pulse and braillewave fill a large card well.' },
-      command: { type: 'string', maxLength: 2000, description: 'Command: one command line for cmd.exe on Windows (PowerShell through powershell -NoProfile -Command "…"). Only what reads or shows things; nothing that deletes, installs or changes the PC.' },
+      command: { type: 'string', maxLength: 2000, description: 'Command: one command line for cmd.exe on Windows (PowerShell through powershell -NoProfile -Command "…"). Only what reads or shows things; nothing that deletes, installs or changes the PC. It must print plain text lines. Write & as it is, never &amp;. In PowerShell, Invoke-RestMethod on an RSS or Atom feed already returns the items, so headlines are (Invoke-RestMethod \'URL\') | Select-Object -First 10 -ExpandProperty title (there is no .rss.channel.item); on a JSON address it returns the object.' },
       every_seconds: { type: 'integer', enum: [0, 5, 30, 60, 300, 3600], description: 'Command: run it again this long after it ends; 0 for one that keeps running (a log that follows).' },
       show_as: { type: 'string', enum: ['log', 'art'], description: 'Command: log keeps the newest lines readable; art shrinks a picture made of text to fit.' },
     },
