@@ -80,6 +80,7 @@ const WIDE = { first: [['clock', [2, 2]], ['today', [2, 2]], ['todo', [2, 2]], [
 // The largest size a default layout grows a card to, where its largest only adds empty room (the owner can still pick it).
 const GROW_TO = { plans: [2, 2] };
 const ORDER = Object.keys(PRESETS);
+const mine = []; // the owner's custom cards (registerCard): the catalog's last group, after CATALOG's
 const tallScreen = () => innerHeight >= innerWidth;
 
 const grid = document.querySelector('.grid');
@@ -536,7 +537,7 @@ function draw() {
   // The Agenda card on this page has the Next line: the clock leaves it out (owner, 2026-12-17).
   cards.get('clock').classList.toggle('next-elsewhere', items.some((i) => i.id === 'today' && !i.hidden));
   // The catalog: cards on no page, and the clock when not on this one.
-  const groups = Object.entries(CATALOG).map(([name, ids]) => {
+  const groups = [...Object.entries(CATALOG), ['My cards', mine]].map(([name, ids]) => {
     const free = ids.filter((id) => (ANY.includes(id) ? items : pages.flat()).every((i) => i.id !== id || i.hidden));
     if (!free.length) return null;
     const group = Object.assign(document.createElement('span'), { className: 'catalog-group' });
@@ -564,7 +565,10 @@ function draw() {
     }));
     return group;
   }).filter(Boolean);
-  catalog.replaceChildren(...(groups.length ? groups : [t('Every card is on a page.')]));
+  // Last, a card of the owner's own making (js/widgets/custom.js opens its form).
+  const fresh = Object.assign(document.createElement('button'), { type: 'button', className: 'catalog-new', textContent: `+ ${t('New card')}` });
+  fresh.append(Object.assign(document.createElement('small'), { textContent: t('Make your own') }));
+  catalog.replaceChildren(...(groups.length ? groups : [t('Every card is on a page.')]), fresh);
   drawPages();
 }
 
@@ -794,7 +798,7 @@ export function buildLayout(ids) {
  */
 export function updateCards(ids) {
   const now = currentCards();
-  const removed = now.filter((id) => !ids.includes(id));
+  const removed = now.filter((id) => !ids.includes(id) && !mine.includes(id)); // the setup doesn't list custom cards
   const added = ids.filter((id) => !now.includes(id));
   for (const it of pages.flat()) if (removed.includes(it.id)) it.hidden = true;
   const kept = pages.filter((p) => p.some((i) => !i.hidden && !ANY.includes(i.id)));
@@ -814,6 +818,60 @@ export function resetLayout() {
   save();
 }
 
+/** What layout mode adds to a card: the resize corner, the size label, the grip, × (and, on a custom card, its pencil). */
+function chrome(card) {
+  card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div><span class="size-label" aria-hidden="true"></span>'
+    + '<div class="grip" aria-hidden="true"></div><button type="button" class="card-hide">×</button><button type="button" class="pop-close">×</button>');
+  card.querySelector('.grip').title = t('Drag to move');
+  card.querySelector('.pop-close').setAttribute('aria-label', t('Close'));
+  card.querySelector('.card-hide').setAttribute('aria-label', t('Remove {0}', NAMES[card.dataset.widget]));
+}
+
+// Custom cards (js/widgets/custom.js) come and go while Verti runs. A new one joins the grid, the catalog's "My cards"
+// and every page (off it, until added); one already known takes its new name and sizes. After a batch of these the
+// caller draws the layout again with `refreshLayout`.
+export function registerCard(card, { name, about, sizes, d }) {
+  const id = card.dataset.widget;
+  Object.assign(PRESETS, { [id]: { sizes, d } });
+  Object.assign(NAMES, { [id]: name });
+  Object.assign(ABOUT, { [id]: about });
+  if (!cards.has(id)) {
+    grid.append(card);
+    chrome(card);
+    card.querySelector('.card-hide').insertAdjacentHTML('beforebegin', '<button type="button" class="card-edit"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>');
+    cards.set(id, card);
+    ORDER.push(id);
+    mine.push(id);
+  }
+  card.querySelector('.card-hide').setAttribute('aria-label', t('Remove {0}', name));
+  card.querySelector('.card-edit').setAttribute('aria-label', t('Edit {0}', name));
+  made.key = '';
+}
+/** A deleted custom card leaves the grid, the catalog and its page. */
+export function unregisterCard(id) {
+  if (!mine.includes(id)) return;
+  cards.get(id).remove();
+  cards.delete(id);
+  for (const list of [ORDER, mine]) list.splice(list.indexOf(id), 1);
+  for (const table of [PRESETS, NAMES, ABOUT]) delete table[id];
+  made.key = '';
+}
+/**
+ * Draws the layout again from the arrangement as saved, after cards were registered or unregistered. `gone`: a card
+ * that was on a page left, so the arrangement without it is saved.
+ */
+export function refreshLayout(gone = false) {
+  cancelDrag?.();
+  setLayout(base, true);
+  if (gone) save();
+}
+/** Puts a card that is on no page onto the page on screen (or a new one), as the catalog does. */
+export function addCard(id) {
+  if (cards.has(id) && pages.flat().every((i) => i.id !== id || i.hidden)) add(id);
+}
+/** Whether a card is on a page. */
+export const onAPage = (id) => pages.flat().some((i) => i.id === id && !i.hidden);
+
 /** `onSave` gets { page, pages: [{ items: [{ id, x, y, w, h }] }] }: each page's items on it. */
 export function initLayout(onSave) {
   save = () => {
@@ -823,11 +881,7 @@ export function initLayout(onSave) {
     base = { ...now, others: was.filter((o) => o && Array.isArray(o.pages) && Number.isInteger(o.grid?.rows) && !sameGrid(o.grid, now.grid.cols, now.grid.rows)).slice(0, 5) };
     onSave(base);
   };
-  for (const card of cards.values()) {
-    card.insertAdjacentHTML('beforeend', '<div class="resize-handle" aria-hidden="true"></div><span class="size-label" aria-hidden="true"></span>'
-      + `<div class="grip" title="${t('Drag to move')}" aria-hidden="true"></div><button type="button" class="card-hide" aria-label="${t('Remove {0}', NAMES[card.dataset.widget])}">×</button>`
-      + `<button type="button" class="pop-close" aria-label="${t('Close')}">×</button>`);
-  }
+  for (const card of cards.values()) chrome(card);
   // "+N more" on a 1-block card brings it forward; × , Escape or a press anywhere else puts it back.
   grid.addEventListener('click', (e) => {
     if (e.target.closest('.pop-close')) return closePop();
@@ -840,10 +894,13 @@ export function initLayout(onSave) {
   grid.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-hide');
     if (btn) remove(btn.closest('.card').dataset.widget);
+    const edit = e.target.closest('.card-edit');
+    if (edit) document.dispatchEvent(new CustomEvent('verti-edit-card', { detail: edit.closest('.card').dataset.widget }));
   });
   catalog.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
-    if (btn) add(btn.dataset.widget, btn.dataset.size?.split('x').map(Number));
+    if (btn?.classList.contains('catalog-new')) document.dispatchEvent(new CustomEvent('verti-new-card'));
+    else if (btn) add(btn.dataset.widget, btn.dataset.size?.split('x').map(Number));
   });
   edges.forEach((edge, i) => edge.querySelector('button').addEventListener('click', () => turnPage(i ? 1 : -1)));
   dots.addEventListener('click', (e) => {
