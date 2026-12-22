@@ -293,3 +293,30 @@ test('Assistant: the voice settings', () => {
   ok($('assistantVoiceRows').hidden, 'voice off: no voice rows');
   host('settings', { assistant: ASSISTANT });
 }, once);
+
+// A hotkey Windows refused at start-up (another program holds it) used to do nothing without a word.
+test('Settings: a hotkey Windows refused is said where it is changed, and a form\'s own error is left alone', () => {
+  const [aErr, aEditor, lErr, lEditor] = ['assistantHotkeyError', 'assistantHotkeyEditor', 'hotkeyError', 'hotkeyEditor'].map($);
+  aEditor.open = lEditor.open = false;
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: ASSISTANT });
+  eq([aErr.textContent, aEditor.open, lErr.textContent, lEditor.open], ['', false, '', false], 'nothing refused, nothing said');
+
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: { ...ASSISTANT, hotkeyRefused: true } });
+  eq([aErr.textContent, aEditor.open], ['Win + Shift + A is taken by Windows or another app.', true], "the assistant's hotkey: said, with the editor open");
+  eq([lErr.textContent, lEditor.open], ['', false], 'the layout hotkey is fine');
+
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: true, assistant: ASSISTANT });
+  eq([lErr.textContent, lEditor.open], ['Win + Shift + D is taken by Windows or another app.', true], 'the layout hotkey: said, with the editor open');
+  eq(aErr.textContent, '', "the assistant's line goes once Windows takes the hotkey");
+
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: ASSISTANT });
+  eq(lErr.textContent, '', 'and the layout line too');
+
+  // What the form itself says must survive the settings messages that arrive all day (sunset, the taskbar...).
+  aErr.textContent = 'Pick at least one of Win, Ctrl, Alt or Shift.';
+  lErr.textContent = 'Pick at least one of Win, Ctrl, Alt or Shift.';
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: ASSISTANT });
+  eq([aErr.textContent, lErr.textContent], Array(2).fill('Pick at least one of Win, Ctrl, Alt or Shift.'), "a form's own error stays");
+  aErr.textContent = lErr.textContent = '';
+  aEditor.open = lEditor.open = false;
+}, once);

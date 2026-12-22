@@ -39,6 +39,7 @@ const FONTS = ['Space Grotesk', 'Inter', 'Segoe UI', 'Bahnschrift', 'Cascadia Mo
 // How a background picture is fitted, as Windows fits the wallpaper (the host sends the keyword).
 const FITS = { cover: 'cover', contain: 'contain', stretch: '100% 100%', center: 'auto', tile: 'auto' };
 const $ = (id) => document.getElementById(id);
+let hotkeyRefusedShown = false; // Settings shows that Windows refused the layout hotkey
 let tickClock = null;
 translatePage(); // before any widget draws
 initPickers(); // in-page dropdowns, date and time pickers in place of the native ones
@@ -141,6 +142,11 @@ function syncSettingsUi() {
   const hotkey = state.hotkey ?? 'Win + Shift + D';
   $('hotkeyText').textContent = hotkey;
   $('bannerHotkey').textContent = hotkey;
+  if (state.hotkeyRefused) { // Windows refused it (another program holds it)
+    $('hotkeyError').textContent = t('{0} is taken by Windows or another app.', hotkey);
+    $('hotkeyEditor').open = true;
+  } else if (hotkeyRefusedShown) $('hotkeyError').textContent = ''; // only the line put there above: a form's own error stays
+  hotkeyRefusedShown = !!state.hotkeyRefused;
   for (const box of document.querySelectorAll('[data-mod]')) box.checked = (state.hotkeyModifiers & Number(box.dataset.mod)) !== 0;
   $('hotkeyKey').value = String(state.hotkeyKey);
   const monitors = state.monitors ?? [];

@@ -294,8 +294,35 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool RegisterEditHotkey(uint modifiers, uint key) =>
-        Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
+    /// <summary>True while Windows refuses the layout hotkey (another program holds it): the page says so in Settings.</summary>
+    private bool _hotkeyRefused;
+
+    private bool RegisterEditHotkey(uint modifiers, uint key)
+    {
+        var ok = Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
+        _hotkeyRefused = !ok;
+        return ok;
+    }
+
+    /// <summary>
+    /// A hotkey Windows refused at start-up used to fail without a word in a Release build (only DebugLog heard):
+    /// the key then did nothing and nothing said why. Now it is logged in every build, and the owner is told once
+    /// the tray icon is there (`TellRefusedHotkeys`).
+    /// </summary>
+    private readonly List<(string Hotkey, string Where)> _refusedAtStart = [];
+
+    private void HotkeyRefused(string hotkey, string where)
+    {
+        ErrorLog.Write($"Windows refused the hotkey {hotkey} ({where}): another program holds it");
+        _refusedAtStart.Add((hotkey, where));
+    }
+
+    private void TellRefusedHotkeys()
+    {
+        foreach (var (hotkey, where) in _refusedAtStart)
+            _tray?.Notify(Strings.T("{0} is taken by Windows or another app.", hotkey), Strings.T("Choose another shortcut in Settings, under {0}.", where));
+        _refusedAtStart.Clear();
+    }
 
     /// <summary>Swaps the layout hotkey; if Windows refuses the new one, the old one stays.</summary>
     private void SetHotkey(uint modifiers, uint key)
@@ -367,7 +394,7 @@ public partial class MainWindow : Window
         if (!Hotkey.IsValid(_settings.HotkeyModifiers, _settings.HotkeyKey))
             (_settings.HotkeyModifiers, _settings.HotkeyKey) = (Hotkey.Win | Hotkey.Shift, 0x44);
         if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
-            DebugLog.Write($"could not register {Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey)} (already in use?)");
+            HotkeyRefused(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), Strings.T("Layout"));
 
         var monitor = MonitorService.Pick(_settings.MonitorId, _settings.MonitorDevice);
         // A choice from before ids: it is this screen from now on, whatever number Windows gives it.
@@ -383,6 +410,7 @@ public partial class MainWindow : Window
         _touchpad = new TouchpadScroll(OnTouchpadScroll);
         _tray = NewTray();
         InitAssistant();
+        TellRefusedHotkeys();
     }
 
     /// <summary>Takes this monitor's area and its own saved layout.</summary>
@@ -526,6 +554,7 @@ public partial class MainWindow : Window
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = Where is not null },
         _settings.Place,
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
+        hotkeyRefused = _hotkeyRefused,
         monitor = _monitorDevice,
         // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
         insets = _shown is { } m ? new { top = m.Work.Top - m.Bounds.Top, right = m.Bounds.Right - m.Work.Right, bottom = m.Bounds.Bottom - m.Work.Bottom, left = m.Work.Left - m.Bounds.Left } : null,

@@ -13,6 +13,7 @@ const STATUS = {
   listening: 'Listening…', transcribing: 'Getting what you said…', thinking: 'Thinking…', downloading: 'Downloading…',
 };
 let settings = { on: true };
+let refusedShown = false; // Settings shows that Windows refused the hotkey
 let models = [];
 let undos = [];     // this request's, newest last
 let hideTimer = 0;
@@ -127,6 +128,12 @@ export function setAssistantSettings(s) {
   $('assistantHotkeyText').textContent = s.hotkey;
   for (const box of document.querySelectorAll('[data-amod]')) box.checked = (s.hotkeyModifiers & Number(box.dataset.amod)) !== 0;
   $('assistantHotkeyKey').value = String(s.hotkeyKey);
+  // Windows refused the hotkey (another program holds it): say so where it is changed, instead of a key that does nothing.
+  if (s.hotkeyRefused) {
+    $('assistantHotkeyError').textContent = t('{0} is taken by Windows or another app.', s.hotkey);
+    $('assistantHotkeyEditor').open = true;
+  } else if (refusedShown) $('assistantHotkeyError').textContent = ''; // only the line put there above: a form's own error stays
+  refusedShown = !!s.hotkeyRefused;
   $('assistantMic').title = t('Ask Verti ({0})', s.hotkey);
   $('assistantSpeech').value = s.speech;
   $('assistantWake').value = s.wake;
