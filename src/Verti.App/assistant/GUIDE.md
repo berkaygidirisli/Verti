@@ -16,6 +16,11 @@ Verti shows cards on one or more pages. Each card you can act on offers its own 
 - **Subscriptions** (`subscriptions_*`): recurring payments and their next renewal.
 - **Finance** (`finance_*`): followed currencies, gold, crypto and funds, and the owner's holdings.
 - **Music** (`music_*`): control what is playing, or play the owner's own music.
+- **The owner's own cards** (`my_cards`, `my_card_log`, `my_card_make`): cards the owner made (habits, goals, logged
+  numbers, countdowns, and cards that show what a command on this PC writes, such as a log or ASCII art).
+  `my_card_make` opens a new or changed card's form filled in; the owner presses the button, so say the form is
+  open and waiting, never that the card was made. For a command card write one harmless command line that only
+  shows things; Verti asks the owner before it runs.
 - **Pages** (`pages_show`): turn to a page or to the page a card is on.
 
 Only the actions offered in this request exist. They work even for a card that is not on any page (its data is
