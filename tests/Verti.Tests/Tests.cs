@@ -1401,4 +1401,20 @@ public class DesktopWallpaperTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void A_chosen_monitor_is_found_by_its_id_whatever_number_Windows_gives_it()
+    {
+        static Verti.Native.Win32.RECT R(int l, int t, int w, int h) => new() { Left = l, Top = t, Right = l + w, Bottom = t + h };
+        var wide = new MonitorInfo(@"\\.\DISPLAY1", R(0, 0, 1920, 1080), R(0, 0, 1920, 1040), true, "wide");
+        var tall = new MonitorInfo(@"\\.\DISPLAY2", R(1920, 0, 1080, 1920), R(1920, 0, 1080, 1880), false, "tall");
+        var wide2 = wide with { Id = "wide2", IsPrimary = false };
+        // Chosen while the tall screen was DISPLAY1: after a restart that name is the wide one's.
+        Assert.Same(tall, MonitorService.Pick([wide, tall], "tall", @"\\.\DISPLAY1"));
+        Assert.Same(wide, MonitorService.Pick([wide, tall], "wide", @"\\.\DISPLAY2"));
+        Assert.Same(wide, MonitorService.Pick([wide, tall], null, @"\\.\DISPLAY1")); // a choice from before ids
+        Assert.Same(tall, MonitorService.Pick([wide, tall], null, null));              // none: the portrait one
+        Assert.Same(tall, MonitorService.Pick([wide, tall], "gone", @"\\.\DISPLAY1")); // unplugged: not the name's screen
+        Assert.Same(wide, MonitorService.Pick([wide2, wide], "gone", null));           // no portrait: the main one
+    }
 }

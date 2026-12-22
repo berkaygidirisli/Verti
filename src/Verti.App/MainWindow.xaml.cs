@@ -208,7 +208,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void KeepOnMonitor()
     {
-        var monitor = MonitorService.Pick(_settings.MonitorDevice);
+        var monitor = MonitorService.Pick(_settings.MonitorId, _settings.MonitorDevice);
         var want = monitor.Bounds;
         want.Bottom -= 1; // as UseMonitor
         Win32.GetWindowRect(_hwnd, out var now);
@@ -363,7 +363,14 @@ public partial class MainWindow : Window
         if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
             DebugLog.Write($"could not register {Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey)} (already in use?)");
 
-        UseMonitor(MonitorService.Pick(_settings.MonitorDevice));
+        var monitor = MonitorService.Pick(_settings.MonitorId, _settings.MonitorDevice);
+        // A choice from before ids: it is this screen from now on, whatever number Windows gives it.
+        if (_settings.MonitorId is null && _settings.MonitorDevice == monitor.Device && monitor.Id != "")
+        {
+            _settings.MonitorId = monitor.Id;
+            SettingsStore.Save(_settings);
+        }
+        UseMonitor(monitor);
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
         _keyboard = new DesktopKeyboard(OnKeyCommand);
@@ -381,7 +388,7 @@ public partial class MainWindow : Window
         // One pixel short of the monitor: a focused window covering a whole monitor counts as fullscreen, and
         // Windows then drops that monitor's taskbar behind it. The missing row is under the taskbar anyway.
         _monitor.Bottom -= 1;
-        _layoutPath = LayoutStore.PathFor(monitor.Device, monitor.IsPortrait);
+        _layoutPath = LayoutStore.PathFor(monitor.Id, monitor.Device, monitor.IsPortrait);
         if (_mouse is not null) _mouse.Area = _monitor;
     }
 

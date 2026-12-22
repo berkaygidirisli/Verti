@@ -33,6 +33,8 @@ public sealed class AppSettings
     public string Language { get; set; } = "en";
     /// <summary>Device name like \\.\DISPLAY2. Null = first portrait monitor.</summary>
     public string? MonitorDevice { get; set; }
+    /// <summary>The chosen monitor's lasting id (MonitorInfo.Id), which wins over the device name. Null = a choice from before it, or none.</summary>
+    public string? MonitorId { get; set; }
     /// <summary>Home server running Glances, e.g. "192.168.1.20" (port 61208 when none is given). Empty = no card data.</summary>
     public string ServerAddress { get; set; } = "";
     /// <summary>Folders the photo album shows, subfolders included.</summary>

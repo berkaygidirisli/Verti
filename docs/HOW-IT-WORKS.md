@@ -421,7 +421,7 @@ Everything is in `%AppData%\Verti\` (type it into Explorer's address bar). None 
 |---|---|
 | `settings.json` | All settings (theme, language, monitor, server address, photo folders, Google account list …). |
 | `verti.db` | SQLite: `events`, `todos`, `plans`, `milestones`. |
-| `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation. |
+| `layouts\<monitor>-<orientation>.json` | One saved layout per monitor and orientation, named after the monitor's model and connector (not its `DISPLAYn` number, which Windows can change at a restart). |
 | `google\` | Google tokens, encrypted for your Windows user. |
 | `google-client.json` | Optional: a Google OAuth client that overrides the one built into Verti. |
 | `device-sync-<account>.json` | Sync between devices: this device's id and its copy of the synced records, one file per Google account (named by a hash of the email), so switching accounts and back doesn't start over. Daily rows (drinks, diet entries, prices) older than 400 days are no longer synced; they stay in `verti.db`. Delete a file to start over for that account (the other devices' data comes back on the next sync). An older Verti's single `device-sync.json` moves into its account's file. |

@@ -230,6 +230,7 @@ public partial class MainWindow
                     && MonitorService.All().FirstOrDefault(m => m.Device == device.GetString()) is { } chosen)
                 {
                     _settings.MonitorDevice = chosen.Device;
+                    _settings.MonitorId = chosen.Id == "" ? null : chosen.Id;
                     SettingsStore.Save(_settings);
                     UseMonitor(chosen);
                     // Same mode, new place.
