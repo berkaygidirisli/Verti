@@ -486,6 +486,7 @@
   "{0} days": "{0} gün",
   "{0} events": "{0} etkinlik",
   "{0} is taken by Windows or another app.": "{0} Windows ya da başka bir uygulama tarafından kullanılıyor.",
+  "Choose another shortcut in Settings, under {0}.": "Ayarlar'da, {0} bölümünden başka bir kısayol seçin.",
   "{0} min ago": "{0} dk önce",
   "{0} more on this day, show them in the agenda": "Bu günde {0} etkinlik daha, ajandada göster",
   "{0} of {1} done": "{1} görevden {0} tamam",

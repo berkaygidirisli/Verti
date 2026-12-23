@@ -13,9 +13,11 @@ const STATUS = {
   listening: 'Listening…', transcribing: 'Getting what you said…', thinking: 'Thinking…', downloading: 'Downloading…',
 };
 let settings = { on: true };
+let refusedShown = false; // Settings shows that Windows refused the hotkey
 let models = [];
 let undos = [];     // this request's, newest last
 let hideTimer = 0;
+let replyText = ''; // the reply as the model wrote it (Markdown), for the panel above other windows
 
 // ---------- The panel ----------
 
@@ -44,6 +46,7 @@ function startRequest(text) {
   $('assistantHeard').hidden = !text;
   $('assistantHeard').textContent = text ? t('“{0}”', text) : '';
   $('assistantReply').hidden = true;
+  replyText = '';
   $('assistantDone').replaceChildren();
   $('assistantUndo').hidden = true;
   undos = [];
@@ -93,9 +96,65 @@ async function onCall({ id, name, args }) {
 
 function onReply({ text }) {
   setStatus('');
+  replyText = text ?? '';
   $('assistantReply').hidden = !text;
   $('assistantReply').replaceChildren(renderMarkdown(text));
   show();
+}
+
+// ---------- The panel above other windows ----------
+
+// As wallpaper the panel is behind every window, so the host shows a copy of it in a small window of its own, above
+// them and exactly over this one (float.html, js/float.js; `AssistantFloat` in the host). The page says what the
+// panel shows and where it is, whenever that changes; what is pressed or typed there comes back as
+// `assistantPanelAction` and goes through this panel's own buttons.
+const LOOK = ['bg', 'card', 'line', 'text', 'muted', 'accent', 'on-accent', 'track', 'soft', 'meter', 'font-body', 'font-display'];
+let mirrored = '';
+function mirror(records) {
+  // The bars move about 12 times a second while it listens: the host sends the level to that window itself.
+  if (records?.every((r) => r.target === $('assistantWave'))) return;
+  const a = $('assistant');
+  const style = getComputedStyle(document.documentElement);
+  const px = (n) => Math.floor(n * devicePixelRatio);
+  const up = (n) => Math.ceil(n * devicePixelRatio); // never a pixel short: its copy would get a scrollbar
+  const panel = {
+    open: !a.hidden,
+    // Window pixels, without the opening animation's shift (offset…, not getBoundingClientRect).
+    rect: { x: px(a.offsetLeft), y: px(a.offsetTop), w: up(a.offsetWidth), h: up(a.offsetHeight) },
+    state: a.dataset.state,
+    status: $('assistantStatus').textContent,
+    error: $('assistantStatus').classList.contains('form-error'),
+    heard: $('assistantHeard').hidden ? '' : $('assistantHeard').textContent,
+    reply: $('assistantReply').hidden ? '' : replyText,
+    done: [...$('assistantDone').children].map((li) => ({ text: li.textContent, undone: li.classList.contains('undone') })),
+    undo: !$('assistantUndo').hidden,
+    newChat: !$('assistantNewChat').hidden,
+    look: {
+      theme: Object.fromEntries(LOOK.map((name) => [name, style.getPropertyValue(`--${name}`).trim()])),
+      scheme: style.colorScheme === 'dark' ? 'dark' : 'light',
+      still: ['no-anim', 'paused'].some((c) => document.body.classList.contains(c)),
+    },
+  };
+  const text = JSON.stringify(panel);
+  if (text === mirrored) return;
+  mirrored = text;
+  bridge.send('assistantPanel', panel);
+}
+
+function newChat() {
+  bridge.send('assistantNewChat');
+  startRequest('');
+  setStatus(t('New chat started.'));
+  stayOpen();
+}
+
+function onPanelAction({ name, text }) {
+  if ($('assistant').hidden) return;
+  if (name === 'close') $('assistantClose').click();
+  else if (name === 'undo' && !$('assistantUndo').hidden) $('assistantUndo').click();
+  else if (name === 'newChat') newChat();
+  else if (name === 'typing') stayOpen();
+  else if (name === 'ask' && typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 1000));
 }
 
 // ---------- Settings → Assistant ----------
@@ -127,6 +186,12 @@ export function setAssistantSettings(s) {
   $('assistantHotkeyText').textContent = s.hotkey;
   for (const box of document.querySelectorAll('[data-amod]')) box.checked = (s.hotkeyModifiers & Number(box.dataset.amod)) !== 0;
   $('assistantHotkeyKey').value = String(s.hotkeyKey);
+  // Windows refused the hotkey (another program holds it): say so where it is changed, instead of a key that does nothing.
+  if (s.hotkeyRefused) {
+    $('assistantHotkeyError').textContent = t('{0} is taken by Windows or another app.', s.hotkey);
+    $('assistantHotkeyEditor').open = true;
+  } else if (refusedShown) $('assistantHotkeyError').textContent = ''; // only the line put there above: a form's own error stays
+  refusedShown = !!s.hotkeyRefused;
   $('assistantMic').title = t('Ask Verti ({0})', s.hotkey);
   $('assistantSpeech').value = s.speech;
   $('assistantWake').value = s.wake;
@@ -233,12 +298,11 @@ export function initAssistant() {
   // The conversation goes on from request to request (the host keeps it); "New chat" starts over.
   bridge.on('assistantChat', ({ requests }) => { $('assistantNewChat').hidden = !(requests > 0); });
   $('assistantNewChat').addEventListener('click', () => {
-    bridge.send('assistantNewChat');
-    startRequest('');
-    setStatus(t('New chat started.'));
+    newChat();
     $('assistantInput').focus();
-    stayOpen();
   });
+  bridge.on('assistantPanelAction', onPanelAction);
+  if (bridge.isHosted) new MutationObserver(mirror).observe($('assistant'), { subtree: true, childList: true, attributes: true, characterData: true });
   bridge.on('assistantCall', onCall);
   bridge.on('assistantReply', onReply);
   bridge.on('assistantModels', (m) => {

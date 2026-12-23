@@ -20,9 +20,45 @@ public partial class MainWindow
     {
         if (_assistant is null) return;
         if (_settings.AssistantOn && Hotkey.IsValid(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey)
-            && !Win32.RegisterHotKey(_hwnd, HotkeyAssistant, _settings.AssistantHotkeyModifiers | Win32.MOD_NOREPEAT, _settings.AssistantHotkeyKey))
-            DebugLog.Write($"could not register the assistant's {Hotkey.Text(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey)}");
+            && !RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey))
+            HotkeyRefused(Hotkey.Text(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey), Strings.T("Assistant"));
         _assistant.UpdateWakeWord();
+    }
+
+    /// <summary>True while the assistant's hotkey can't be had at all: the page says so in Settings.</summary>
+    private bool _assistantHotkeyRefused;
+
+    private bool RegisterAssistantHotkey(uint modifiers, uint key)
+    {
+        var ok = TakeHotkey(HotkeyAssistant, modifiers, key, () => _assistant?.ToggleListening());
+        _assistantHotkeyRefused = !ok;
+        return ok;
+    }
+
+    private Microsoft.Web.WebView2.Core.CoreWebView2Environment? _env;
+    private AssistantFloat? _float;
+
+    /// <summary>What the assistant tells the page; the microphone's level also goes to the panel above other windows.</summary>
+    private void PostAssistant(string type, object? payload)
+    {
+        Post(type, payload);
+        if (type == "assistantLevel" && payload is not null) _float?.Level(payload);
+    }
+
+    /// <summary>
+    /// The page's panel changed (`assistantPanel`): while Verti is wallpaper and the panel is open, the same panel
+    /// shows in a small window above the other windows, exactly over it (<see cref="AssistantFloat"/>).
+    /// </summary>
+    private void ShowFloat(JsonElement panel)
+    {
+        var raw = panel.ValueKind == JsonValueKind.Object ? panel.GetRawText() : "";
+        if (_editMode || _env is null || raw.Length is 0 or > 60_000 || AssistantFloat.Place(panel, _monitor) is not { } place)
+        {
+            _float?.HidePanel();
+            return;
+        }
+        _float ??= new AssistantFloat((name, text) => Post("assistantPanelAction", new { name, text }));
+        _float.ShowPanel(place, raw, _env, Strings.Language, Web.ZoomFactor, ThemeBackground());
     }
 
     /// <summary>The assistant's settings as the page sees them (`settings.assistant`); keys only as "one is saved".</summary>
@@ -32,6 +68,7 @@ public partial class MainWindow
         hotkey = Hotkey.Text(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey),
         hotkeyModifiers = _settings.AssistantHotkeyModifiers,
         hotkeyKey = _settings.AssistantHotkeyKey,
+        hotkeyRefused = _settings.AssistantOn && _assistantHotkeyRefused,
         speech = _settings.AssistantSpeech,
         wake = _settings.AssistantWake,
         wakeModel = _settings.AssistantWakeModel,
@@ -51,14 +88,14 @@ public partial class MainWindow
     {
         if (!Hotkey.IsValid(modifiers, key)) return Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         if (modifiers == _settings.HotkeyModifiers && key == _settings.HotkeyKey) return Strings.T("That is the layout shortcut.");
-        Win32.UnregisterHotKey(_hwnd, HotkeyAssistant);
-        if (!_settings.AssistantOn || Win32.RegisterHotKey(_hwnd, HotkeyAssistant, modifiers | Win32.MOD_NOREPEAT, key))
+        ReleaseHotkey(HotkeyAssistant);
+        if (!_settings.AssistantOn || RegisterAssistantHotkey(modifiers, key))
         {
             (_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey) = (modifiers, key);
             SettingsStore.Save(_settings);
             return null;
         }
-        Win32.RegisterHotKey(_hwnd, HotkeyAssistant, _settings.AssistantHotkeyModifiers | Win32.MOD_NOREPEAT, _settings.AssistantHotkeyKey);
+        RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey);
         return Strings.T("{0} is taken by Windows or another app.", Hotkey.Text(modifiers, key));
     }
 
@@ -72,6 +109,10 @@ public partial class MainWindow
         {
             case "assistantListen":
                 _assistant.ToggleListening();
+                return true;
+
+            case "assistantPanel":
+                ShowFloat(data);
                 return true;
 
             case "assistantPrepare": // the owner started typing a request: load the models meanwhile
@@ -163,8 +204,8 @@ public partial class MainWindow
                 if (Flag("on") is { } on && on != _settings.AssistantOn)
                 {
                     _settings.AssistantOn = on;
-                    if (on) Win32.RegisterHotKey(_hwnd, HotkeyAssistant, _settings.AssistantHotkeyModifiers | Win32.MOD_NOREPEAT, _settings.AssistantHotkeyKey);
-                    else { Win32.UnregisterHotKey(_hwnd, HotkeyAssistant); _assistant.Cancel(); }
+                    if (on) RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey);
+                    else { ReleaseHotkey(HotkeyAssistant); _assistantHotkeyRefused = false; _assistant.Cancel(); }
                 }
                 if (Flag("voice") is { } voice) _settings.AssistantVoice = voice;
                 if (Str(data, "voiceEngine", 10) is ("piper" or "windows") and var engine) _settings.AssistantVoiceEngine = engine;

@@ -100,7 +100,7 @@ public partial class MainWindow : Window
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
         _deviceSync = new DeviceSync(settings, Path.Combine(AppPaths.DataDir, "verti.db"), state => Post("deviceSync", state), OnSyncedFromOtherDevice);
-        _assistant = new Verti.Assistant.AssistantService(settings, Post, work => Dispatcher.BeginInvoke(work));
+        _assistant = new Verti.Assistant.AssistantService(settings, PostAssistant, work => Dispatcher.BeginInvoke(work));
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -294,8 +294,56 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool RegisterEditHotkey(uint modifiers, uint key) =>
-        Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
+    /// <summary>True while the layout hotkey can't be had at all (see <see cref="TakeHotkey"/>): the page says so in Settings.</summary>
+    private bool _hotkeyRefused;
+
+    private bool RegisterEditHotkey(uint modifiers, uint key)
+    {
+        var ok = TakeHotkey(HotkeyEditMode, modifiers, key, ToggleLayoutMode);
+        _hotkeyRefused = !ok;
+        return ok;
+    }
+
+    /// <summary>
+    /// Makes a hotkey Verti's: registered with Windows, or, when Windows refuses (another program or Windows itself
+    /// holds it; on the owner's PC that was Win + Shift + A), taken by the keyboard hook before that holder sees it.
+    /// False only when neither can be had.
+    /// </summary>
+    private bool TakeHotkey(int id, uint modifiers, uint key, Action run)
+    {
+        ReleaseHotkey(id);
+        if (Win32.RegisterHotKey(_hwnd, id, modifiers | Win32.MOD_NOREPEAT, key)) return true;
+        if (_keyboard is null || !Hotkey.CanHook(modifiers, key)) return false;
+        _keyboard.Hotkeys.Set(id, modifiers, key, run);
+        ErrorLog.Write($"Windows refused the hotkey {Hotkey.Text(modifiers, key)}: the keyboard hook takes it instead");
+        return true;
+    }
+
+    private void ReleaseHotkey(int id)
+    {
+        Win32.UnregisterHotKey(_hwnd, id);
+        _keyboard?.Hotkeys.Clear(id);
+    }
+
+    /// <summary>
+    /// A hotkey Windows refused at start-up used to fail without a word in a Release build (only DebugLog heard):
+    /// the key then did nothing and nothing said why. Now it is logged in every build, and the owner is told once
+    /// the tray icon is there (`TellRefusedHotkeys`).
+    /// </summary>
+    private readonly List<(string Hotkey, string Where)> _refusedAtStart = [];
+
+    private void HotkeyRefused(string hotkey, string where)
+    {
+        ErrorLog.Write($"The hotkey {hotkey} ({where}) can't be had: Windows refused it and the keyboard hook can't take it");
+        _refusedAtStart.Add((hotkey, where));
+    }
+
+    private void TellRefusedHotkeys()
+    {
+        foreach (var (hotkey, where) in _refusedAtStart)
+            _tray?.Notify(Strings.T("{0} is taken by Windows or another app.", hotkey), Strings.T("Choose another shortcut in Settings, under {0}.", where));
+        _refusedAtStart.Clear();
+    }
 
     /// <summary>Swaps the layout hotkey; if Windows refuses the new one, the old one stays.</summary>
     private void SetHotkey(uint modifiers, uint key)
@@ -305,7 +353,6 @@ public partial class MainWindow : Window
             error = Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         else
         {
-            Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
             if (RegisterEditHotkey(modifiers, key))
             {
                 _settings.HotkeyModifiers = modifiers;
@@ -364,10 +411,11 @@ public partial class MainWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
 
+        _keyboard = new DesktopKeyboard(OnKeyCommand); // before the hotkeys: it takes the ones Windows refuses
         if (!Hotkey.IsValid(_settings.HotkeyModifiers, _settings.HotkeyKey))
             (_settings.HotkeyModifiers, _settings.HotkeyKey) = (Hotkey.Win | Hotkey.Shift, 0x44);
         if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
-            DebugLog.Write($"could not register {Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey)} (already in use?)");
+            HotkeyRefused(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), Strings.T("Layout"));
 
         var monitor = MonitorService.Pick(_settings.MonitorId, _settings.MonitorDevice);
         // A choice from before ids: it is this screen from now on, whatever number Windows gives it.
@@ -379,10 +427,10 @@ public partial class MainWindow : Window
         UseMonitor(monitor);
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
-        _keyboard = new DesktopKeyboard(OnKeyCommand);
         _touchpad = new TouchpadScroll(OnTouchpadScroll);
         _tray = NewTray();
         InitAssistant();
+        TellRefusedHotkeys();
     }
 
     /// <summary>Takes this monitor's area and its own saved layout.</summary>
@@ -419,6 +467,8 @@ public partial class MainWindow : Window
     {
         _tray?.Dispose();
         _tray = NewTray();
+        _float?.Close(); // made again, in the new language, when the panel next opens
+        _float = null;
         await SetBootScriptAsync();
         Web.CoreWebView2.Reload();
     }
@@ -428,7 +478,7 @@ public partial class MainWindow : Window
 
     private async Task InitWebViewAsync()
     {
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
+        var env = _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
         await Web.EnsureCoreWebView2Async(env);
 
         var core = Web.CoreWebView2;
@@ -486,6 +536,7 @@ public partial class MainWindow : Window
     private void EnterEditMode()
     {
         _editMode = true;
+        _float?.HidePanel(); // the page is above the other windows itself now
         if (_keyboard is not null) _keyboard.Active = false;
         WallpaperHost.Detach(_hwnd, _monitor);
         Activate();
@@ -526,6 +577,7 @@ public partial class MainWindow : Window
         sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = Where is not null },
         _settings.Place,
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
+        hotkeyRefused = _hotkeyRefused,
         monitor = _monitorDevice,
         // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
         insets = _shown is { } m ? new { top = m.Work.Top - m.Bounds.Top, right = m.Bounds.Right - m.Work.Right, bottom = m.Bounds.Bottom - m.Work.Bottom, left = m.Work.Left - m.Bounds.Left } : null,
@@ -617,6 +669,7 @@ public partial class MainWindow : Window
         _media.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
+        _float?.Close();
         _touchpad?.Dispose();
         _tray?.Dispose();
         _events.Dispose();

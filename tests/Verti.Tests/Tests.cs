@@ -330,6 +330,70 @@ public sealed class TypingTests
         Assert.Equal(stays, DesktopKeyboard.StaysWithWindows(vk, ctrl));
 
     [Theory]
+    [InlineData("""{"open":true,"rect":{"x":632,"y":1708,"w":420,"h":120}}""", true)]
+    [InlineData("""{"open":false,"rect":{"x":632,"y":1708,"w":420,"h":120}}""", false)] // closed
+    [InlineData("""{"open":true,"rect":{"x":900,"y":1708,"w":420,"h":120}}""", false)]  // off the monitor's edge
+    [InlineData("""{"open":true,"rect":{"x":-5,"y":10,"w":420,"h":120}}""", false)]
+    [InlineData("""{"open":true,"rect":{"x":0,"y":0,"w":20,"h":10}}""", false)]         // no panel is that small
+    [InlineData("""{"open":true,"rect":{"x":"1","y":0,"w":420,"h":120}}""", false)]
+    [InlineData("""{"open":true}""", false)]
+    [InlineData("""[]""", false)]
+    public void TheAssistantsPanelAboveOtherWindowsGoesOnlyWhereThePagesPanelCanBe(string json, bool shown)
+    {
+        var monitor = new Verti.Native.Win32.RECT { Left = 2560, Top = -200, Right = 3640, Bottom = 1719 };
+        using var doc = JsonDocument.Parse(json);
+        var place = AssistantFloat.Place(doc.RootElement, monitor);
+        Assert.Equal(shown, place is not null);
+        if (place is { } p) Assert.Equal((3192, 1508, 3612, 1628), (p.Left, p.Top, p.Right, p.Bottom));
+    }
+
+    [Theory]
+    [InlineData("""{"name":"close"}""", "close", null)]
+    [InlineData("""{"name":"ask","text":"  add milk "}""", "ask", "add milk")]
+    [InlineData("""{"name":"ask","text":"   "}""", null, null)]
+    [InlineData("""{"name":"ask"}""", null, null)]
+    [InlineData("""{"name":"quit"}""", null, null)] // not one of the panel's
+    [InlineData("""{"name":5}""", null, null)]
+    [InlineData("""null""", null, null)]
+    public void WhatThePanelAboveOtherWindowsMayAskIsChecked(string json, string? name, string? text)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var action = AssistantFloat.ParseAction(doc.RootElement);
+        Assert.Equal((name, text), (action?.Name, action?.Text));
+        Assert.Null(AssistantFloat.ParseAction(JsonDocument.Parse($$"""{"name":"ask","text":"{{new string('a', 1001)}}"}""").RootElement));
+    }
+
+    [Fact]
+    public void AHotkeyWindowsRefusedIsTakenByTheHookOncePerPressWithExactlyItsModifiers()
+    {
+        var keys = new HookHotkeys();
+        var runs = 0;
+        Assert.False(keys.Any);
+        keys.Set(2, Hotkey.Win | Hotkey.Shift, 0x41, () => runs++);
+        Assert.True(keys.Any);
+
+        Assert.False(keys.Take(0x41, true, Hotkey.Win, out var run));                 // Win + A is Windows'
+        Assert.False(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, out run));
+        Assert.False(keys.Take(0x44, true, Hotkey.Win | Hotkey.Shift, out run));      // another key
+        Assert.False(keys.Take(0x41, false, Hotkey.Win | Hotkey.Shift, out run));     // a release without its press
+        Assert.Null(run);
+
+        Assert.True(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift, out run));
+        run!();
+        Assert.True(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift, out run));       // held: repeats go nowhere
+        Assert.Null(run);
+        Assert.True(keys.Take(0x41, false, Hotkey.Shift, out run));                   // its release too, Win let go first
+        Assert.Null(run);
+        Assert.Equal(1, runs);
+
+        keys.Clear(2);
+        Assert.False(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift, out run));
+        Assert.False(keys.Any);
+        Assert.False(Hotkey.CanHook(Hotkey.Win, 0x4C));                               // Win + L locks the PC first
+        Assert.True(Hotkey.CanHook(Hotkey.Win | Hotkey.Shift, 0x41));
+    }
+
+    [Theory]
     [InlineData("https://verti.local/index.html", true)]
     [InlineData("https://VERTI.local/", true)]
     [InlineData("https://www.youtube.com/embed/x", false)]
