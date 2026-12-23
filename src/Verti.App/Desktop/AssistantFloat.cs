@@ -48,7 +48,7 @@ internal sealed class AssistantFloat : Window
     {
         if (panel.ValueKind != JsonValueKind.Object || !panel.TryGetProperty("open", out var open) || open.ValueKind != JsonValueKind.True
             || !panel.TryGetProperty("rect", out var rect) || rect.ValueKind != JsonValueKind.Object) return null;
-        int? N(string name) => rect.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : null;
+        int? N(string name) => rect.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : null;
         if (N("x") is not { } x || N("y") is not { } y || N("w") is not { } w || N("h") is not { } h) return null;
         if (w < 100 || h < 40 || x < 0 || y < 0 || x + w > monitor.Width || y + h > monitor.Height) return null;
         return new Win32.RECT { Left = monitor.Left + x, Top = monitor.Top + y, Right = monitor.Left + x + w, Bottom = monitor.Top + y + h };
