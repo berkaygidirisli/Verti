@@ -25,12 +25,12 @@ public partial class MainWindow
         _assistant.UpdateWakeWord();
     }
 
-    /// <summary>True while Windows refuses the assistant's hotkey (another program holds it): the page says so in Settings.</summary>
+    /// <summary>True while the assistant's hotkey can't be had at all: the page says so in Settings.</summary>
     private bool _assistantHotkeyRefused;
 
     private bool RegisterAssistantHotkey(uint modifiers, uint key)
     {
-        var ok = Win32.RegisterHotKey(_hwnd, HotkeyAssistant, modifiers | Win32.MOD_NOREPEAT, key);
+        var ok = TakeHotkey(HotkeyAssistant, modifiers, key, () => _assistant?.ToggleListening());
         _assistantHotkeyRefused = !ok;
         return ok;
     }
@@ -62,7 +62,7 @@ public partial class MainWindow
     {
         if (!Hotkey.IsValid(modifiers, key)) return Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         if (modifiers == _settings.HotkeyModifiers && key == _settings.HotkeyKey) return Strings.T("That is the layout shortcut.");
-        Win32.UnregisterHotKey(_hwnd, HotkeyAssistant);
+        ReleaseHotkey(HotkeyAssistant);
         if (!_settings.AssistantOn || RegisterAssistantHotkey(modifiers, key))
         {
             (_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey) = (modifiers, key);
@@ -175,7 +175,7 @@ public partial class MainWindow
                 {
                     _settings.AssistantOn = on;
                     if (on) RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey);
-                    else { Win32.UnregisterHotKey(_hwnd, HotkeyAssistant); _assistantHotkeyRefused = false; _assistant.Cancel(); }
+                    else { ReleaseHotkey(HotkeyAssistant); _assistantHotkeyRefused = false; _assistant.Cancel(); }
                 }
                 if (Flag("voice") is { } voice) _settings.AssistantVoice = voice;
                 if (Str(data, "voiceEngine", 10) is ("piper" or "windows") and var engine) _settings.AssistantVoiceEngine = engine;

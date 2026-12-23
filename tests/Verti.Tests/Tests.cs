@@ -329,6 +329,36 @@ public sealed class TypingTests
     public void KeysATextFieldHasNoUseForStayWithWindows(uint vk, bool ctrl, bool stays) =>
         Assert.Equal(stays, DesktopKeyboard.StaysWithWindows(vk, ctrl));
 
+    [Fact]
+    public void AHotkeyWindowsRefusedIsTakenByTheHookOncePerPressWithExactlyItsModifiers()
+    {
+        var keys = new HookHotkeys();
+        var runs = 0;
+        Assert.False(keys.Any);
+        keys.Set(2, Hotkey.Win | Hotkey.Shift, 0x41, () => runs++);
+        Assert.True(keys.Any);
+
+        Assert.False(keys.Take(0x41, true, Hotkey.Win, out var run));                 // Win + A is Windows'
+        Assert.False(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift | Hotkey.Ctrl, out run));
+        Assert.False(keys.Take(0x44, true, Hotkey.Win | Hotkey.Shift, out run));      // another key
+        Assert.False(keys.Take(0x41, false, Hotkey.Win | Hotkey.Shift, out run));     // a release without its press
+        Assert.Null(run);
+
+        Assert.True(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift, out run));
+        run!();
+        Assert.True(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift, out run));       // held: repeats go nowhere
+        Assert.Null(run);
+        Assert.True(keys.Take(0x41, false, Hotkey.Shift, out run));                   // its release too, Win let go first
+        Assert.Null(run);
+        Assert.Equal(1, runs);
+
+        keys.Clear(2);
+        Assert.False(keys.Take(0x41, true, Hotkey.Win | Hotkey.Shift, out run));
+        Assert.False(keys.Any);
+        Assert.False(Hotkey.CanHook(Hotkey.Win, 0x4C));                               // Win + L locks the PC first
+        Assert.True(Hotkey.CanHook(Hotkey.Win | Hotkey.Shift, 0x41));
+    }
+
     [Theory]
     [InlineData("https://verti.local/index.html", true)]
     [InlineData("https://VERTI.local/", true)]

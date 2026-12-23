@@ -294,14 +294,35 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>True while Windows refuses the layout hotkey (another program holds it): the page says so in Settings.</summary>
+    /// <summary>True while the layout hotkey can't be had at all (see <see cref="TakeHotkey"/>): the page says so in Settings.</summary>
     private bool _hotkeyRefused;
 
     private bool RegisterEditHotkey(uint modifiers, uint key)
     {
-        var ok = Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
+        var ok = TakeHotkey(HotkeyEditMode, modifiers, key, ToggleLayoutMode);
         _hotkeyRefused = !ok;
         return ok;
+    }
+
+    /// <summary>
+    /// Makes a hotkey Verti's: registered with Windows, or, when Windows refuses (another program or Windows itself
+    /// holds it; on the owner's PC that was Win + Shift + A), taken by the keyboard hook before that holder sees it.
+    /// False only when neither can be had.
+    /// </summary>
+    private bool TakeHotkey(int id, uint modifiers, uint key, Action run)
+    {
+        ReleaseHotkey(id);
+        if (Win32.RegisterHotKey(_hwnd, id, modifiers | Win32.MOD_NOREPEAT, key)) return true;
+        if (_keyboard is null || !Hotkey.CanHook(modifiers, key)) return false;
+        _keyboard.Hotkeys.Set(id, modifiers, key, run);
+        ErrorLog.Write($"Windows refused the hotkey {Hotkey.Text(modifiers, key)}: the keyboard hook takes it instead");
+        return true;
+    }
+
+    private void ReleaseHotkey(int id)
+    {
+        Win32.UnregisterHotKey(_hwnd, id);
+        _keyboard?.Hotkeys.Clear(id);
     }
 
     /// <summary>
@@ -313,7 +334,7 @@ public partial class MainWindow : Window
 
     private void HotkeyRefused(string hotkey, string where)
     {
-        ErrorLog.Write($"Windows refused the hotkey {hotkey} ({where}): another program holds it");
+        ErrorLog.Write($"The hotkey {hotkey} ({where}) can't be had: Windows refused it and the keyboard hook can't take it");
         _refusedAtStart.Add((hotkey, where));
     }
 
@@ -332,7 +353,6 @@ public partial class MainWindow : Window
             error = Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         else
         {
-            Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
             if (RegisterEditHotkey(modifiers, key))
             {
                 _settings.HotkeyModifiers = modifiers;
@@ -391,6 +411,7 @@ public partial class MainWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
 
+        _keyboard = new DesktopKeyboard(OnKeyCommand); // before the hotkeys: it takes the ones Windows refuses
         if (!Hotkey.IsValid(_settings.HotkeyModifiers, _settings.HotkeyKey))
             (_settings.HotkeyModifiers, _settings.HotkeyKey) = (Hotkey.Win | Hotkey.Shift, 0x44);
         if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
@@ -406,7 +427,6 @@ public partial class MainWindow : Window
         UseMonitor(monitor);
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
-        _keyboard = new DesktopKeyboard(OnKeyCommand);
         _touchpad = new TouchpadScroll(OnTouchpadScroll);
         _tray = NewTray();
         InitAssistant();

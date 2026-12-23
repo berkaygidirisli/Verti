@@ -80,6 +80,10 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vk);
 
+    public const uint KEYEVENTF_KEYUP = 0x2;
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extraInfo);
+
     [DllImport("user32.dll")]
     public static extern short GetKeyState(int vk);
 
