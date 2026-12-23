@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The assistant's panel in a small window of its own, above other windows (js/float.js). Own files only. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verti</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="float">
+<section class="assistant" id="assistant" aria-label="Assistant" data-state="idle">
+  <div class="assistant-head">
+    <span class="assistant-wave" id="assistantWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="assistant-status" id="assistantStatus" role="status" aria-live="polite"></span>
+    <button type="button" class="btn small" id="assistantNewChat" title="Start over: Verti forgets what was said in this chat" hidden>New chat</button>
+    <button type="button" class="icon-btn" id="assistantClose" aria-label="Close the assistant">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    </button>
+  </div>
+  <p class="assistant-heard" id="assistantHeard" hidden></p>
+  <div class="assistant-reply" id="assistantReply" aria-live="polite" hidden></div>
+  <ul class="assistant-done" id="assistantDone" aria-label="Done"></ul>
+  <button type="button" class="btn small" id="assistantUndo" hidden>Undo</button>
+  <form class="assistant-form" id="assistantForm">
+    <input id="assistantInput" class="text-input" maxlength="1000" autocomplete="off" aria-label="Type a request" placeholder="Or type: add milk to my to-dos">
+    <button type="submit" class="btn small">Send</button>
+  </form>
+</section>
+<script type="module" src="js/float.js"></script>
+</body>
+</html>

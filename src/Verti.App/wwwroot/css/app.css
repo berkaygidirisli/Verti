@@ -1028,6 +1028,10 @@ body.no-anim .assistant-mic.active::after, body.paused .assistant-mic.active::af
   animation: rise .2s ease-out;
 }
 body.no-anim .assistant { animation: none; }
+/* The same panel in its own small window above other windows (float.html): the window is the panel, as big as the
+   page's panel is, and Windows rounds its corners. */
+body.float { background: var(--card); }
+body.float .assistant { position: static; box-sizing: border-box; width: auto; height: 100%; max-height: none; border-radius: 8px; animation: none; }
 .assistant-head { display: flex; align-items: center; gap: 10px; }
 .assistant-head .icon-btn { width: 32px; height: 32px; border-radius: 10px; margin-left: auto; flex: none; }
 .assistant-head #assistantNewChat { margin-left: auto; flex: none; }

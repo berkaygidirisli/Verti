@@ -100,7 +100,7 @@ public partial class MainWindow : Window
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
         _deviceSync = new DeviceSync(settings, Path.Combine(AppPaths.DataDir, "verti.db"), state => Post("deviceSync", state), OnSyncedFromOtherDevice);
-        _assistant = new Verti.Assistant.AssistantService(settings, Post, work => Dispatcher.BeginInvoke(work));
+        _assistant = new Verti.Assistant.AssistantService(settings, PostAssistant, work => Dispatcher.BeginInvoke(work));
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -467,6 +467,8 @@ public partial class MainWindow : Window
     {
         _tray?.Dispose();
         _tray = NewTray();
+        _float?.Close(); // made again, in the new language, when the panel next opens
+        _float = null;
         await SetBootScriptAsync();
         Web.CoreWebView2.Reload();
     }
@@ -476,7 +478,7 @@ public partial class MainWindow : Window
 
     private async Task InitWebViewAsync()
     {
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
+        var env = _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
         await Web.EnsureCoreWebView2Async(env);
 
         var core = Web.CoreWebView2;
@@ -534,6 +536,7 @@ public partial class MainWindow : Window
     private void EnterEditMode()
     {
         _editMode = true;
+        _float?.HidePanel(); // the page is above the other windows itself now
         if (_keyboard is not null) _keyboard.Active = false;
         WallpaperHost.Detach(_hwnd, _monitor);
         Activate();
@@ -666,6 +669,7 @@ public partial class MainWindow : Window
         _media.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
+        _float?.Close();
         _touchpad?.Dispose();
         _tray?.Dispose();
         _events.Dispose();

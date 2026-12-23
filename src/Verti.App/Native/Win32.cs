@@ -9,6 +9,12 @@ internal static class Win32
     public const uint MOD_NOREPEAT = 0x4000;
 
     public const int GWL_STYLE = -16;
+    public const int GWL_EXSTYLE = -20;
+    public const long WS_EX_TOOLWINDOW = 0x80;
+    public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34, DWMWCP_ROUND = 2;
+    public const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     public const long WS_CHILD = 0x40000000L;
     public const long WS_POPUP = 0x80000000L;
 

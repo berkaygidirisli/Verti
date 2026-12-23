@@ -320,3 +320,56 @@ test('Settings: a hotkey Windows refused is said where it is changed, and a form
   aErr.textContent = lErr.textContent = '';
   aEditor.open = lEditor.open = false;
 }, once);
+
+test('Assistant: the page tells the host what its panel shows and where, for the panel above other windows', async () => {
+  host('settings', { assistant: ASSISTANT });
+  host('assistant', { state: 'listening', error: null });
+  await wait(20);
+  let panel = lastSent('assistantPanel');
+  eq([panel.open, panel.state, panel.status, panel.reply, panel.undo], [true, 'listening', 'Listening…', '', false], 'listening');
+  const a = $('assistant');
+  eq(panel.rect, { x: Math.floor(a.offsetLeft * devicePixelRatio), y: Math.floor(a.offsetTop * devicePixelRatio), w: Math.ceil(a.offsetWidth * devicePixelRatio), h: Math.ceil(a.offsetHeight * devicePixelRatio) }, 'where it is, in window pixels');
+  ok(panel.rect.w > 100 && panel.rect.h > 40 && /^#[0-9a-f]{6}$/i.test(panel.look.theme.card), 'a size and the theme');
+  const before = count('assistantPanel');
+  host('assistantLevel', { level: 0.5 });
+  await wait(20);
+  eq(count('assistantPanel'), before, 'the moving bars are not news');
+  host('assistant', { state: 'idle', error: null });
+  host('assistantReply', { text: 'Done. **Milk** is on the list.' });
+  await wait(20);
+  panel = lastSent('assistantPanel');
+  eq([panel.state, panel.reply], ['idle', 'Done. **Milk** is on the list.'], 'the reply as the model wrote it');
+
+  // What is pressed or typed in that window comes back and goes through this panel's own code.
+  host('assistantPanelAction', { name: 'ask', text: '  add eggs  ' });
+  eq(lastSent('assistantAsk').text, 'add eggs', 'a typed request');
+  const asks = count('assistantAsk');
+  host('assistantPanelAction', { name: 'ask', text: '   ' });
+  host('assistantPanelAction', { name: 'undo' }); // nothing to undo: ignored
+  eq(count('assistantAsk'), asks, 'an empty request is none');
+  host('assistantPanelAction', { name: 'newChat' });
+  eq($('assistantStatus').textContent, 'New chat started.', 'new chat');
+  host('assistantPanelAction', { name: 'close' });
+  await wait(20);
+  eq([$('assistant').hidden, lastSent('assistantPanel').open], [true, false], 'closed, and said so');
+}, once);
+
+test('Assistant: the panel above other windows shows what it is told, every text as text', async () => {
+  const { showPanel } = await import('/js/float.js');
+  const doc = new DOMParser().parseFromString(await (await fetch('/float.html')).text(), 'text/html');
+  const at = (id) => doc.getElementById(id);
+  ok(/default-src 'none'/.test(doc.querySelector('meta[http-equiv="Content-Security-Policy"]').content), 'its own policy');
+  showPanel(doc, {
+    open: true, state: 'idle', status: '<b>Undone.</b>', error: false, heard: '“add milk”', reply: 'Added **milk**.\n\n<img src=x>',
+    done: [{ text: 'Added "milk"', undone: true }, { text: '<i>x</i>', undone: false }], undo: true, newChat: true,
+    look: { theme: { card: '#262626', accent: '#FF7A1A' }, scheme: 'dark', still: true },
+  });
+  eq([at('assistantStatus').textContent, at('assistantStatus').children.length], ['<b>Undone.</b>', 0], 'status as text');
+  eq([at('assistantHeard').hidden, at('assistantHeard').textContent], [false, '“add milk”'], 'heard');
+  eq([at('assistantReply').hidden, at('assistantReply').querySelector('strong')?.textContent, at('assistantReply').querySelectorAll('img').length], [false, 'milk', 0], 'the reply through Markdown, no markup of its own');
+  eq([...at('assistantDone').children].map((li) => [li.textContent, li.classList.contains('undone'), li.children.length]), [['Added "milk"', true, 0], ['<i>x</i>', false, 0]], 'done lines');
+  eq([at('assistantUndo').hidden, at('assistantNewChat').hidden], [false, false], 'Undo and New chat');
+  eq([doc.documentElement.style.getPropertyValue('--card'), doc.documentElement.style.colorScheme, doc.body.classList.contains('no-anim')], ['#262626', 'dark', true], 'the look');
+  showPanel(doc, { open: true, state: 'listening', status: 'Listening…', look: {} });
+  eq([at('assistant').dataset.state, at('assistantReply').hidden, at('assistantDone').children.length, at('assistantUndo').hidden], ['listening', true, 0, true], 'a new request clears it');
+}, once);

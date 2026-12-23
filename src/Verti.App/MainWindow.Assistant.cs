@@ -35,6 +35,32 @@ public partial class MainWindow
         return ok;
     }
 
+    private Microsoft.Web.WebView2.Core.CoreWebView2Environment? _env;
+    private AssistantFloat? _float;
+
+    /// <summary>What the assistant tells the page; the microphone's level also goes to the panel above other windows.</summary>
+    private void PostAssistant(string type, object? payload)
+    {
+        Post(type, payload);
+        if (type == "assistantLevel" && payload is not null) _float?.Level(payload);
+    }
+
+    /// <summary>
+    /// The page's panel changed (`assistantPanel`): while Verti is wallpaper and the panel is open, the same panel
+    /// shows in a small window above the other windows, exactly over it (<see cref="AssistantFloat"/>).
+    /// </summary>
+    private void ShowFloat(JsonElement panel)
+    {
+        var raw = panel.ValueKind == JsonValueKind.Object ? panel.GetRawText() : "";
+        if (_editMode || _env is null || raw.Length is 0 or > 60_000 || AssistantFloat.Place(panel, _monitor) is not { } place)
+        {
+            _float?.HidePanel();
+            return;
+        }
+        _float ??= new AssistantFloat((name, text) => Post("assistantPanelAction", new { name, text }));
+        _float.ShowPanel(place, raw, _env, Strings.Language, Web.ZoomFactor, ThemeBackground());
+    }
+
     /// <summary>The assistant's settings as the page sees them (`settings.assistant`); keys only as "one is saved".</summary>
     private object AssistantSettings() => new
     {
@@ -83,6 +109,10 @@ public partial class MainWindow
         {
             case "assistantListen":
                 _assistant.ToggleListening();
+                return true;
+
+            case "assistantPanel":
+                ShowFloat(data);
                 return true;
 
             case "assistantPrepare": // the owner started typing a request: load the models meanwhile
