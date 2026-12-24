@@ -248,6 +248,15 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
 
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    public const uint GW_HWNDNEXT = 2, GW_CHILD = 5;
+
+    /// <summary>GW_CHILD: the window's topmost child; GW_HWNDNEXT: the sibling right below.</summary>
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+
     public const int WM_DESTROY = 0x0002;
 
     [DllImport("dwmapi.dll")]
