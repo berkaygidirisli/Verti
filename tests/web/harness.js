@@ -4,6 +4,9 @@
 
 const query = new URLSearchParams(location.search);
 window.vertiCards = '/'; // built cards' box and files come from this server (run.mjs), not https://cards.verti.local
+// Custom cards are left out of 2.0 (js/features.js) but kept, so their tests still run: in a run of their own, with the
+// part turned on as the host would turn it on. The other runs test the page as it ships, without them.
+if (query.has('custom')) window.vertiCustomCards = true;
 if (query.get('lang')) window.vertiLang = query.get('lang'); // the host sets this before the page loads
 
 const listeners = [];
@@ -31,6 +34,9 @@ export function gridNow() {
 export const english = () => document.documentElement.lang !== 'tr';
 /** A run of the screen matrix (run.mjs, VERTI_SCREENS=1): another resolution, Windows scaling and Size. */
 export const matrix = () => query.has('matrix');
+/** Whether this run has custom cards (run.mjs: "custom cards", and the screen matrix). */
+export const customCards = () => query.has('custom');
+const CUSTOM = ['Custom cards:', 'Command card:', 'Animation card:', 'Built card:', 'Assistant: my_card_build', 'Assistant: a built card'];
 // What the screen matrix runs: the tests that hold on any screen.
 const MATRIX = ['Default layout:', 'Random layouts:', 'Layout mode draws the grid smaller', 'Custom cards: each size'];
 
@@ -72,6 +78,8 @@ window.vertiTests = (async () => {
   for (const t of tests) {
     if (!t.when() || (grep && !t.name.toLowerCase().includes(grep))) continue;
     if (matrix() && !MATRIX.some((m) => t.name.startsWith(m))) continue;
+    // Custom card tests need the part on; the run that has it on runs those and what else names it ("Without custom cards:" needs it off).
+    if (!matrix() && CUSTOM.some((c) => t.name.startsWith(c)) !== customCards()) continue;
     try {
       await t.fn();
       results.push({ name: t.name, ok: true });

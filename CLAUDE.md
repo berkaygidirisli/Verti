@@ -368,7 +368,15 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
      tools), with "Test connection". A new install starts not connected. What is above about the built-in model is
      history. Speech in (Whisper), the voices (Piper) and the wake word still run on this PC.
 
-10. **Custom cards** (designed with the owner 2026-12-22; the visual: https://claude.ai/artifact/CXHyMVcrTpnjb2RCZ3N498). A card
+10. **Custom cards: built, but left out of 2.0** (owner, 2026-12-25: "leave the custom cards for later versions").
+    One switch, `Features.CustomCards` in `Services/Features.cs` (false): the host then gives the page no
+    `window.vertiCustomCards` (`js/features.js`), ignores the custom card messages (`Features.Off`) and cuts the
+    marked parts out of the assistant's guide (`<!-- custom-cards -->` in `assistant/GUIDE.md`). The page shows no
+    "+ New card" or "My cards", builds no custom card and offers the assistant none of the `my_card_…` actions.
+    Cards made before stay in `verti.db`, still go between devices, and keep their places in the saved layout
+    (`parked` in `js/layout.js`). To bring the part back, set the switch to true; nothing was removed. The page
+    tests run it switched on in a run of their own ("custom cards", `?custom=1`), the other runs test Verti as
+    it ships. What follows describes the part as built. (Designed with the owner 2026-12-22; the visual: https://claude.ai/artifact/CXHyMVcrTpnjb2RCZ3N498). A card
     of the owner's own is a **recipe**: a name, a source and one of Verti's views. Never code or free HTML, not later
     either (owner's decision): the host checks every recipe and the page shows its texts as text.
     - ✅ **A: recipes, views for the owner's own data, the form.** Layout mode's "Add card" ends in "+ New card": a name,
@@ -418,4 +426,4 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
 
 ## Git
 
-Private repo: https://github.com/berkaygidirisli/Verti (`main`; releases tagged `v1.0`, `v1.0.1`, `v1.1`, `v2.0`; the version is `<Version>` in `Verti.App.csproj`, the notes are `docs/RELEASE-NOTES-2.0.md`). License: PolyForm Noncommercial 1.0.0. Never commit secrets (Google client file, tokens, passwords). The owner's daily copy is a Release build in `%LOCALAPPDATA%\Programs\Verti` (`dotnet publish -c Release`); running a Debug build re-points start with Windows at it.
+Private repo: https://github.com/berkaygidirisli/Verti (`main`; releases tagged `v1.0`, `v1.0.1`, `v1.1`, `v2.0`; the version is `<Version>` in `Verti.App.csproj`, the notes are `docs/RELEASE-NOTES-2.0.md`; `tools/make-installer.ps1` makes the installer from `installer/Verti.iss`, on a PC that has the Google client file). License: PolyForm Noncommercial 1.0.0. Never commit secrets (Google client file, tokens, passwords). The owner's daily copy is a Release build in `%LOCALAPPDATA%\Programs\Verti` (`dotnet publish -c Release`); running a Debug build re-points start with Windows at it.

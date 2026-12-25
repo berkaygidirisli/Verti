@@ -549,9 +549,9 @@ test('The catalog lists cards on no page, by category', () => {
   ok(!$('catalog').hidden, 'catalog closed');
   const listed = [...$('catalog').querySelectorAll('button:not(.catalog-size)')].map((b) => b.dataset.widget);
   // Music and the clock are on this page, the rest of the first cards on page 1; the v2 cards are on none.
-  // Last comes "+ New card" (custom.test.js), which is no card.
-  eq(listed, ['hydration', 'diet', 'subscriptions', 'finance', 'astrology', undefined], 'listed');
-  ok($('catalog').lastElementChild.classList.contains('catalog-new'), '+ New card at the end');
+  // No "+ New card" and no "My cards": custom cards are left out of 2.0 (features.js; custom.test.js has them on).
+  eq(listed, ['hydration', 'diet', 'subscriptions', 'finance', 'astrology'], 'listed');
+  ok(!$('catalog').querySelector('.catalog-new'), '+ New card is offered');
   eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Health', 'Money', 'Personal'], 'categories');
   $('addCard').click();
   editing(false);

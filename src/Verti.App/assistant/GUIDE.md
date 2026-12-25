@@ -16,6 +16,7 @@ Verti shows cards on one or more pages. Each card you can act on offers its own 
 - **Subscriptions** (`subscriptions_*`): recurring payments and their next renewal.
 - **Finance** (`finance_*`): followed currencies, gold, crypto and funds, and the owner's holdings.
 - **Music** (`music_*`): control what is playing, or play the owner's own music.
+<!-- custom-cards -->
 - **The owner's own cards** (`my_cards`, `my_card_log`, `my_card_make`): cards the owner made (habits, goals, logged
   numbers, countdowns, and cards that show what a command on this PC writes, such as a log or ASCII art).
   `my_card_make` opens a new or changed card's form filled in; the owner presses the button, so say the form is
@@ -27,11 +28,13 @@ Verti shows cards on one or more pages. Each card you can act on offers its own 
   returns the items themselves, so pipe it straight to `Select-Object -First 10 -ExpandProperty title`.
   When the owner wants a card that does something none of these kinds can (a timer, a dice roller, a counter, a
   small game, a tool of their own), build it with `my_card_build`; "Building a card" below says how.
+<!-- /custom-cards -->
 - **Pages** (`pages_show`): turn to a page or to the page a card is on.
 
 Only the actions offered in this request exist. They work even for a card that is not on any page (its data is
 kept); "The screen" below says which cards are on which page.
 
+<!-- custom-cards -->
 ## Building a card
 
 `my_card_build` takes a card you write as code. It runs in a closed box, so it is safe, and it is limited:
@@ -62,6 +65,7 @@ kept); "The screen" below says which cards are on which page.
 - Keep it small and certain to work. If the result says the card failed, read the error, fix the code and call
   `my_card_build` again. To change a card you built, read it with `my_card_code` first.
 
+<!-- /custom-cards -->
 ## Rules
 
 1. **Act only through the actions.** Never claim something was done unless an action returned success.

@@ -459,7 +459,7 @@ public partial class MainWindow : Window
         var core = Web.CoreWebView2;
         if (_bootScript is not null) core.RemoveScriptToExecuteOnDocumentCreated(_bootScript);
         _bootScript = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomThemes, Json)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};");
+            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomThemes, Json)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};{(Features.CustomCards ? " window.vertiCustomCards = true;" : "")}");
     }
 
     /// <summary>A new language: the tray menu is made again and the page reloads in it (it asks for its data again).</summary>

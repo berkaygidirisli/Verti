@@ -330,3 +330,25 @@ test('Animation card: every style draws, the form sends its recipe, and the assi
   eq({ ...lastSent('saveCustomCard'), id: '' }, { id: '', name: 'Helix', view: 'animation', fit: 'helix', cols: 4, blocks: 3 }, 'recipe');
   none();
 }, once);
+
+// ---------- Left out of 2.0 (js/features.js): the other runs have no custom cards ----------
+
+test('Without custom cards: cards made before are not shown or asked for, and keep their places in the saved layout', async () => {
+  const from = sent.length;
+  host('customCards', { items: RECIPES });
+  ok(!document.querySelector('.card[data-widget^="custom-"]'), 'a custom card was built');
+  ok(!sent.slice(from).some((m) => /custom|command|card/i.test(m.type) && m.type !== 'saveLayout'), 'the host was asked about custom cards');
+  const g = gridNow();
+  const mine = { id: 'custom-read', x: 0, y: g.rows - 6, w: 1, h: 6 };
+  host('layout', { saved: { page: 0, grid: g, pages: [{ items: [{ id: 'clock', x: 0, y: 0, w: 1, h: 6 }, { id: 'todo', x: 1, y: 0, w: 1, h: 6 }, mine] }] } });
+  host('mode', { edit: true, attach: '' });
+  await wait(50);
+  ok(!$('catalog').textContent.includes('My cards') && !$('catalog').querySelector('.catalog-new'), 'the catalog offers custom cards');
+  document.querySelector('.card[data-widget="todo"] .card-hide').click(); // any change saves the layout
+  const saved = lastSent('saveLayout');
+  ok(saved && !saved.pages[0].items.some((i) => i.id === 'todo'), 'the change was not saved');
+  eq(saved.pages[0].items.find((i) => i.id === 'custom-read'), mine, 'the custom card in the saved layout');
+  host('layout', { saved }); // the next start reads what was saved
+  document.querySelector('.card[data-widget="clock"] .card-hide').click();
+  eq(lastSent('saveLayout').pages.flatMap((p) => p.items).filter((i) => i.id === 'custom-read'), [mine], 'kept through a second save, once');
+}, once);

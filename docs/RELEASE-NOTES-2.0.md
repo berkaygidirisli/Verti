@@ -40,19 +40,6 @@ December 2026.
   server or agent that speaks the OpenAI API. Verti runs no AI model itself.
 - Model downloads are pinned to exact files and checked (size and SHA-256) before use.
 
-## Your own cards
-
-- Layout mode's **Add card** ends in **+ New card**: a name, a kind and a live preview. The card then waits under
-  "My cards" like any other.
-- Kinds for your own numbers: **Progress** (a number a day against a goal), **Streak** (a tick a day), **Chart**
-  (a logged number over 30 days) and **Countdown** (the days to or since a date).
-- **Command**: one command line on this PC, shown as a log or as a picture made of text. It never runs until you
-  allowed that exact line in a Windows dialog, and only while its card is on screen.
-- **Animation**: 18 animations made of braille dots, drawn by Verti itself.
-- **Cards the assistant builds**: ask for a card that does something new and the assistant writes it. You see a
-  preview first and add it yourself. Such a card runs in a closed box: it can't reach your files, the web or the
-  rest of Verti, and keeps only its own data.
-
 ## Everywhere else
 
 - **Sync between devices** through Google Drive's hidden app folder: settings and the data inside cards; layouts stay
@@ -75,9 +62,8 @@ December 2026.
 ## Known limits
 
 - The "Hey Verti" wake word model was trained on synthetic speech only. Words that sound alike can wake it now and then.
-- Cards the assistant builds can't use outside libraries or reach anything outside their box yet, and their data
-  stays on the device they were made on.
-- Your own cards can't read web addresses or RSS feeds yet, and can't be shared as files.
+- Cards of your own (your own numbers, a command's output, cards the assistant builds) are built but not in 2.0;
+  they come in a later version. Cards made with a test build are kept and come back then.
 - CPU, motherboard and drive temperatures need admin rights, which Verti doesn't ask for.
 - Funds have no price source: prices are typed.
 - A rare crash inside Windows' media library on closing a media session (seen twice) has no proven cause yet.

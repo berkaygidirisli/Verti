@@ -22,6 +22,7 @@
 
 import { t } from './i18n.js';
 import { defineTools } from './tools.js';
+import { customCards } from './features.js';
 
 const TILE = { w: 232, h: 168 }; // CSS px: the 1 × 1 tile the cards are drawn for
 // How far a tile may be from TILE before the grid takes another column or block instead: contents are drawn at
@@ -569,7 +570,7 @@ function draw() {
   // Last, a card of the owner's own making (js/widgets/custom.js opens its form).
   const fresh = Object.assign(document.createElement('button'), { type: 'button', className: 'catalog-new', textContent: `+ ${t('New card')}` });
   fresh.append(Object.assign(document.createElement('small'), { textContent: t('Make your own') }));
-  catalog.replaceChildren(...(groups.length ? groups : [t('Every card is on a page.')]), fresh);
+  catalog.replaceChildren(...(groups.length ? groups : [t('Every card is on a page.')]), ...(customCards ? [fresh] : []));
   drawPages();
 }
 
@@ -686,7 +687,8 @@ function slide(dir) {
 /** The next (1) or previous (-1) page. */
 export const turnPage = (dir) => showPage(page + dir);
 
-let shownDefault = null; // the default layout on screen, while no saved one is
+let shownDefault = null;
+let parked = []; // [page, item]: cards in the file that this release leaves out (features.js); they keep their places in it // the default layout on screen, while no saved one is
 
 // A layout per screen setup: the file keeps the arrangement saved last and, in `others`, those made on other grids
 // (another Size, Windows scaling or monitor resolution; up to 5). The one made on this grid (same columns, rows within
@@ -708,6 +710,7 @@ export function setLayout(file, refit = false) {
   const from = Number.isInteger(g?.cols) && g.cols > 0 && g?.row > 0 ? { cols: g.cols, row: g.row }
     : { cols: 4, row: grid.clientHeight > 0 ? grid.clientHeight / (3 * (tallScreen() ? 64 : 37) - 2) : ROW };
   const lists = legacy ? [saved] : (Array.isArray(saved?.pages) ? saved.pages : []).map((p) => (Array.isArray(p?.items) ? p.items : []));
+  parked = customCards ? [] : lists.flatMap((list, n) => list.filter((i) => typeof i?.id === 'string' && i.id.startsWith('custom-') && i.hidden !== true).map((i) => [n, i]));
   const placed = new Set(); // cards already on an earlier page
   let start = null; // the page that was on screen (or, if it is empty, the next): spilled and dropped pages move the others
   pages = lists.flatMap((list, n) => {
@@ -877,6 +880,7 @@ export const onAPage = (id) => pages.flat().some((i) => i.id === id && !i.hidden
 export function initLayout(onSave) {
   save = () => {
     const now = { page, grid: { cols: COLS(), rows: ROWS(), row: Math.round(rowPx() * 100) / 100 }, pages: pages.map((p) => ({ items: p.filter((i) => !i.hidden).map(({ hidden, ...i }) => i) })) };
+    for (const [n, it] of parked) now.pages[Math.min(n, now.pages.length - 1)]?.items.push(it);
     // The arrangements of other grids stay (forThisGrid); this grid's is replaced.
     const was = base && typeof base === 'object' && !Array.isArray(base) ? [{ page: base.page, grid: base.grid, pages: base.pages }, ...(Array.isArray(base.others) ? base.others : [])] : [];
     base = { ...now, others: was.filter((o) => o && Array.isArray(o.pages) && Number.isInteger(o.grid?.rows) && !sameGrid(o.grid, now.grid.cols, now.grid.rows)).slice(0, 5) };
