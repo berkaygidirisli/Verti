@@ -549,7 +549,9 @@ test('The catalog lists cards on no page, by category', () => {
   ok(!$('catalog').hidden, 'catalog closed');
   const listed = [...$('catalog').querySelectorAll('button:not(.catalog-size)')].map((b) => b.dataset.widget);
   // Music and the clock are on this page, the rest of the first cards on page 1; the v2 cards are on none.
-  eq(listed, ['hydration', 'diet', 'subscriptions', 'finance', 'astrology'], 'listed');
+  // Last comes "+ New card" (custom.test.js), which is no card.
+  eq(listed, ['hydration', 'diet', 'subscriptions', 'finance', 'astrology', undefined], 'listed');
+  ok($('catalog').lastElementChild.classList.contains('catalog-new'), '+ New card at the end');
   eq([...$('catalog').querySelectorAll('b')].map((b) => b.textContent), ['Health', 'Money', 'Personal'], 'categories');
   $('addCard').click();
   editing(false);
@@ -645,9 +647,15 @@ test('The keyboard: arrows move a focused card, Shift + arrows step through its 
 test('The open catalog covers no card: the cards keep below the banner', async () => {
   editing(true);
   $('addCard').click();
-  await wait(100); // the banner's ResizeObserver, then the grid's
-  const bottom = $('editBanner').getBoundingClientRect().bottom;
-  const top = Math.min(...[...grid.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect().top));
+  // The banner's ResizeObserver, then the grid's: each comes with a drawn frame, so wait for them (up to 2 s) instead
+  // of a fixed time, which a busy PC overran.
+  let bottom, top;
+  for (let i = 0; i < 40; i++) {
+    await wait(50);
+    bottom = $('editBanner').getBoundingClientRect().bottom;
+    top = Math.min(...[...grid.querySelectorAll('.card:not([hidden])')].map((c) => c.getBoundingClientRect().top));
+    if (top >= bottom) break;
+  }
   ok(top >= bottom, `a card at ${top}px is under the banner (to ${bottom}px)`);
   $('addCard').click();
   editing(false);

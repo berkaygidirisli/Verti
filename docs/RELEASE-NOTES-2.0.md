@@ -1,6 +1,6 @@
 # Verti 2.0
 
-Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the release are the owner's to make.
+December 2026.
 
 ## New cards
 
@@ -31,10 +31,27 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 ## Voice assistant
 
 - Speak or type, in English or Turkish: add, change or remove to-dos, reminders, events, plans, water, diet entries,
-  subscriptions and holdings; control music; turn pages. Win + Shift + A, the mic button, or a wake word.
-- Speech and the default AI model run on this PC. Another model file, an OpenAI-compatible server or the Claude API
-  can be used instead.
+  subscriptions and holdings; control music; turn pages. Win + Shift + A, the mic button, or the wake word
+  "Hey Verti" (off until you turn it on).
+- It remembers the conversation, so a request can follow the ones before it; "New chat" starts over.
+- Its panel opens above other windows, and the hotkey works even where Windows refuses to register it.
+- Speech is understood on this PC, and replies are spoken by voices that run on this PC. The AI model is one you
+  connect in Settings → Assistant: Claude, OpenAI, Google Gemini, OpenRouter, Ollama or LM Studio, or any other
+  server or agent that speaks the OpenAI API. Verti runs no AI model itself.
 - Model downloads are pinned to exact files and checked (size and SHA-256) before use.
+
+## Your own cards
+
+- Layout mode's **Add card** ends in **+ New card**: a name, a kind and a live preview. The card then waits under
+  "My cards" like any other.
+- Kinds for your own numbers: **Progress** (a number a day against a goal), **Streak** (a tick a day), **Chart**
+  (a logged number over 30 days) and **Countdown** (the days to or since a date).
+- **Command**: one command line on this PC, shown as a log or as a picture made of text. It never runs until you
+  allowed that exact line in a Windows dialog, and only while its card is on screen.
+- **Animation**: 18 animations made of braille dots, drawn by Verti itself.
+- **Cards the assistant builds**: ask for a card that does something new and the assistant writes it. You see a
+  preview first and add it yourself. Such a card runs in a closed box: it can't reach your files, the web or the
+  rest of Verti, and keeps only its own data.
 
 ## Everywhere else
 
@@ -43,6 +60,7 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 - **First-run setup**: language, name, theme, interests and cards, then only the questions those cards need.
 - **Your own themes**, any number; fonts for the page, the clock and the date; the Windows wallpaper as background.
 - English or Türkçe.
+- The music card's progress bar seeks. At 1 × 1, a card's "+N more" brings its full list forward.
 - A calmer look: bars are neutral, and the accent color means now (today, the Next line, what plays, a due reminder)
   or a warning (a nearly full drive, a renewal within 3 days).
 
@@ -51,11 +69,17 @@ Draft, 2026-12-21. Everything since 1.0.1. Not released yet: the tag and the rel
 - Google sync and device sync no longer lose or damage data in the cases the December audit found.
 - The page runs under a content security policy; only Verti's own page can give the host orders.
 - The now-playing service reads Windows' media sessions once per burst of events and lets go of them on closing.
+- Verti finds its monitor again after Windows renumbers the displays (a black screen at start-up).
+- Verti comes back when the monitor turns on again: Windows could put its own desktop layer over it. Every 2 seconds
+  Verti checks that it can be seen, not only that it is attached, and takes its place again.
 - `MainWindow` is split into parts by job; both test suites run on GitHub for every push and pull request.
 
 ## Known limits
 
-- No "Hey Verti" wake word model yet (openWakeWord's "Hey Jarvis" or your own `.onnx`).
+- The "Hey Verti" wake word model was trained on synthetic speech only. Words that sound alike can wake it now and then.
+- Cards the assistant builds can't use outside libraries or reach anything outside their box yet, and their data
+  stays on the device they were made on.
+- Your own cards can't read web addresses or RSS feeds yet, and can't be shared as files.
 - CPU, motherboard and drive temperatures need admin rights, which Verti doesn't ask for.
 - Funds have no price source: prices are typed.
 - A rare crash inside Windows' media library on closing a media session (seen twice) has no proven cause yet.

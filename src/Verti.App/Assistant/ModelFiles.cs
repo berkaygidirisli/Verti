@@ -19,7 +19,7 @@ public sealed record ModelFile(string Id, string Name, string FileName, string U
 /// The assistant's model files, in %LocalAppData%\Verti\models (local app data: they are big and belong to this PC,
 /// not to a roaming profile). Each is downloaded the first time it is needed, or from Settings → Assistant, into
 /// `&lt;file&gt;.part`, which a later try carries on from (also after the owner stops it); it gets its real name only once complete
-/// and its SHA-256 is the one written here. These files are loaded by native code (whisper.cpp, llama.cpp, ONNX
+/// and its SHA-256 is the one written here. These files are loaded by native code (whisper.cpp, ONNX
 /// Runtime), so a swapped or damaged one must never be opened: every link names one fixed version (a Hugging Face
 /// commit, a GitHub release), and the hash catches the rest (the `tts-models` release is added to over time).
 /// To change a model: new link, new size, new hash, together.
@@ -33,11 +33,9 @@ public static class ModelFiles
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q8_0.bin", 874_188_075,
         "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1");
 
-    // The built-in AI model: Qwen3 4B Instruct (2507), 4-bit (Q4_K_M, 2.5 GB). It fits a GTX 1080's 8 GB with room for
-    // Whisper, follows instructions well for its size and reads Turkish. Apache 2.0.
-    public static readonly ModelFile Llm = new("llm", "AI model (Qwen3 4B Instruct)", "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-        "https://huggingface.co/lmstudio-community/Qwen3-4B-Instruct-2507-GGUF/resolve/4edb920b6f14e3b9284d4502a6485103d72cde05/Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 2_497_280_448,
-        "8cdb57cbb880d313736a9bc4e3d3d2485f145b5e19cf33783746e753e82641fc");
+    /// <summary>"Hey Verti", trained for Verti the way openWakeWord's own words are (synthetic speech, English and Turkish).
+    /// Small enough to ship with the program, so it is not a download.</summary>
+    public static string HeyVerti => Path.Combine(AppContext.BaseDirectory, "Assets", "hey_verti.onnx");
 
     // openWakeWord (Apache 2.0): the shared feature models, and the ready-made "Hey Jarvis" word.
     private const string Oww = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/";
@@ -74,7 +72,7 @@ public static class ModelFiles
         return list.FirstOrDefault(v => v.Id == $"voice-{language}-{name}") ?? list[0];
     }
 
-    public static readonly ModelFile[] All = [Whisper, Llm, Melspec, Embedding, Jarvis, .. VoicesTr, .. VoicesEn];
+    public static readonly ModelFile[] All = [Whisper, Melspec, Embedding, Jarvis, .. VoicesTr, .. VoicesEn];
 
     public static string Dir
     {

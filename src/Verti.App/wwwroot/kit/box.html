@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- The box: the page every card the assistant builds runs in (js/box.js puts it in a sandboxed frame, so it has no
+     origin, no storage and no way to Verti's page). This policy closes the rest: only the kit's and the card's own
+     files load, and nothing is fetched, sent or opened. The card reaches outside only by asking the page (kit.js). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<title>Card</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<link rel="stylesheet" href="kit.css">
+</head>
+<body>
+<main id="card"></main>
+<script type="module" src="kit.js"></script>
+</body>
+</html>

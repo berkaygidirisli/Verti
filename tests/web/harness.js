@@ -3,6 +3,7 @@
 // the messages MainWindow sends (host) and read what the page sent back (sent).
 
 const query = new URLSearchParams(location.search);
+window.vertiCards = '/'; // built cards' box and files come from this server (run.mjs), not https://cards.verti.local
 if (query.get('lang')) window.vertiLang = query.get('lang'); // the host sets this before the page loads
 
 const listeners = [];
@@ -31,7 +32,7 @@ export const english = () => document.documentElement.lang !== 'tr';
 /** A run of the screen matrix (run.mjs, VERTI_SCREENS=1): another resolution, Windows scaling and Size. */
 export const matrix = () => query.has('matrix');
 // What the screen matrix runs: the tests that hold on any screen.
-const MATRIX = ['Default layout:', 'Random layouts:', 'Layout mode draws the grid smaller'];
+const MATRIX = ['Default layout:', 'Random layouts:', 'Layout mode draws the grid smaller', 'Custom cards: each size'];
 
 const tests = [];
 /** A test; `when` says on which run it applies (portrait, landscape, Turkish). */
@@ -57,12 +58,14 @@ window.vertiTests = (async () => {
   const policy = page.querySelector('meta[http-equiv="Content-Security-Policy"]');
   // One addition: the tests play songs they make themselves (a blob) or that aren't there (this server).
   if (policy) policy.content = policy.content.replace('media-src ', "media-src 'self' blob: ");
+  // And one more: this server stands in for the host's address for built cards (window.vertiCards below).
+  if (policy) policy.content = policy.content.replace('frame-src ', "frame-src 'self' ");
   if (policy) document.head.append(document.importNode(policy));
   const refused = [];
   document.addEventListener('securitypolicyviolation', (e) => refused.push(`${e.violatedDirective}: ${e.blockedURI || 'inline'}`));
   document.body.replaceWith(document.adoptNode(page.body));
   await import('/js/app.js');
-  for (const file of ['layout', 'cards', 'general', 'pickers', 'assistant', 'random']) await import(`./${file}.test.js`);
+  for (const file of ['layout', 'cards', 'custom', 'box', 'general', 'pickers', 'assistant', 'random']) await import(`./${file}.test.js`);
 
   const results = [];
   const grep = query.get('grep')?.toLowerCase(); // only the tests whose name has this (run.mjs: VERTI_TESTS)

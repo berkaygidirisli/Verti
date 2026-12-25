@@ -1,0 +1,17 @@
+/* The focus timer's own layout. Colors and type come from the kit. */
+.timer { display: flex; align-items: center; gap: 16px; }
+.ring { flex: 0 0 auto; height: 100%; aspect-ratio: 1; max-width: 45%; }
+.ring circle { fill: none; stroke-width: 7; }
+.ring-track { stroke: var(--track); }
+.ring-fill { stroke: var(--meter); stroke-dasharray: 100; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .3s linear; }
+.readout { gap: 2px; min-width: 0; }
+/* One block: no room for the ring; the time, and the buttons beside the count. */
+[data-blocks="1"] .ring { display: none; }
+[data-blocks="1"] .big { font-size: 34px; }
+[data-blocks="1"] .readout { flex-direction: row; align-items: baseline; gap: 10px; }
+[data-cols="1"][data-blocks="1"] [data-is="today"], [data-cols="1"][data-blocks="1"] [data-is="state"] { display: none; }
+[data-cols="1"] .timer { flex-direction: column; justify-content: center; gap: 8px; }
+[data-cols="1"] .ring { height: auto; flex: 1 1 0; max-width: 100%; min-height: 0; }
+[data-cols="1"] .readout { align-items: center; }
+[data-cols="1"]:not([data-blocks="1"]) [data-is="today"] { display: none; }
+[data-cols="1"] .row.spread { justify-content: flex-end; }

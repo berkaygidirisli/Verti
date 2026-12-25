@@ -338,6 +338,8 @@ All under `src/Verti.App/`.
 | `SettingsStore.cs` | `AppSettings` (every setting) ↔ `%AppData%\Verti\settings.json`. Also `AppPaths.DataDir`, and `WriteSafely`: writes a temp file, flushes it to the disk, then swaps it in, so a crash mid-save never leaves an empty file. |
 | `EventStore.cs`, `TodoStore.cs`, `PlanStore.cs` | SQLite tables for events, to-dos and plans, plus `TryParse` checks for messages from the page. `SqliteSchema.cs` adds the sync columns. `EventStore.TakeDueReminders` and `TodoStore.TakeDueReminders` give the one-minute timer the event and to-do reminders that are due and not yet shown. |
 | `HydrationStore.cs` | The `drinks` table (one row per drink, local time), today and this week's totals for the `hydration` message, the goal's checks (kept in settings.json), and `ReminderDue`: `MainWindow` asks it every minute and shows the tray icon's notification. |
+| `CustomCardStore.cs` | The owner's own cards: `custom_cards` (a recipe each: name, view and what the view needs; checked by `TryParse`, at most 50) and `custom_values` (one number per card and day). `State` is the `customCards` message: every recipe with its days of the last 400. Both tables carry between devices. |
+| `CommandRunner.cs` | Runs the command cards' commands (`CommandRunner`: one job per card, through `cmd.exe`, output read as it comes, stopped with its child processes) and keeps what they wrote (`TermBuffer`: the last 200 lines, control codes dropped, a clear-screen starts anew). `MainWindow.RunCommands` decides which run: allowed by the owner on this PC (`CustomCardStore.Allow`, asked in a Windows dialog), on the page on screen, no fullscreen app. |
 | `SubscriptionStore.cs` | The `subscriptions` table (price in cents), the `subscriptions` message, `Next` (the next renewal from the first payment and the period) and `TakeDueReminders`, which the same one-minute timer asks for the renewals of today and tomorrow not yet reminded of. |
 | `FinanceStore.cs` | The finance card's tables (`finance_items`, `finance_holdings`, `finance_prices`: one price per item and day) and the checks on what the page sends. |
 | `DietStore.cs` | The diet card's tables (`foods`, `diet_entries`: each entry keeps the values it was saved with) and the checks on what the page sends. |
@@ -368,9 +370,8 @@ All under `src/Verti.App/`.
 | `SpeechToText.cs` | Whisper.net: samples → text, in English, Turkish or either; drops Whisper's made-up lines on silence. |
 | `WakeWord.cs` | openWakeWord through ONNX Runtime: mel spectrogram → speech embedding → the word's score, 80 ms at a time. |
 | `Chat.cs` | What every AI model gives (`IChatModel`), and `Agent.Run`: ask, run the actions it calls, give back their results, up to 6 rounds. |
-| `LocalModel.cs` | A GGUF model inside Verti (LLamaSharp, Vulkan or CPU). It keeps one context and only reads the part of a prompt that differs from what it holds, so the guide and the actions are read once. Small models get a grammar that only lets them write `{"calls": [...], "say": "..."}` with the offered action names. |
-| `OpenAiModel.cs`, `ClaudeModel.cs` | An OpenAI-compatible server (Ollama, LM Studio, OpenRouter, OpenAI) over HTTP; the Claude API through Anthropic's C# SDK. |
-| `ModelFiles.cs` | The files the assistant downloads (Whisper, the built-in model, the wake word's, the Piper voices, which come as `.tar.bz2` and are unpacked), into `%LocalAppData%\Verti\models`, resuming a cut or stopped download. Each link names one fixed version, and a finished download is kept only if its size and SHA-256 are the ones written there; otherwise it is deleted unopened (Settings → Assistant has a Stop button per running download). |
+| `OpenAiModel.cs`, `ClaudeModel.cs` | The AI model the owner connects (Verti runs none itself): any OpenAI-compatible API over HTTP (OpenAI, Gemini, OpenRouter, Ollama, LM Studio, an own server or agent); the Claude API through Anthropic's C# SDK. |
+| `ModelFiles.cs` | The files the assistant downloads (Whisper, the wake word's, the Piper voices, which come as `.tar.bz2` and are unpacked), into `%LocalAppData%\Verti\models`, resuming a cut or stopped download. Each link names one fixed version, and a finished download is kept only if its size and SHA-256 are the ones written there; otherwise it is deleted unopened (Settings → Assistant has a Stop button per running download). |
 | `ApiKeys.cs` | The server's and Claude's API keys, DPAPI-encrypted. |
 | `Voice.cs` | Reads the reply aloud in its own language: a Piper voice (sherpa-onnx, offline) or a Windows voice, through a `MediaPlayer`; drops Markdown's marks first. |
 | `assistant/GUIDE.md` | Not code: what the AI model is told about Verti and its rules, at the top of every request. Edit it to change how the assistant behaves. |
@@ -400,7 +401,8 @@ All under `src/Verti.App/wwwroot/`.
 | `js/places.js` | The city search (Open-Meteo, only the typed text is sent) of the astrology card and the setup. |
 | `js/fill.js`, `js/marquee.js` | Small helpers: animated bar width; scrolling text that's too long. |
 | `js/youtube-frame.js` | YouTube's embedded player as a frame driven with `postMessage` (commands out, state and events in). Verti doesn't load YouTube's own player script, which would run inside Verti's page with everything the page may do. |
-| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
+| `js/box.js`, `kit/` | Cards the assistant builds (custom cards with view `app`) are code, so they never run in the page: `box.js` puts each in a sandboxed frame showing `kit/box.html` from the host's address for cards (`Services/CardBox.cs`), and talks to it in window messages. `kit/kit.js` is all the card has (`verti`: its room, theme, size, saved data, a picture loop); `kit/kit.css` makes it look like Verti. CLAUDE.md, "Cards the assistant builds", has the rules. |
+| `js/widgets/*.js` | One file per card: `clock`, `calendar`, `todo`, `plans`, `hydration`, `custom` (the owner's own cards: views drawn from a recipe, among them a command's output and the braille animations of `js/braille.js`, which the page draws itself, the "New card" form, registered with `layout.js`'s `registerCard` when their recipes arrive), `diet`, `subscriptions`, `finance`, `astrology`, `music`, `youtube`, `local-music` (My music), `photos`, `stats` (This PC), `server`. |
 
 **How a widget is written.** Each one exports an `init…()` that finds its elements by id, adds event listeners,
 subscribes with `bridge.on(…)` and asks the host for its data. Drawing is plain DOM work: build elements with
@@ -589,16 +591,30 @@ Win + Shift + A (Settings → Assistant), the mic button at the bottom right, or
    graphics card Vulkan lists (`VulkanDevices`), not device 0, which on a laptop can be the processor's graphics. The host
    sends `assistantHeard`; the page shows it and sends it back as `assistantAsk`, with its actions (`toolSpecs()`)
    and which cards are on which page. A typed request starts here.
-3. **Understanding.** `AssistantService` picks the model from Settings → Assistant: built-in (Qwen3 4B Instruct,
-   about 2.5 GB, on the graphics card through Vulkan, else the CPU), another GGUF file, an OpenAI-compatible server or
-   the Claude API. The system prompt is `assistant/GUIDE.md`, the date and time, and the page's context.
+3. **Understanding.** Verti runs no AI model itself (it had a built-in Qwen3 4B until 2026-12-22; too small to be
+   relied on). `AssistantService` uses the one connected in Settings → Assistant, "Connect to": the Claude API, or any
+   OpenAI-compatible API, which covers the ready-made services in the list (OpenAI, Google Gemini, OpenRouter, Ollama
+   or LM Studio on this PC, each just a filled-in address, `SERVICES` in `js/assistant.js`) and another server or an
+   agent of the owner's own. With none connected a request answers "Connect an AI model in Settings → Assistant".
+   "Test connection" sends one small request with an action offered (`AssistantService.Test`). The API key is
+   forgotten when the address moves to another server (`ApiKeys.SameServer`). The system prompt is `assistant/GUIDE.md`, the date and time, and the page's context.
 4. **Actions.** Each action the model calls goes to the page as `assistantCall`; `runTool` checks it and runs it
    through the card's own code, and the result comes back as `assistantResult`. The page shows the `done` lines and
    keeps the `undo`s for the Undo button. Up to 6 rounds, then the model answers.
 5. **Reply.** `assistantReply` shows the answer (Markdown) and, with "Speak the replies" on, `Voice` reads it in its own language: a Piper voice (Turkish or English, about 65 MB each, downloaded on first use) or a Windows voice.
 
-The models load while the owner speaks (or as soon as the text field gets focus) and stay loaded for 10 minutes after a request, then are unloaded to free memory.
+**The conversation goes on.** A request is sent to the model with the requests and answers before it
+(`Assistant/Conversation.cs`), so "move it to Friday" or a short answer to the assistant's question is understood.
+`Agent.Converse` returns a request's own turns (the owner's words, the actions and their results, the final answer)
+and `AssistantService.Ask` adds them once the answer stands; a cancelled or failed request is not remembered. The
+conversation is kept in `%AppData%\Verti\assistant-chat.json`, so it goes on after a restart, until the panel's
+"New chat" (`assistantNewChat`), which shows while there is something to forget (`assistantChat { requests }`).
+It is kept short, as all of it goes with every request: the newest 12 requests, 24,000 characters in all, a long
+action result cut to 2,000; the oldest requests fall off whole. Each remembered request carries its time, and
+`GUIDE.md` tells the model that old results may be out of date and to look again before changing anything.
 
-The wake word: openWakeWord has no "Hey Verti" model. Settings offers its ready-made "Hey Jarvis", or a `.onnx` file
-trained with openWakeWord's training notebook.
+Whisper loads while the owner speaks (or as soon as the text field gets focus); it and the voice stay loaded for 10 minutes after a request, then are unloaded to free memory.
+
+The wake word: Settings offers "Hey Verti" (Verti's own model, `Assets/hey_verti.onnx`, trained with openWakeWord's
+training on synthetic speech), openWakeWord's ready-made "Hey Jarvis", or a `.onnx` file of your own.
 

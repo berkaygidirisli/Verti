@@ -1028,9 +1028,15 @@ body.no-anim .assistant-mic.active::after, body.paused .assistant-mic.active::af
   animation: rise .2s ease-out;
 }
 body.no-anim .assistant { animation: none; }
+/* The same panel in its own small window above other windows (float.html): the window is the panel, as big as the
+   page's panel is, and Windows rounds its corners. */
+body.float { background: var(--card); }
+body.float .assistant { position: static; box-sizing: border-box; width: auto; height: 100%; max-height: none; border-radius: 8px; animation: none; }
 .assistant-head { display: flex; align-items: center; gap: 10px; }
 .assistant-head .icon-btn { width: 32px; height: 32px; border-radius: 10px; margin-left: auto; flex: none; }
-.assistant-status { color: var(--muted); font-size: 14px; }
+.assistant-head #assistantNewChat { margin-left: auto; flex: none; }
+.assistant-head #assistantNewChat:not([hidden]) + .icon-btn { margin-left: 0; }
+.assistant-status { color: var(--muted); font-size: 14px; min-width: 0; }
 .assistant[data-state="listening"] { border-color: var(--accent); }
 /* The bars: while it listens they follow the microphone (--level, 0..1, from assistantLevel); while it gets what was
    said, thinks or downloads they ripple; idle they go. Only transform moves. */
@@ -1270,3 +1276,101 @@ body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
 .card[data-widget="music"][data-blocks="1"] .yt-setup { gap: 6px; }
 .card[data-widget="music"][data-blocks="1"] .yt-setup .empty { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .card[data-widget="subscriptions"][data-blocks="1"]:has(> .list-more.counted:not([hidden])) > .subs-next { flex-shrink: 0; }
+
+/* ---------- Custom cards (js/widgets/custom.js): the owner's own, each one of four views ---------- */
+.custom-card h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-card .head-end { flex: none; margin-left: 10px; align-items: center; }
+.custom-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.custom-body p { margin: 0; }
+.custom-figure { flex: none; }
+.custom-number { font: 600 40px/1.1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
+.custom-figure p { margin-top: 4px; }
+/* Progress: the water card's drawing. One block: the week's bars without their total. */
+.custom-card[data-blocks="1"] .hydration-total { display: none; }
+.custom-card[data-blocks="1"] .hydration-week { min-height: 0; margin-top: 8px; gap: 5px; }
+.custom-card[data-blocks="1"] .hydration-dow { display: none; } /* no room for the weekdays: today is the marked bar */
+.custom-card .hydration-dow { font-size: 14px; line-height: 18px; }
+.custom-card .hydration-total { margin-top: 10px; }
+.custom-card[data-cols="1"] .hydration-total { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.custom-card .hydration-today .meter-value { color: var(--text); }
+/* Streak: weekdays, then a mark a day, Monday first; five weeks, of which a 1-block card shows this one. */
+.streak-days { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
+.streak-dow { font-size: 14px; line-height: 18px; color: var(--muted); text-align: center; }
+.streak-dot { min-height: 0; border-radius: 8px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); }
+.streak-dot.on { background: var(--meter); }
+.streak-dot.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.streak-dot.later { opacity: .4; }
+.custom-card[data-blocks="1"] .streak-dot:nth-child(-n+35), .custom-card[data-blocks="1"] .streak-stats { display: none; }
+.streak-stats { flex: none; margin-top: 12px; }
+.streak-stats .meter-value { color: var(--text); }
+.custom-tick > svg { flex: none; width: 18px; height: 18px; }
+.custom-tick { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; color: var(--muted); }
+.custom-tick[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--card); }
+/* Chart: the latest number, then the line of 30 days in the room that is left. */
+.custom-chart { flex: 1 1 0; min-height: 16px; position: relative; margin: 8px 4px 4px; } /* the margins: half of the last point, which may sit on any edge */
+.custom-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.custom-chart polyline { fill: none; stroke: var(--meter); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.custom-point { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--text); }
+.custom-chart.empty { display: none; }
+.custom-card[data-view="chart"] [data-is="total"] { flex: none; margin-top: 8px; }
+.custom-card[data-view="chart"][data-blocks="1"] [data-is="total"] { display: none; }
+.custom-card[data-view="chart"][data-blocks="1"] .custom-number { font-size: 26px; }
+.custom-card[data-view="chart"] [data-is="left"] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Under the Settings button the header takes two lines: the line keeps its room, the change gives way. */
+.custom-card.by-gear[data-view="chart"][data-cols="1"][data-blocks="1"] [data-is="left"] { display: none; }
+/* Two columns, one block: the number beside its line. */
+.custom-card[data-view="chart"][data-cols="2"][data-blocks="1"] .custom-body { flex-direction: row; align-items: stretch; gap: 20px; }
+.custom-card[data-view="chart"][data-cols="2"][data-blocks="1"] .custom-figure { flex: 0 1 45%; min-width: 0; }
+.custom-card[data-view="chart"][data-cols="2"][data-blocks="1"] .custom-chart { margin-top: 0; }
+/* Countdown: the days, as large as the card allows; two columns: the date beside them. */
+.custom-card[data-view="countdown"] .custom-body { justify-content: center; }
+.custom-card[data-view="countdown"][data-cols="2"] .custom-figure { display: flex; align-items: baseline; gap: 8px; }
+.custom-card[data-view="countdown"][data-cols="2"] .custom-figure p { flex: 1; min-width: 0; margin: 0; text-align: right; font-size: 18px; }
+.custom-card[data-view="countdown"] .custom-number { font-size: 48px; }
+.custom-card[data-view="countdown"][data-cols="2"] .custom-number { font-size: 64px; }
+.custom-card[data-cols="1"] .when-wide, .custom-card:not([data-cols="1"]) .when-narrow { display: none; }
+
+/* Layout mode: a pencil beside a custom card's ×, and "+ New card" at the end of the catalog. */
+.card-edit { display: none; }
+body.editing .card-edit {
+  display: flex; align-items: center; justify-content: center; position: absolute; top: 18px; right: 56px;
+  width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
+}
+/* The form: the kinds as pills, and the card as it will be. */
+.custom-views { display: flex; flex-wrap: wrap; gap: 8px; }
+.custom-views + .muted { font-weight: 400; }
+.custom-dialog [hidden] { display: none; }
+.custom-preview { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+#customPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); }
+#customPreview .card { width: 232px; height: 168px; flex: none; zoom: 1; animation: none; }
+#buildPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); overflow: hidden; }
+#buildPreview .card { flex: none; animation: none; } /* its size and zoom: custom.js, the card's largest up to 2 × 2 */
+.build-notes { display: flex; flex-direction: column; gap: 6px; }
+.build-note { margin: 0; font-size: 14px; }
+#customDelete { margin-right: auto; }
+/* A command card: what the command wrote, in the type a terminal has. A log keeps its newest lines in view (the
+   older ones leave at the top); a picture is scaled to the card. Both by custom.js (fitScreen). */
+.term { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.term pre { margin: 0; font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.custom-card[data-fit="art"] .term { justify-content: center; align-items: center; }
+.custom-card[data-fit="art"] .term pre { white-space: pre; overflow-wrap: normal; line-height: 1.2; }
+.custom-card[data-view="terminal"] [data-is="left"] { flex: none; margin-top: 6px; }
+.custom-card[data-view="terminal"] [hidden] { display: none; }
+.term-ask { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.term-ask code { flex: 0 1 auto; min-height: 20px; align-self: stretch; overflow: hidden; padding: 6px 8px; border-radius: 8px; background: var(--bg); font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; overflow-wrap: anywhere; }
+.term-ask .btn { flex: none; margin-top: auto; }
+.card[data-blocks="1"] .term-ask p { display: none; } /* one block: the command and the button */
+/* An animation card: braille characters, as many as fill the card (custom.js counts them from one's size). */
+.term.anim { justify-content: center; align-items: center; }
+.term.anim pre { font-size: 20px; line-height: 1; white-space: pre; overflow-wrap: normal; }
+.term-input { font-family: Consolas, 'Cascadia Mono', monospace; }
+/* A card the assistant built: its box (js/box.js) is the card's room under its name. */
+.box { flex: 1 1 0; width: 100%; min-height: 0; border: 0; display: block; }
+.box:not(.on) { visibility: hidden; } /* until the card has drawn itself in the theme */
+body.editing .box { pointer-events: none; } /* layout mode moves the card; its buttons rest */
+.box-fail { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; overflow: hidden; }
+.box-fail .muted { font-size: 14px; }
+.box-fail small:empty { display: none; }
+.box-fail small { overflow-wrap: anywhere; }
+.box-fail .btn { flex: none; margin-top: auto; }
+.card[data-blocks="1"] .box-fail small { display: none; } /* one block: the line and the button */

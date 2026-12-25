@@ -23,13 +23,13 @@ public sealed record Turn(string Role, string Text, IReadOnlyList<ToolCall>? Cal
 /// <summary>What the model answered: text for the owner, and the actions it wants done first (none = its final answer).</summary>
 public sealed record Reply(string Text, IReadOnlyList<ToolCall> Calls);
 
-/// <summary>A model the assistant can talk to: the built-in one, a model file, an OpenAI-compatible server or Claude.</summary>
+/// <summary>A model the assistant can talk to: an OpenAI-compatible API (a service, an own server or agent) or Claude.</summary>
 public interface IChatModel
 {
     Task<Reply> Next(string system, IReadOnlyList<Turn> turns, IReadOnlyList<ToolSpec> tools, CancellationToken cancel);
 }
 
-/// <summary>The model can't be used: no key, server unreachable, file missing. `Message` is for the owner, translated.</summary>
+/// <summary>The model can't be used: no key, server unreachable, nothing connected. `Message` is for the owner, translated.</summary>
 public sealed class ChatException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
@@ -41,14 +41,29 @@ public static class Agent
 {
     public const int MaxRounds = 6;
 
+    /// <summary>One request on its own, with nothing said before it.</summary>
     public static async Task<string> Run(IChatModel model, string system, string request, IReadOnlyList<ToolSpec> tools,
-        Func<ToolCall, Task<string>> runTool, CancellationToken cancel)
+        Func<ToolCall, Task<string>> runTool, CancellationToken cancel) =>
+        (await Converse(model, system, [], request, tools, runTool, cancel)).Answer;
+
+    /// <summary>
+    /// A request that follows `before`, the conversation so far (`Conversation.Turns`), so "move it to Friday" finds
+    /// what "it" is. `Exchange` is this request's own turns, from the owner's words to the final answer: the caller
+    /// adds them to the conversation once the answer stands (not for a cancelled request).
+    /// </summary>
+    public static async Task<(string Answer, IReadOnlyList<Turn> Exchange)> Converse(IChatModel model, string system, IReadOnlyList<Turn> before,
+        string request, IReadOnlyList<ToolSpec> tools, Func<ToolCall, Task<string>> runTool, CancellationToken cancel)
     {
-        var turns = new List<Turn> { Turn.User(request) };
+        var turns = new List<Turn>(before) { Turn.User(request) };
+        (string, IReadOnlyList<Turn>) Done(string answer)
+        {
+            turns.Add(Turn.Assistant(answer, []));
+            return (answer, turns.GetRange(before.Count, turns.Count - before.Count));
+        }
         for (var round = 0; round < MaxRounds; round++)
         {
             var reply = await model.Next(system, turns, tools, cancel);
-            if (reply.Calls.Count == 0) return reply.Text;
+            if (reply.Calls.Count == 0) return Done(reply.Text);
             turns.Add(Turn.Assistant(reply.Text, reply.Calls));
             var results = new List<(ToolCall, string)>();
             foreach (var call in reply.Calls) // in order: "add a to-do, then check it off" must not race
@@ -62,7 +77,7 @@ public static class Agent
         }
         // Out of rounds: one last answer, with no actions offered.
         var last = await model.Next(system, turns, [], cancel);
-        return last.Text;
+        return Done(last.Text);
     }
 
     /// <summary>A tool's arguments as an object, whatever the model sent (a JSON string of one, or nothing).</summary>

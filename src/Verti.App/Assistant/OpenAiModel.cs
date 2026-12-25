@@ -7,8 +7,8 @@ using Verti.Services;
 namespace Verti.Assistant;
 
 /// <summary>
-/// Any server that speaks OpenAI's chat completions with tools: Ollama or LM Studio (on the home server, say),
-/// OpenRouter, OpenAI. `baseUrl` is the API root, e.g. http://192.168.1.20:11434/v1 or https://openrouter.ai/api/v1.
+/// Anything that speaks OpenAI's chat completions with tools: OpenAI, OpenRouter, Gemini, Ollama or LM Studio (on this
+/// PC or the home server), or the owner's own agent behind such an address. `baseUrl` is the API root, e.g. http://192.168.1.20:11434/v1 or https://openrouter.ai/api/v1.
 /// </summary>
 public sealed class OpenAiModel(string baseUrl, string model, string? key) : IChatModel
 {
@@ -28,7 +28,9 @@ public sealed class OpenAiModel(string baseUrl, string model, string? key) : ICh
                     var calls = new JsonArray();
                     foreach (var c in turn.Calls ?? [])
                         calls.Add(new JsonObject { ["id"] = c.Id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = c.Name, ["arguments"] = c.Args.GetRawText() } });
-                    messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = turn.Text, ["tool_calls"] = calls });
+                    var said = new JsonObject { ["role"] = "assistant", ["content"] = turn.Text };
+                    if (calls.Count > 0) said["tool_calls"] = calls; // an earlier answer has none, and an empty list is refused
+                    messages.Add(said);
                     break;
                 case "tool":
                     foreach (var (call, result) in turn.Results ?? [])
