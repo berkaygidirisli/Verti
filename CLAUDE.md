@@ -329,7 +329,7 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
    interests (the catalog's groups), their cards (all ticked, untick any), place (the astrology card's city search) and birth
    date if Astrology is picked, then photo and music folders, a Google account and the home server, each only for a card
    picked. Finish puts the clock on page 1 and packs the cards in catalog order, a new page when full.
-9. ✅ **Voice assistant** (planned with the owner 2026-12-09; built on branch `wip/v2.0-assistant`, 2026-12-11). Spoken (or typed) requests in English or Turkish become
+9. ✅ **Voice assistant** (planned with the owner 2026-12-09; built on branch `wip/v2.0-assistant`, 2026-12-11; that branch is `wip/custom-cards` since 2026-12-25). Spoken (or typed) requests in English or Turkish become
    actions on any card: add, change or remove to-dos, reminders, events, plans, water, diet entries, subscriptions,
    holdings; music; pages. Decided:
    - **Speech in:** Whisper on this PC (Whisper.net), offline. **Start:** a changeable global hotkey and a mic button, plus
@@ -374,7 +374,9 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
     marked parts out of the assistant's guide (`<!-- custom-cards -->` in `assistant/GUIDE.md`). The page shows no
     "+ New card" or "My cards", builds no custom card and offers the assistant none of the `my_card_…` actions.
     Cards made before stay in `verti.db`, still go between devices, and keep their places in the saved layout
-    (`parked` in `js/layout.js`). To bring the part back, set the switch to true; nothing was removed. The page
+    (`parked` in `js/layout.js`). To bring the part back, set the switch to true; nothing was removed. Work on it goes on
+    on branch `wip/custom-cards` (the former `wip/v2.0-assistant`, renamed 2026-12-25; it is from before 2.0, so bring
+    `main` into it first) for a later version. The page
     tests run it switched on in a run of their own ("custom cards", `?custom=1`), the other runs test Verti as
     it ships. What follows describes the part as built. (Designed with the owner 2026-12-22; the visual: https://claude.ai/artifact/CXHyMVcrTpnjb2RCZ3N498). A card
     of the owner's own is a **recipe**: a name, a source and one of Verti's views. Never code or free HTML, not later
