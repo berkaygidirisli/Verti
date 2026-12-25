@@ -13,6 +13,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Verti</AssemblyName>
     <RootNamespace>Verti</RootNamespace>
+    <!-- The release this build belongs to (docs/RELEASE-NOTES-*.md); shown in the exe's file properties. -->
+    <Version>2.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Verti's logo (the V as a check mark), drawn by tools/make-icon.ps1. Also the windows' icon: WPF falls back to it. -->
     <ApplicationIcon>Assets\verti.ico</ApplicationIcon>
@@ -47,10 +49,6 @@
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
-    <!-- The built-in AI model (llama.cpp): a GGUF file on the GPU through Vulkan (any vendor, no CUDA install), else the CPU. -->
-    <PackageReference Include="LLamaSharp" Version="0.30.0" />
-    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
-    <PackageReference Include="LLamaSharp.Backend.Vulkan.Windows" Version="0.30.0" />
     <!-- The "Hey Verti" wake word: openWakeWord's ONNX models. Held at 1.28, the ONNX Runtime sherpa-onnx (below) ships:
          both put an onnxruntime.dll in the same place, so the two must be the same version. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.28.0" />
@@ -101,6 +99,8 @@
     <!-- What the assistant's AI model is told about Verti (its system prompt). -->
     <!-- Only the guide: Windows takes assistant\ and Assistant\ for one folder, so a wildcard ships the C# sources too. -->
     <Content Include="assistant\GUIDE.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The "Hey Verti" wake word model. -->
+    <Content Include="Assets\hey_verti.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

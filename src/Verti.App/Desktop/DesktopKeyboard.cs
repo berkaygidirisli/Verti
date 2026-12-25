@@ -40,6 +40,8 @@ internal sealed class DesktopKeyboard : IDisposable
     public volatile bool Active;
     /// <summary>WebView2's input window. Set from the UI thread.</summary>
     public IntPtr Target;
+    /// <summary>The hotkeys Windows refused: taken here, whichever window is in front.</summary>
+    public readonly HookHotkeys Hotkeys = new();
 
     public DesktopKeyboard(Action<string> onCommand)
     {
@@ -54,7 +56,7 @@ internal sealed class DesktopKeyboard : IDisposable
         _hook = Win32.SetWindowsHookEx(Win32.WH_KEYBOARD_LL, _proc, Win32.GetModuleHandle(null), 0);
         if (_hook == IntPtr.Zero)
         {
-            Services.DebugLog.Write($"keyboard hook failed ({Marshal.GetLastWin32Error()})");
+            Services.ErrorLog.Write($"keyboard hook failed ({Marshal.GetLastWin32Error()})");
             return;
         }
         while (Win32.GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { } // the hook is called from this loop
@@ -63,6 +65,7 @@ internal sealed class DesktopKeyboard : IDisposable
 
     private IntPtr Hook(int code, IntPtr wParam, IntPtr lParam)
     {
+        if (code >= 0 && Hotkeys.Any && TakeHotkey(wParam, lParam)) return 1;
         if (code < 0 || !Active || Target == IntPtr.Zero || !DesktopInFront()) return Win32.CallNextHookEx(_hook, code, wParam, lParam);
         var k = Marshal.PtrToStructure<Win32.KBDLLHOOKSTRUCT>(lParam);
         var down = (int)wParam is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN;
@@ -72,7 +75,7 @@ internal sealed class DesktopKeyboard : IDisposable
         bool Held(int key) => Win32.GetAsyncKeyState(key) < 0;
         var ctrl = Held(0x11);
         var alt = Held(0x12);
-        if (vk is >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 || Held(0x5B) || Held(0x5C) || alt && !ctrl
+        if (vk is 0xE8 or >= 0x10 and <= 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C or 0x14 || Held(0x5B) || Held(0x5C) || alt && !ctrl
             || StaysWithWindows(vk, ctrl))
             return Win32.CallNextHookEx(_hook, code, wParam, lParam);
 
@@ -106,6 +109,25 @@ internal sealed class DesktopKeyboard : IDisposable
         else if (!_charKeys.Remove(vk))
             Win32.PostMessage(Target, Win32.WM_KEYUP, (IntPtr)vk, keyLParam | unchecked((IntPtr)0xC0000000));
         return 1; // the desktop doesn't get it (it would select icons by name)
+    }
+
+    private bool TakeHotkey(IntPtr wParam, IntPtr lParam)
+    {
+        var k = Marshal.PtrToStructure<Win32.KBDLLHOOKSTRUCT>(lParam);
+        static bool Held(int key) => Win32.GetAsyncKeyState(key) < 0;
+        var held = (Held(0x12) ? Hotkey.Alt : 0) | (Held(0x11) ? Hotkey.Ctrl : 0) | (Held(0x10) ? Hotkey.Shift : 0)
+            | (Held(0x5B) || Held(0x5C) ? Hotkey.Win : 0);
+        if (!Hotkeys.Take(k.vkCode, (int)wParam is Win32.WM_KEYDOWN or Win32.WM_SYSKEYDOWN, held, out var run)) return false;
+        if (run is null) return true;
+        // Windows never saw the key, so to it Win went down and up alone, which opens Start: a key that means
+        // nothing (0xE8, unassigned) in between says otherwise.
+        if ((held & Hotkey.Win) != 0)
+        {
+            Win32.keybd_event(0xE8, 0, 0, IntPtr.Zero);
+            Win32.keybd_event(0xE8, 0, Win32.KEYEVENTF_KEYUP, IntPtr.Zero);
+        }
+        _dispatcher.BeginInvoke(run);
+        return true;
     }
 
     /// <summary>

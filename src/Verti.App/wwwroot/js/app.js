@@ -10,6 +10,7 @@ import { initTodo } from './widgets/todo.js';
 import { setNextEvents, setNextTodos } from './widgets/next.js';
 import { initPlans } from './widgets/plans.js';
 import { initHydration, refreshHydration } from './widgets/hydration.js';
+import { initCustom, refreshCustom } from './widgets/custom.js';
 import { initSubscriptions, refreshSubscriptions } from './widgets/subscriptions.js';
 import { initFinance } from './widgets/finance.js';
 import { initAstrology, setAstrologySettings } from './widgets/astrology.js';
@@ -25,6 +26,7 @@ import { initAssistant, setAssistantSettings } from './assistant.js';
 import { initPickers, closePickers, pickerOpen } from './pickers.js';
 import { initLists } from './lists.js';
 import { initScrollbars } from './scrollbars.js';
+import { boxPointer, boxWheel } from './box.js';
 
 const state = {
   theme: 'cream', animations: true, userName: '', followReducedMotion: true, pauseWhenFullscreen: true, hotkeyModifiers: 12, hotkeyKey: 0x44,
@@ -37,6 +39,7 @@ const FONTS = ['Space Grotesk', 'Inter', 'Segoe UI', 'Bahnschrift', 'Cascadia Mo
 // How a background picture is fitted, as Windows fits the wallpaper (the host sends the keyword).
 const FITS = { cover: 'cover', contain: 'contain', stretch: '100% 100%', center: 'auto', tile: 'auto' };
 const $ = (id) => document.getElementById(id);
+let hotkeyRefusedShown = false; // Settings shows that Windows refused the layout hotkey
 let tickClock = null;
 translatePage(); // before any widget draws
 initPickers(); // in-page dropdowns, date and time pickers in place of the native ones
@@ -139,6 +142,11 @@ function syncSettingsUi() {
   const hotkey = state.hotkey ?? 'Win + Shift + D';
   $('hotkeyText').textContent = hotkey;
   $('bannerHotkey').textContent = hotkey;
+  if (state.hotkeyRefused) { // Windows refused it (another program holds it)
+    $('hotkeyError').textContent = t('{0} is taken by Windows or another app.', hotkey);
+    $('hotkeyEditor').open = true;
+  } else if (hotkeyRefusedShown) $('hotkeyError').textContent = ''; // only the line put there above: a form's own error stays
+  hotkeyRefusedShown = !!state.hotkeyRefused;
   for (const box of document.querySelectorAll('[data-mod]')) box.checked = (state.hotkeyModifiers & Number(box.dataset.mod)) !== 0;
   $('hotkeyKey').value = String(state.hotkeyKey);
   const monitors = state.monitors ?? [];
@@ -393,6 +401,7 @@ let hovered = [];
 bridge.on('pointer', (p) => {
   const now = [];
   for (let el = p && document.elementFromPoint(p.x / devicePixelRatio, p.y / devicePixelRatio); el; el = el.parentElement) now.push(el);
+  boxPointer(now[0], p ? p.x / devicePixelRatio : 0, p ? p.y / devicePixelRatio : 0); // a card the assistant built has its own page
   for (const el of hovered) if (!now.includes(el)) el.classList.remove('hovered');
   for (const el of now) el.classList.add('hovered');
   hovered = now;
@@ -429,7 +438,7 @@ addEventListener('wheel', (e) => {
 bridge.on('wheel', ({ x, y, delta, horizontal }) => {
   let el = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
   if (canTurn(el, horizontal)) return wheelPages((horizontal ? delta : -delta) / 120);
-  if (horizontal) return;
+  if (horizontal || boxWheel(el, x / devicePixelRatio, y / devicePixelRatio, -delta / 120 * 100)) return;
   while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
   if (el) scrollFor(el, -delta / 120 * 100, Math.abs(delta) < 120);
 });
@@ -497,12 +506,14 @@ tickClock = startClock({
     refreshHydration();
     refreshSubscriptions();
     refreshDiet();
+    refreshCustom();
   },
 });
 
 initTodo({ onChange: setNextTodos });
 initPlans();
 initHydration();
+initCustom();
 initDiet();
 initSubscriptions();
 initFinance();

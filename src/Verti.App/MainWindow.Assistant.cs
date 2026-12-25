@@ -20,9 +20,45 @@ public partial class MainWindow
     {
         if (_assistant is null) return;
         if (_settings.AssistantOn && Hotkey.IsValid(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey)
-            && !Win32.RegisterHotKey(_hwnd, HotkeyAssistant, _settings.AssistantHotkeyModifiers | Win32.MOD_NOREPEAT, _settings.AssistantHotkeyKey))
-            DebugLog.Write($"could not register the assistant's {Hotkey.Text(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey)}");
+            && !RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey))
+            HotkeyRefused(Hotkey.Text(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey), Strings.T("Assistant"));
         _assistant.UpdateWakeWord();
+    }
+
+    /// <summary>True while the assistant's hotkey can't be had at all: the page says so in Settings.</summary>
+    private bool _assistantHotkeyRefused;
+
+    private bool RegisterAssistantHotkey(uint modifiers, uint key)
+    {
+        var ok = TakeHotkey(HotkeyAssistant, modifiers, key, () => _assistant?.ToggleListening());
+        _assistantHotkeyRefused = !ok;
+        return ok;
+    }
+
+    private Microsoft.Web.WebView2.Core.CoreWebView2Environment? _env;
+    private AssistantFloat? _float;
+
+    /// <summary>What the assistant tells the page; the microphone's level also goes to the panel above other windows.</summary>
+    private void PostAssistant(string type, object? payload)
+    {
+        Post(type, payload);
+        if (type == "assistantLevel" && payload is not null) _float?.Level(payload);
+    }
+
+    /// <summary>
+    /// The page's panel changed (`assistantPanel`): while Verti is wallpaper and the panel is open, the same panel
+    /// shows in a small window above the other windows, exactly over it (<see cref="AssistantFloat"/>).
+    /// </summary>
+    private void ShowFloat(JsonElement panel)
+    {
+        var raw = panel.ValueKind == JsonValueKind.Object ? panel.GetRawText() : "";
+        if (_editMode || _env is null || raw.Length is 0 or > 60_000 || AssistantFloat.Place(panel, _monitor) is not { } place)
+        {
+            _float?.HidePanel();
+            return;
+        }
+        _float ??= new AssistantFloat((name, text) => Post("assistantPanelAction", new { name, text }));
+        _float.ShowPanel(place, raw, _env, Strings.Language, Web.ZoomFactor, ThemeBackground());
     }
 
     /// <summary>The assistant's settings as the page sees them (`settings.assistant`); keys only as "one is saved".</summary>
@@ -32,6 +68,7 @@ public partial class MainWindow
         hotkey = Hotkey.Text(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey),
         hotkeyModifiers = _settings.AssistantHotkeyModifiers,
         hotkeyKey = _settings.AssistantHotkeyKey,
+        hotkeyRefused = _settings.AssistantOn && _assistantHotkeyRefused,
         speech = _settings.AssistantSpeech,
         wake = _settings.AssistantWake,
         wakeModel = _settings.AssistantWakeModel,
@@ -39,8 +76,7 @@ public partial class MainWindow
         voiceEngine = _settings.AssistantVoiceEngine,
         voiceTr = _settings.AssistantVoiceTr,
         voiceEn = _settings.AssistantVoiceEn,
-        backend = _settings.AssistantBackend,
-        modelFile = _settings.AssistantModelFile,
+        backend = _settings.AssistantBackend is "server" or "claude" ? _settings.AssistantBackend : "none",
         serverUrl = _settings.AssistantServerUrl,
         serverModel = _settings.AssistantServerModel,
         claudeModel = _settings.AssistantClaudeModel,
@@ -52,14 +88,14 @@ public partial class MainWindow
     {
         if (!Hotkey.IsValid(modifiers, key)) return Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         if (modifiers == _settings.HotkeyModifiers && key == _settings.HotkeyKey) return Strings.T("That is the layout shortcut.");
-        Win32.UnregisterHotKey(_hwnd, HotkeyAssistant);
-        if (!_settings.AssistantOn || Win32.RegisterHotKey(_hwnd, HotkeyAssistant, modifiers | Win32.MOD_NOREPEAT, key))
+        ReleaseHotkey(HotkeyAssistant);
+        if (!_settings.AssistantOn || RegisterAssistantHotkey(modifiers, key))
         {
             (_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey) = (modifiers, key);
             SettingsStore.Save(_settings);
             return null;
         }
-        Win32.RegisterHotKey(_hwnd, HotkeyAssistant, _settings.AssistantHotkeyModifiers | Win32.MOD_NOREPEAT, _settings.AssistantHotkeyKey);
+        RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey);
         return Strings.T("{0} is taken by Windows or another app.", Hotkey.Text(modifiers, key));
     }
 
@@ -73,6 +109,10 @@ public partial class MainWindow
         {
             case "assistantListen":
                 _assistant.ToggleListening();
+                return true;
+
+            case "assistantPanel":
+                ShowFloat(data);
                 return true;
 
             case "assistantPrepare": // the owner started typing a request: load the models meanwhile
@@ -89,8 +129,16 @@ public partial class MainWindow
                 else DebugLog.Write("rejected an invalid assistant request from the UI");
                 return true;
 
+            case "assistantNewChat":
+                _assistant.NewChat();
+                return true;
+
+            case "getAssistantChat":
+                _assistant.SendChat();
+                return true;
+
             case "assistantResult":
-                if (Str(data, "id", 20) is { } id && data.TryGetProperty("result", out var result) && result.GetRawText() is { Length: <= 20_000 } json)
+                if (Str(data, "id", 20) is { } id && data.TryGetProperty("result", out var result) && result.GetRawText() is { Length: <= 120_000 } json) // up to a built card's code (my_card_code)
                     _assistant.ToolResult(id, json);
                 return true;
 
@@ -129,19 +177,20 @@ public partial class MainWindow
                 }
                 return true;
 
-            case "pickAssistantModel":
+            case "assistantTest":
+                _assistant.Test();
+                return true;
+
             case "pickWakeModel":
             {
-                var model = type == "pickAssistantModel";
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = Strings.T(model ? "Choose an AI model file" : "Choose a wake word model"),
-                    Filter = model ? Strings.T("GGUF model") + "|*.gguf" : Strings.T("openWakeWord model") + "|*.onnx",
+                    Title = Strings.T("Choose a wake word model"),
+                    Filter = Strings.T("openWakeWord model") + "|*.onnx",
                     InitialDirectory = ModelFiles.Dir,
                 };
                 if (dialog.ShowDialog(this) != true) return true;
-                if (model) (_settings.AssistantModelFile, _settings.AssistantBackend) = (dialog.FileName, "file");
-                else (_settings.AssistantWakeModel, _settings.AssistantWake) = (dialog.FileName, "custom");
+                (_settings.AssistantWakeModel, _settings.AssistantWake) = (dialog.FileName, "custom");
                 SettingsStore.Save(_settings);
                 _assistant.UpdateWakeWord();
                 _assistant.SendModels();
@@ -155,20 +204,24 @@ public partial class MainWindow
                 if (Flag("on") is { } on && on != _settings.AssistantOn)
                 {
                     _settings.AssistantOn = on;
-                    if (on) Win32.RegisterHotKey(_hwnd, HotkeyAssistant, _settings.AssistantHotkeyModifiers | Win32.MOD_NOREPEAT, _settings.AssistantHotkeyKey);
-                    else { Win32.UnregisterHotKey(_hwnd, HotkeyAssistant); _assistant.Cancel(); }
+                    if (on) RegisterAssistantHotkey(_settings.AssistantHotkeyModifiers, _settings.AssistantHotkeyKey);
+                    else { ReleaseHotkey(HotkeyAssistant); _assistantHotkeyRefused = false; _assistant.Cancel(); }
                 }
                 if (Flag("voice") is { } voice) _settings.AssistantVoice = voice;
                 if (Str(data, "voiceEngine", 10) is ("piper" or "windows") and var engine) _settings.AssistantVoiceEngine = engine;
                 if (Str(data, "voiceTr", 20) is { } voiceTr && ModelFiles.VoicesTr.Any(v => v.Id == $"voice-tr-{voiceTr}")) _settings.AssistantVoiceTr = voiceTr;
                 if (Str(data, "voiceEn", 20) is { } voiceEn && ModelFiles.VoicesEn.Any(v => v.Id == $"voice-en-{voiceEn}")) _settings.AssistantVoiceEn = voiceEn;
                 if (Str(data, "speech", 10) is "auto" or "en" or "tr") _settings.AssistantSpeech = Str(data, "speech", 10)!;
-                if (Str(data, "wake", 10) is ("off" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
+                if (Str(data, "wake", 10) is ("off" or "verti" or "jarvis" or "custom") and var wake && (wake != "custom" || File.Exists(_settings.AssistantWakeModel)))
                     _settings.AssistantWake = wake;
-                if (Str(data, "backend", 10) is ("builtin" or "file" or "server" or "claude") and var backend) _settings.AssistantBackend = backend;
-                // An address the owner types; only http(s), as it is where requests (and the key) go.
+                if (Str(data, "backend", 10) is ("none" or "server" or "claude") and var backend) _settings.AssistantBackend = backend;
+                // An address the owner types or a service picked from the list; only http(s), as it is where requests
+                // (and the key) go. The key was saved for the server it was typed for: another one must not get it.
                 if (Str(data, "serverUrl", 300)?.Trim() is { } url && (url.Length == 0 || Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "http" or "https"))
+                {
+                    if (_settings.AssistantServerUrl.Length > 0 && !ApiKeys.SameServer(_settings.AssistantServerUrl, url)) ApiKeys.Set("openai", "");
                     _settings.AssistantServerUrl = url;
+                }
                 if (Str(data, "serverModel", 200)?.Trim() is { } serverModel) _settings.AssistantServerModel = serverModel;
                 if (Str(data, "claudeModel", 100)?.Trim() is { Length: > 0 } claudeModel && Regex.IsMatch(claudeModel, "^[a-z0-9.-]+$")) _settings.AssistantClaudeModel = claudeModel;
                 SettingsStore.Save(_settings);

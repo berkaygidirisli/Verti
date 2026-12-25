@@ -7,7 +7,7 @@ import { renderMarkdown } from '/js/markdown.js';
 const once = () => tall() && english();
 const ASSISTANT = {
   on: true, hotkey: 'Win + Shift + A', hotkeyModifiers: 12, hotkeyKey: 0x41, speech: 'auto', wake: 'off', wakeModel: '', voice: true,
-  voiceEngine: 'piper', voiceTr: 'fahrettin', voiceEn: 'ryan', backend: 'builtin', modelFile: '', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
+  voiceEngine: 'piper', voiceTr: 'fahrettin', voiceEn: 'ryan', backend: 'none', serverUrl: '', serverModel: '', claudeModel: 'claude-opus-5-5', keys: { openai: false, claude: false },
 };
 const count = (type) => sent.filter((m) => m.type === type).length;
 /** Runs an action as the host asks for it, and returns what the page answered. */
@@ -86,6 +86,24 @@ test('Assistant: typing a request, the reply, an error', () => {
   eq([$('assistant').hidden, count('assistantCancel')], [true, cancels], 'closed while idle: nothing to cancel');
 }, once);
 
+test('Assistant: New chat shows while there is a conversation, and starts over', () => {
+  host('settings', { assistant: ASSISTANT });
+  host('assistantChat', { requests: 0 });
+  $('assistantMic').click();
+  ok($('assistantNewChat').hidden, 'nothing to forget: no button');
+  host('assistantHeard', { text: 'what is on today?' });
+  host('assistantReply', { text: 'The dentist at 14:00.' });
+  host('assistantChat', { requests: 1 });
+  ok(!$('assistantNewChat').hidden, 'shown after a request');
+  const before = count('assistantNewChat');
+  $('assistantNewChat').click();
+  eq(count('assistantNewChat'), before + 1, 'the host is told');
+  eq([$('assistantHeard').hidden, $('assistantReply').hidden, $('assistantStatus').textContent], [true, true, 'New chat started.'], 'the panel is cleared');
+  host('assistantChat', { requests: 0 });
+  ok($('assistantNewChat').hidden, 'gone again');
+  $('assistantClose').click();
+}, once);
+
 test('Assistant: to-do actions run through the card, with Undo', async () => {
   host('todos', { items: [{ id: 'a', text: 'Call mum', done: false }, { id: 'b', text: 'Buy bread', done: false }, { id: 'c', text: 'Buy milk', done: false }] });
   host('assistantHeard', { text: 'add eggs, then check off bread' });
@@ -151,7 +169,8 @@ test('Assistant: calendar, plans, water, subscriptions and pages', async () => {
 
 test('Assistant: Settings → Assistant sends what changes; keys go one way', () => {
   host('settings', { assistant: ASSISTANT });
-  ok($('assistantServerRow').hidden && $('assistantClaudeRow').hidden, 'built-in: no server fields');
+  ok($('assistantServerRow').hidden && $('assistantClaudeRow').hidden && $('assistantTestRow').hidden && !$('assistantNoneNote').hidden, 'not connected: no fields, a note');
+  eq($('assistantBackend').value, 'none', 'not connected');
   $('assistantBackend').value = 'claude';
   $('assistantBackend').dispatchEvent(new Event('change'));
   eq(lastSent('saveAssistant'), { backend: 'claude' }, 'backend');
@@ -163,34 +182,65 @@ test('Assistant: Settings → Assistant sends what changes; keys go one way', ()
   host('settings', { assistant: { ...ASSISTANT, backend: 'claude', keys: { openai: false, claude: true } } });
   ok(!$('claudeForgetKey').hidden && $('claudeKey').placeholder.startsWith('Saved'), 'saved key shown as saved');
 
-  const picks = count('pickAssistantModel');
-  $('assistantBackend').value = 'file';
-  $('assistantBackend').dispatchEvent(new Event('change'));
-  eq([count('pickAssistantModel'), $('assistantBackend').value], [picks + 1, 'claude'], 'a file is picked first');
+  // A ready-made service is an OpenAI-compatible address, filled in for the owner.
+  const pick = (value) => { $('assistantBackend').value = value; $('assistantBackend').dispatchEvent(new Event('change')); };
+  pick('openrouter');
+  eq(lastSent('saveAssistant'), { backend: 'server', serverUrl: 'https://openrouter.ai/api/v1', serverModel: '' }, 'a service: its address');
+  const openrouter = { ...ASSISTANT, backend: 'server', serverUrl: 'https://openrouter.ai/api/v1', serverModel: 'some/model' };
+  host('settings', { assistant: openrouter });
+  eq([$('assistantBackend').value, $('assistantServerRow').hidden, $('assistantClaudeRow').hidden, $('assistantTestRow').hidden, $('assistantNoneNote').hidden],
+    ['openrouter', false, true, false, true], 'shown as that service');
+  pick('openrouter');
+  eq(lastSent('saveAssistant'), { backend: 'server', serverUrl: 'https://openrouter.ai/api/v1' }, 'the same service again keeps the model name');
+  pick('other');
+  eq(lastSent('saveAssistant'), { backend: 'server', serverUrl: '', serverModel: '' }, 'another server: the address is typed');
+  host('settings', { assistant: { ...openrouter, serverUrl: 'http://192.168.1.20:11434/v1/' } });
+  eq($('assistantBackend').value, 'other', 'an own address is another server');
+  pick('other');
+  eq(lastSent('saveAssistant'), { backend: 'server' }, 'and keeps its address');
+  host('settings', { assistant: { ...openrouter, serverUrl: 'http://localhost:11434/v1/' } });
+  eq($('assistantBackend').value, 'ollama', 'a known address is its service');
+  pick('none');
+  eq(lastSent('saveAssistant'), { backend: 'none' }, 'disconnected');
+
+  // Test connection: the host tries the connected model and says how it went.
+  host('settings', { assistant: openrouter });
+  const tests = count('assistantTest');
+  $('assistantTest').click();
+  eq([count('assistantTest'), $('assistantTestResult').textContent, $('assistantTest').disabled], [tests + 1, 'Testing…', true], 'test asked for');
+  host('assistantTest', { ok: false, error: 'The server refused the API key.' });
+  eq([$('assistantTestResult').textContent, $('assistantTest').disabled], ['The server refused the API key.', false], 'why it failed');
+  $('assistantTest').click();
+  host('assistantTest', { ok: true, error: null });
+  eq($('assistantTestResult').textContent, 'Connected. The model answered.', 'it works');
+  host('settings', { assistant: { ...openrouter, keys: { openai: true, claude: false } } });
+  eq($('assistantTestResult').textContent, 'Connected. The model answered.', 'the result stays while the connection is the same');
+  host('settings', { assistant: { ...openrouter, serverModel: 'another/model' } });
+  eq($('assistantTestResult').textContent, '', 'another model: the result is gone');
 
   host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
-    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
+    { id: 'voice-tr-fahrettin', name: 'Turkish voice', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
   const states = () => [...$('assistantModels').children].map((li) => li.querySelector('.muted').textContent);
   eq(states(), ['190 MB · Downloaded', '2.5 GB · 50%'], 'downloads');
   ok(!$('assistantDownloadNow').hidden && $('assistantDownloadNow').disabled, 'download button waits');
   const stops = [...$('assistantModels').querySelectorAll('button')];
-  eq(stops.map((b) => b.getAttribute('aria-label')), ['Stop downloading AI model'], 'a stop button on the running download only');
+  eq(stops.map((b) => b.getAttribute('aria-label')), ['Stop downloading Turkish voice'], 'a stop button on the running download only');
   stops[0].click();
-  eq(lastSent('assistantStopDownload'), { id: 'llm' }, 'stop sent');
+  eq(lastSent('assistantStopDownload'), { id: 'voice-tr-fahrettin' }, 'stop sent');
   host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
-    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: false, stopped: true, received: 1.25e9, total: 2.5e9, error: null },
+    { id: 'voice-tr-fahrettin', name: 'Turkish voice', size: 2.5e9, have: false, downloading: false, stopped: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
   eq(states(), ['190 MB · Downloaded', '2.5 GB · Stopped (50%)'], 'stopped, kept');
   ok(!$('assistantDownloadNow').hidden && !$('assistantDownloadNow').disabled && !$('assistantModels').querySelector('button'), 'download now carries on');
   host('assistantModels', { folder: 'C:\\Users\\me\\AppData\\Local\\Verti\\models', items: [
     { id: 'whisper', name: 'Speech recognition', size: 190e6, have: true, downloading: false, received: 0, total: 190e6, error: null },
-    { id: 'llm', name: 'AI model', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
+    { id: 'voice-tr-fahrettin', name: 'Turkish voice', size: 2.5e9, have: false, downloading: true, received: 1.25e9, total: 2.5e9, error: null },
   ] });
   host('assistant', { state: 'downloading', error: null });
-  eq($('assistantStatus').textContent, 'Downloading AI model: 50%', 'progress in the panel');
+  eq($('assistantStatus').textContent, 'Downloading Turkish voice: 50%', 'progress in the panel');
   host('assistant', { state: 'idle', error: null });
   host('settings', { assistant: ASSISTANT });
 }, once);
@@ -242,4 +292,84 @@ test('Assistant: the voice settings', () => {
   host('settings', { assistant: { ...ASSISTANT, voice: false } });
   ok($('assistantVoiceRows').hidden, 'voice off: no voice rows');
   host('settings', { assistant: ASSISTANT });
+}, once);
+
+// A hotkey Windows refused at start-up (another program holds it) used to do nothing without a word.
+test('Settings: a hotkey Windows refused is said where it is changed, and a form\'s own error is left alone', () => {
+  const [aErr, aEditor, lErr, lEditor] = ['assistantHotkeyError', 'assistantHotkeyEditor', 'hotkeyError', 'hotkeyEditor'].map($);
+  aEditor.open = lEditor.open = false;
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: ASSISTANT });
+  eq([aErr.textContent, aEditor.open, lErr.textContent, lEditor.open], ['', false, '', false], 'nothing refused, nothing said');
+
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: { ...ASSISTANT, hotkeyRefused: true } });
+  eq([aErr.textContent, aEditor.open], ['Win + Shift + A is taken by Windows or another app.', true], "the assistant's hotkey: said, with the editor open");
+  eq([lErr.textContent, lEditor.open], ['', false], 'the layout hotkey is fine');
+
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: true, assistant: ASSISTANT });
+  eq([lErr.textContent, lEditor.open], ['Win + Shift + D is taken by Windows or another app.', true], 'the layout hotkey: said, with the editor open');
+  eq(aErr.textContent, '', "the assistant's line goes once Windows takes the hotkey");
+
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: ASSISTANT });
+  eq(lErr.textContent, '', 'and the layout line too');
+
+  // What the form itself says must survive the settings messages that arrive all day (sunset, the taskbar...).
+  aErr.textContent = 'Pick at least one of Win, Ctrl, Alt or Shift.';
+  lErr.textContent = 'Pick at least one of Win, Ctrl, Alt or Shift.';
+  host('settings', { hotkey: 'Win + Shift + D', hotkeyRefused: false, assistant: ASSISTANT });
+  eq([aErr.textContent, lErr.textContent], Array(2).fill('Pick at least one of Win, Ctrl, Alt or Shift.'), "a form's own error stays");
+  aErr.textContent = lErr.textContent = '';
+  aEditor.open = lEditor.open = false;
+}, once);
+
+test('Assistant: the page tells the host what its panel shows and where, for the panel above other windows', async () => {
+  host('settings', { assistant: ASSISTANT });
+  host('assistant', { state: 'listening', error: null });
+  await wait(20);
+  let panel = lastSent('assistantPanel');
+  eq([panel.open, panel.state, panel.status, panel.reply, panel.undo], [true, 'listening', 'Listening…', '', false], 'listening');
+  const a = $('assistant');
+  eq(panel.rect, { x: Math.floor(a.offsetLeft * devicePixelRatio), y: Math.floor(a.offsetTop * devicePixelRatio), w: Math.ceil(a.offsetWidth * devicePixelRatio), h: Math.ceil(a.offsetHeight * devicePixelRatio) }, 'where it is, in window pixels');
+  ok(panel.rect.w > 100 && panel.rect.h > 40 && /^#[0-9a-f]{6}$/i.test(panel.look.theme.card), 'a size and the theme');
+  const before = count('assistantPanel');
+  host('assistantLevel', { level: 0.5 });
+  await wait(20);
+  eq(count('assistantPanel'), before, 'the moving bars are not news');
+  host('assistant', { state: 'idle', error: null });
+  host('assistantReply', { text: 'Done. **Milk** is on the list.' });
+  await wait(20);
+  panel = lastSent('assistantPanel');
+  eq([panel.state, panel.reply], ['idle', 'Done. **Milk** is on the list.'], 'the reply as the model wrote it');
+
+  // What is pressed or typed in that window comes back and goes through this panel's own code.
+  host('assistantPanelAction', { name: 'ask', text: '  add eggs  ' });
+  eq(lastSent('assistantAsk').text, 'add eggs', 'a typed request');
+  const asks = count('assistantAsk');
+  host('assistantPanelAction', { name: 'ask', text: '   ' });
+  host('assistantPanelAction', { name: 'undo' }); // nothing to undo: ignored
+  eq(count('assistantAsk'), asks, 'an empty request is none');
+  host('assistantPanelAction', { name: 'newChat' });
+  eq($('assistantStatus').textContent, 'New chat started.', 'new chat');
+  host('assistantPanelAction', { name: 'close' });
+  await wait(20);
+  eq([$('assistant').hidden, lastSent('assistantPanel').open], [true, false], 'closed, and said so');
+}, once);
+
+test('Assistant: the panel above other windows shows what it is told, every text as text', async () => {
+  const { showPanel } = await import('/js/float.js');
+  const doc = new DOMParser().parseFromString(await (await fetch('/float.html')).text(), 'text/html');
+  const at = (id) => doc.getElementById(id);
+  ok(/default-src 'none'/.test(doc.querySelector('meta[http-equiv="Content-Security-Policy"]').content), 'its own policy');
+  showPanel(doc, {
+    open: true, state: 'idle', status: '<b>Undone.</b>', error: false, heard: '“add milk”', reply: 'Added **milk**.\n\n<img src=x>',
+    done: [{ text: 'Added "milk"', undone: true }, { text: '<i>x</i>', undone: false }], undo: true, newChat: true,
+    look: { theme: { card: '#262626', accent: '#FF7A1A' }, scheme: 'dark', still: true },
+  });
+  eq([at('assistantStatus').textContent, at('assistantStatus').children.length], ['<b>Undone.</b>', 0], 'status as text');
+  eq([at('assistantHeard').hidden, at('assistantHeard').textContent], [false, '“add milk”'], 'heard');
+  eq([at('assistantReply').hidden, at('assistantReply').querySelector('strong')?.textContent, at('assistantReply').querySelectorAll('img').length], [false, 'milk', 0], 'the reply through Markdown, no markup of its own');
+  eq([...at('assistantDone').children].map((li) => [li.textContent, li.classList.contains('undone'), li.children.length]), [['Added "milk"', true, 0], ['<i>x</i>', false, 0]], 'done lines');
+  eq([at('assistantUndo').hidden, at('assistantNewChat').hidden], [false, false], 'Undo and New chat');
+  eq([doc.documentElement.style.getPropertyValue('--card'), doc.documentElement.style.colorScheme, doc.body.classList.contains('no-anim')], ['#262626', 'dark', true], 'the look');
+  showPanel(doc, { open: true, state: 'listening', status: 'Listening…', look: {} });
+  eq([at('assistant').dataset.state, at('assistantReply').hidden, at('assistantDone').children.length, at('assistantUndo').hidden], ['listening', true, 0, true], 'a new request clears it');
 }, once);

@@ -13,9 +13,11 @@ const STATUS = {
   listening: 'Listening…', transcribing: 'Getting what you said…', thinking: 'Thinking…', downloading: 'Downloading…',
 };
 let settings = { on: true };
+let refusedShown = false; // Settings shows that Windows refused the hotkey
 let models = [];
 let undos = [];     // this request's, newest last
 let hideTimer = 0;
+let replyText = ''; // the reply as the model wrote it (Markdown), for the panel above other windows
 
 // ---------- The panel ----------
 
@@ -44,6 +46,7 @@ function startRequest(text) {
   $('assistantHeard').hidden = !text;
   $('assistantHeard').textContent = text ? t('“{0}”', text) : '';
   $('assistantReply').hidden = true;
+  replyText = '';
   $('assistantDone').replaceChildren();
   $('assistantUndo').hidden = true;
   undos = [];
@@ -93,17 +96,87 @@ async function onCall({ id, name, args }) {
 
 function onReply({ text }) {
   setStatus('');
+  replyText = text ?? '';
   $('assistantReply').hidden = !text;
   $('assistantReply').replaceChildren(renderMarkdown(text));
   show();
 }
 
+// ---------- The panel above other windows ----------
+
+// As wallpaper the panel is behind every window, so the host shows a copy of it in a small window of its own, above
+// them and exactly over this one (float.html, js/float.js; `AssistantFloat` in the host). The page says what the
+// panel shows and where it is, whenever that changes; what is pressed or typed there comes back as
+// `assistantPanelAction` and goes through this panel's own buttons.
+const LOOK = ['bg', 'card', 'line', 'text', 'muted', 'accent', 'on-accent', 'track', 'soft', 'meter', 'font-body', 'font-display'];
+let mirrored = '';
+function mirror(records) {
+  // The bars move about 12 times a second while it listens: the host sends the level to that window itself.
+  if (records?.every((r) => r.target === $('assistantWave'))) return;
+  const a = $('assistant');
+  const style = getComputedStyle(document.documentElement);
+  const px = (n) => Math.floor(n * devicePixelRatio);
+  const up = (n) => Math.ceil(n * devicePixelRatio); // never a pixel short: its copy would get a scrollbar
+  const panel = {
+    open: !a.hidden,
+    // Window pixels, without the opening animation's shift (offset…, not getBoundingClientRect).
+    rect: { x: px(a.offsetLeft), y: px(a.offsetTop), w: up(a.offsetWidth), h: up(a.offsetHeight) },
+    state: a.dataset.state,
+    status: $('assistantStatus').textContent,
+    error: $('assistantStatus').classList.contains('form-error'),
+    heard: $('assistantHeard').hidden ? '' : $('assistantHeard').textContent,
+    reply: $('assistantReply').hidden ? '' : replyText,
+    done: [...$('assistantDone').children].map((li) => ({ text: li.textContent, undone: li.classList.contains('undone') })),
+    undo: !$('assistantUndo').hidden,
+    newChat: !$('assistantNewChat').hidden,
+    look: {
+      theme: Object.fromEntries(LOOK.map((name) => [name, style.getPropertyValue(`--${name}`).trim()])),
+      scheme: style.colorScheme === 'dark' ? 'dark' : 'light',
+      still: ['no-anim', 'paused'].some((c) => document.body.classList.contains(c)),
+    },
+  };
+  const text = JSON.stringify(panel);
+  if (text === mirrored) return;
+  mirrored = text;
+  bridge.send('assistantPanel', panel);
+}
+
+function newChat() {
+  bridge.send('assistantNewChat');
+  startRequest('');
+  setStatus(t('New chat started.'));
+  stayOpen();
+}
+
+function onPanelAction({ name, text }) {
+  if ($('assistant').hidden) return;
+  if (name === 'close') $('assistantClose').click();
+  else if (name === 'undo' && !$('assistantUndo').hidden) $('assistantUndo').click();
+  else if (name === 'newChat') newChat();
+  else if (name === 'typing') stayOpen();
+  else if (name === 'ask' && typeof text === 'string' && text.trim()) ask(text.trim().slice(0, 1000));
+}
+
 // ---------- Settings → Assistant ----------
 
-const BACKEND_ROWS = { file: 'assistantFileRow', server: 'assistantServerRow', claude: 'assistantClaudeRow' };
+// The ready-made services of "Connect to": each is an OpenAI-compatible address, so nobody has to type one. An
+// address that is none of these shows as "Another server or agent".
+const SERVICES = {
+  openai: 'https://api.openai.com/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  openrouter: 'https://openrouter.ai/api/v1',
+  ollama: 'http://localhost:11434/v1',
+  lmstudio: 'http://localhost:1234/v1',
+};
+const serviceOf = (url) => Object.keys(SERVICES).find((id) => SERVICES[id] === url.replace(/\/+$/, '')) ?? 'other';
+/** What "Connect to" shows for the settings: none, claude, a service or other. */
+const connection = (s) => (s.backend === 'server' ? serviceOf(s.serverUrl ?? '') : s.backend === 'claude' ? 'claude' : 'none');
 const size = (bytes) => (bytes >= 1e9 ? t('{0} GB', (bytes / 1e9).toFixed(1)) : t('{0} MB', Math.round(bytes / 1e6)));
 
 /** The assistant's part of the `settings` message. */
+/** The connected model's name, as Settings has it ('' = none known). */
+export const assistantModel = () => (settings.backend === 'claude' ? settings.claudeModel : settings.backend === 'server' ? settings.serverModel : '') || '';
+
 export function setAssistantSettings(s) {
   if (!s) return;
   settings = s;
@@ -113,6 +186,12 @@ export function setAssistantSettings(s) {
   $('assistantHotkeyText').textContent = s.hotkey;
   for (const box of document.querySelectorAll('[data-amod]')) box.checked = (s.hotkeyModifiers & Number(box.dataset.amod)) !== 0;
   $('assistantHotkeyKey').value = String(s.hotkeyKey);
+  // Windows refused the hotkey (another program holds it): say so where it is changed, instead of a key that does nothing.
+  if (s.hotkeyRefused) {
+    $('assistantHotkeyError').textContent = t('{0} is taken by Windows or another app.', s.hotkey);
+    $('assistantHotkeyEditor').open = true;
+  } else if (refusedShown) $('assistantHotkeyError').textContent = ''; // only the line put there above: a form's own error stays
+  refusedShown = !!s.hotkeyRefused;
   $('assistantMic').title = t('Ask Verti ({0})', s.hotkey);
   $('assistantSpeech').value = s.speech;
   $('assistantWake').value = s.wake;
@@ -125,9 +204,13 @@ export function setAssistantSettings(s) {
   $('assistantVoiceEn').value = s.voiceEn ?? 'ryan';
   for (const row of document.querySelectorAll('[data-voice-row]')) row.hidden = $('assistantVoiceEngine').value !== 'piper';
   $('assistantWindowsVoiceNote').hidden = $('assistantVoiceEngine').value !== 'windows';
-  $('assistantBackend').value = s.backend;
-  for (const [backend, row] of Object.entries(BACKEND_ROWS)) $(row).hidden = s.backend !== backend;
-  $('assistantModelFile').textContent = s.modelFile || t('No file chosen');
+  if (connection(s) !== connection(shown ?? s) || s.serverModel !== shown?.serverModel || s.claudeModel !== shown?.claudeModel) setTestResult('');
+  shown = s;
+  $('assistantBackend').value = connection(s);
+  $('assistantNoneNote').hidden = connection(s) !== 'none';
+  $('assistantServerRow').hidden = s.backend !== 'server';
+  $('assistantClaudeRow').hidden = s.backend !== 'claude';
+  $('assistantTestRow').hidden = connection(s) === 'none';
   if (document.activeElement !== $('assistantServerUrl')) $('assistantServerUrl').value = s.serverUrl;
   if (document.activeElement !== $('assistantServerModel')) $('assistantServerModel').value = s.serverModel;
   if (document.activeElement !== $('assistantClaudeModel')) $('assistantClaudeModel').value = s.claudeModel;
@@ -164,6 +247,12 @@ function renderModels() {
 }
 
 const save = (patch) => bridge.send('saveAssistant', patch);
+
+let shown = null; // the settings the AI model fields show: a test's result is about them
+function setTestResult(text, testing = false) {
+  $('assistantTestResult').textContent = text;
+  $('assistantTest').disabled = testing;
+}
 
 export function initAssistant() {
   $('assistantMic').addEventListener('click', () => {
@@ -206,6 +295,14 @@ export function initAssistant() {
   bridge.on('assistantLevel', ({ level }) => {
     if ($('assistant').dataset.state === 'listening') $('assistantWave').style.setProperty('--level', Math.max(0, Math.min(1, Number(level) || 0)));
   });
+  // The conversation goes on from request to request (the host keeps it); "New chat" starts over.
+  bridge.on('assistantChat', ({ requests }) => { $('assistantNewChat').hidden = !(requests > 0); });
+  $('assistantNewChat').addEventListener('click', () => {
+    newChat();
+    $('assistantInput').focus();
+  });
+  bridge.on('assistantPanelAction', onPanelAction);
+  if (bridge.isHosted) new MutationObserver(mirror).observe($('assistant'), { subtree: true, childList: true, attributes: true, characterData: true });
   bridge.on('assistantCall', onCall);
   bridge.on('assistantReply', onReply);
   bridge.on('assistantModels', (m) => {
@@ -233,12 +330,17 @@ export function initAssistant() {
   });
   $('pickWakeModel').addEventListener('click', () => bridge.send('pickWakeModel'));
   $('assistantBackend').addEventListener('change', (e) => {
-    if (e.target.value === 'file' && !settings.modelFile) {
-      e.target.value = settings.backend;
-      bridge.send('pickAssistantModel');
-    } else save({ backend: e.target.value });
+    const to = e.target.value;
+    if (to === 'none' || to === 'claude') save({ backend: to });
+    else if (to !== 'other') save({ backend: 'server', serverUrl: SERVICES[to], ...(serviceOf(settings.serverUrl ?? '') === to ? {} : { serverModel: '' }) });
+    // Another server: the address is the owner's to type; a service's address would show as that service again.
+    else save({ backend: 'server', ...(serviceOf(settings.serverUrl ?? '') === 'other' ? {} : { serverUrl: '', serverModel: '' }) });
   });
-  $('pickAssistantModel').addEventListener('click', () => bridge.send('pickAssistantModel'));
+  $('assistantTest').addEventListener('click', () => {
+    setTestResult(t('Testing…'), true);
+    bridge.send('assistantTest');
+  });
+  bridge.on('assistantTest', ({ ok, error }) => setTestResult(ok ? t('Connected. The model answered.') : error || t('Something went wrong with the assistant.')));
   for (const [id, key] of [['assistantServerUrl', 'serverUrl'], ['assistantServerModel', 'serverModel'], ['assistantClaudeModel', 'claudeModel']]) {
     $(id).addEventListener('change', (e) => save({ [key]: e.target.value.trim() }));
   }
@@ -263,5 +365,5 @@ export function initAssistant() {
     if (modifiers) bridge.send('setAssistantHotkey', { modifiers, key: Number($('assistantHotkeyKey').value) });
   });
   $('tab-assistant').hidden = !bridge.isHosted; // the models are the host's
-  if (bridge.isHosted) bridge.send('getAssistantModels');
+  if (bridge.isHosted) { bridge.send('getAssistantModels'); bridge.send('getAssistantChat'); }
 }
