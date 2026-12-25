@@ -157,7 +157,10 @@ test('My music: after a restart the last song waits, paused, where it was, with 
   host('music', { folders: ['C:\\Music'], scanning: false, tracks: LIBRARY });
   ok(!$('localPlayer').hidden, 'player not shown');
   eq([$('localTitle').textContent, $('localPlay').getAttribute('aria-label')], ['First', 'Play'], 'song, paused');
-  await until(() => Number($('localSeek').value) === 500, `position ${$('localSeek').value} of 1000`);
+  // The first song a browser loads can take seconds on a busy machine (GitHub's, twice in December 2026: 3 s was
+  // not enough), so this waits longer, and says whether the song's length ever arrived if the place still isn't there.
+  for (let i = 0; i < 750 && Number($('localSeek').value) !== 500; i++) await wait(20);
+  eq(Number($('localSeek').value), 500, `position of 1000 after 15 s (the song's length ${$('localTime').textContent ? 'was known' : 'never arrived'})`);
   eq(JSON.parse(localStorage.getItem('verti.localMusic')).time, 0.5, 'position lost before the song loaded');
   $('localNext').click();
   eq($('localTitle').textContent, 'Second', 'next in the saved queue');
