@@ -1907,6 +1907,24 @@ public class DesktopWallpaperTests
         Assert.Same(tall, MonitorService.Pick([wide, tall], "gone", @"\\.\DISPLAY1")); // unplugged: not the name's screen
         Assert.Same(wide, MonitorService.Pick([wide2, wide], "gone", null));           // no portrait: the main one
     }
+
+    [Fact]
+    public void WallpaperPlaceIsCheckedAgainstTheDesktopsOtherLayers()
+    {
+        static Verti.Native.Win32.RECT R(int l, int t, int w, int h) => new() { Left = l, Top = t, Right = l + w, Bottom = t + h };
+        var icons = new WallpaperHost.Layer("SHELLDLL_DefView", true, R(0, 0, 3000, 1920));
+        var verti = new WallpaperHost.Layer("HwndWrapper", true, R(1920, 0, 1080, 1919), IsVerti: true);
+        var windows = new WallpaperHost.Layer("WorkerW", true, R(0, 0, 3000, 1920)); // Windows' own wallpaper
+        Assert.Null(WallpaperHost.Misplaced([icons, verti, windows]));
+        // Explorer laid the desktop out again (login, a monitor back on) and its wallpaper came up over Verti.
+        Assert.Equal("under a WorkerW window", WallpaperHost.Misplaced([icons, windows, verti]));
+        Assert.Equal("above the icons", WallpaperHost.Misplaced([verti, icons, windows]));
+        Assert.Equal("the icons moved to another window", WallpaperHost.Misplaced([windows, verti]));
+        // What is hidden, or only on another screen, covers nothing.
+        Assert.Null(WallpaperHost.Misplaced([icons, windows with { Visible = false }, verti]));
+        Assert.Null(WallpaperHost.Misplaced([icons, windows with { Rect = R(0, 0, 1920, 1080) }, verti]));
+        Assert.Null(WallpaperHost.Misplaced([icons, windows])); // Verti not in the list: nothing to say
+    }
 }
 
 public sealed class FeaturesTests

@@ -196,7 +196,10 @@ Progman (the desktop)
 
 Since our window is a child of Explorer's, **when Explorer restarts our window can be destroyed with it**.
 Every 2 seconds `MainWindow.ReattachIfLost` checks that our parent still exists. If it's gone, it attaches again,
-or starts a fresh Verti (`Relaunch`) if WebView2 died with it. `KeepOnMonitor` in the same tick moves Verti back
+or starts a fresh Verti (`Relaunch`) if WebView2 died with it. A parent alone doesn't mean Verti shows: at login
+and when a monitor comes back on, Explorer lays the desktop out again, so the same tick checks that the window is
+visible and that no other layer of the desktop sits between it and the icons (`WallpaperHost.Lost`), and attaches
+again if not (`PutBack`, which writes the reason to `error.log`). `KeepOnMonitor` in the same tick moves Verti back
 if monitors changed (for example a second screen coming up late at login). It also checks the page fills the
 window: WPF keeps its content within the largest window size Windows last reported, and a report from while the
 portrait monitor slept once left the page 1100 px tall; `LiftSizeCap` sends a fresh one.

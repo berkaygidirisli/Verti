@@ -57,6 +57,8 @@ December 2026.
 - The page runs under a content security policy; only Verti's own page can give the host orders.
 - The now-playing service reads Windows' media sessions once per burst of events and lets go of them on closing.
 - Verti finds its monitor again after Windows renumbers the displays (a black screen at start-up).
+- Verti comes back when the monitor turns on again: Windows could put its own desktop layer over it. Every 2 seconds
+  Verti checks that it can be seen, not only that it is attached, and takes its place again.
 - `MainWindow` is split into parts by job; both test suites run on GitHub for every push and pull request.
 
 ## Known limits
