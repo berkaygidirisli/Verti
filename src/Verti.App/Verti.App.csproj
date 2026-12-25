@@ -13,8 +13,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Verti</AssemblyName>
     <RootNamespace>Verti</RootNamespace>
+    <!-- The release this build belongs to (docs/RELEASE-NOTES-*.md); shown in the exe's file properties. -->
+    <Version>2.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Verti's logo (the V as a check mark), drawn by tools/make-icon.ps1. Also the windows' icon: WPF falls back to it. -->
+    <ApplicationIcon>Assets\verti.ico</ApplicationIcon>
+    <!-- ONNX Runtime and sherpa-onnx both carry onnxruntime.dll (the same 1.28); publishing keeps one. -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tray icon loads the logo from here, at the size Windows wants. -->
+    <EmbeddedResource Include="Assets\verti.ico" LogicalName="Verti.verti.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- The tests reach internal helpers such as DesktopKeyboard.Compose. -->
@@ -28,10 +39,53 @@
     <!-- GPU load and temperatures (and CPU temperature when running as admin). -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" /> <!-- pinned: a floating version made builds differ from day to day -->
     <!-- DPAPI, to keep Google tokens encrypted for this Windows user. -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Voice assistant (v2.0 step 9). Speech to text on this PC: Whisper (whisper.cpp), on the GPU through Vulkan, else the CPU. -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+    <!-- The "Hey Verti" wake word: openWakeWord's ONNX models. Held at 1.28, the ONNX Runtime sherpa-onnx (below) ships:
+         both put an onnxruntime.dll in the same place, so the two must be the same version. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.28.0" />
+    <!-- The spoken replies: Piper voices (natural, offline, Turkish and English) through sherpa-onnx. 1.13: 2.0 left out
+         espeak-ng, which Piper voices need to read text. Only the Windows x64 natives are wanted. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.android-x64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-x64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-arm64" Version="1.13.8" ExcludeAssets="all" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x86" Version="1.13.8" ExcludeAssets="all" />
+    <!-- Unpacks the voices (.tar.bz2); .NET has tar but not bzip2. -->
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <!-- The microphone (waveIn), 16 kHz mono as Whisper and openWakeWord want it. -->
+    <PackageReference Include="NAudio.WinMM" Version="3.3.0" />
+    <!-- Claude as the assistant's model, with the owner's API key: Anthropic's official SDK. -->
+    <PackageReference Include="Anthropic" Version="13.20.0" />
+  </ItemGroup>
+
+  <!-- Verti's Google OAuth client (a Desktop app client), built into the program so users never handle a JSON file.
+       It stays out of git: the build takes the first of GoogleClientFile (a property or environment variable with a
+       path), src/Verti.App/google-client.json, or the building PC's %AppData%\Verti\google-client.json. -->
+  <PropertyGroup>
+    <GoogleClientFile Condition="'$(GoogleClientFile)' == '' And Exists('$(MSBuildProjectDirectory)\google-client.json')">$(MSBuildProjectDirectory)\google-client.json</GoogleClientFile>
+    <GoogleClientFile Condition="'$(GoogleClientFile)' == '' And '$(APPDATA)' != '' And Exists('$(APPDATA)\Verti\google-client.json')">$(APPDATA)\Verti\google-client.json</GoogleClientFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GoogleClientFile)' != ''">
+    <EmbeddedResource Include="$(GoogleClientFile)" LogicalName="Verti.google-client.json" Link="google-client.json" />
+  </ItemGroup>
+  <Target Name="ReportGoogleClient" BeforeTargets="Build">
+    <Error Condition="'$(GoogleClientFile)' != '' And !Exists('$(GoogleClientFile)')" Text="GoogleClientFile not found: $(GoogleClientFile)" />
+    <Message Importance="high" Condition="'$(GoogleClientFile)' != ''" Text="Google client built in from $(GoogleClientFile)" />
+    <Warning Condition="'$(GoogleClientFile)' == ''" Text="No google-client.json found: this build can't sign in to Google. Put it in src\Verti.App\ (git ignores it)." />
+  </Target>
 
   <ItemGroup>
     <!-- WinForms is only for the tray icon; keep its names (Application, MessageBox...) from clashing with WPF. -->
@@ -42,6 +96,11 @@
   <ItemGroup>
     <!-- The web UI is served to WebView2 from the output folder via a virtual host. -->
     <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What the assistant's AI model is told about Verti (its system prompt). -->
+    <!-- Only the guide: Windows takes assistant\ and Assistant\ for one folder, so a wildcard ships the C# sources too. -->
+    <Content Include="assistant\GUIDE.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The "Hey Verti" wake word model. -->
+    <Content Include="Assets\hey_verti.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

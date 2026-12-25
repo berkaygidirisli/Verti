@@ -24,7 +24,7 @@ function render(folders) {
   const has = items.length > 0;
   $('photoFrame').hidden = !has;
   $('photoEmpty').hidden = has;
-  $('photoEmpty').textContent = tx(!folders.length ? 'Add a folder in Settings.' : 'No photos in these folders.');
+  $('photoEmpty').textContent = tx(!folders.length ? 'No photos yet. Add a folder in Settings → Cards.' : 'No photos in these folders.');
   if (!has) $('photoCount').textContent = '';
 }
 
@@ -71,7 +71,8 @@ function restartTimer() {
 
 function setPhotos({ folders, items: urls }) {
   const current = items[index];
-  const same = urls.length === items.length && urls.every((u) => items.includes(u));
+  const have = new Set(items);
+  const same = urls.length === items.length && urls.every((u) => have.has(u));
   if (same && items.length) return; // the re-list after a full round found no change: keep the order and position
   items = shuffle(urls);
   index = items.indexOf(current); // the photo on screen stays, if it's still in the folder

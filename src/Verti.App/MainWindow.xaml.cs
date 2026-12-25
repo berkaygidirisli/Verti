@@ -23,7 +23,7 @@ namespace Verti;
 public partial class MainWindow : Window
 {
     private const int HotkeyEditMode = 1;
-    private static readonly string[] ThemeTokens = ["bg", "card", "line", "text", "muted", "accent", "on-accent", "track", "soft"];
+    private static readonly string[] ThemeTokens = ["bg", "card", "line", "text", "muted", "accent", "on-accent", "track", "soft", "clock"];
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly AppSettings _settings;
@@ -31,19 +31,36 @@ public partial class MainWindow : Window
     private readonly EventStore _events = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly TodoStore _todos = new(Path.Combine(AppPaths.DataDir, "verti.db"));
     private readonly PlanStore _plans = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly HydrationStore _hydration = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly DietStore _diet = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly SubscriptionStore _subscriptions = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly CustomCardStore _custom = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private CustomCard? _draftCard; // a card the assistant wrote, while the owner looks at its preview
+    private readonly MusicLibrary _music = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly FinanceStore _finance = new(Path.Combine(AppPaths.DataDir, "verti.db"));
+    private readonly DispatcherTimer _financeTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private string? _financeError;
+    private bool _financePolling, _financeAgain; // again: asked while a poll ran, e.g. an item added
+    private List<Track> _tracks = [];
+    private bool _musicScanning, _musicAgain;
+    private readonly DispatcherTimer _reminderTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private DateTime? _lastReminder;
     private readonly GoogleSync _google;
     private readonly MediaService _media;
     private readonly YouTubeLibrary _youtube;
+    private readonly DeviceSync _deviceSync;
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly HomeServerService _server = new();
     private readonly DispatcherTimer _serverTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     private IntPtr _hwnd;
     private Win32.RECT _monitor;
+    private MonitorInfo? _shown; // the monitor Verti is on, as last placed
     private string _layoutPath = "";
     private bool _editMode;
     private DesktopMouseWatcher? _mouse;
     private DesktopKeyboard? _keyboard;
+    private TouchpadScroll? _touchpad;
     private IntPtr _input; // WebView2's input window, where the mouse is posted while Verti is wallpaper
     private Task<bool>? _press; // a left press over Verti: true once it was forwarded
     private bool _pressing, _hovering;
@@ -55,6 +72,8 @@ public partial class MainWindow : Window
     private bool _night;
     private bool _relaunching;
     private bool _closing; // a normal close (quit, logoff); a destroy without it means Explorer took the window down
+    private readonly CommandRunner _commands;
+    private HashSet<string> _shownCommands = []; // the command cards on the page on screen (the page says which)
     private bool _paused; // a fullscreen app is running: no stats, no server polls, UI animations stop
     // The attach strategy is shown in the edit banner in debug builds only.
 #if DEBUG
@@ -67,6 +86,7 @@ public partial class MainWindow : Window
     {
         _settings = settings;
         Strings.Language = settings.Language == "tr" ? "tr" : "en";
+        _commands = new CommandRunner((_, output) => Dispatcher.BeginInvoke(() => Post("commandOutput", output)));
         // Start in the theme's background, so launch shows no other color: the window, WebView2's own surface
         // (the variable applies from its very first frame) and, through the injected script below, the page.
         _night = IsNight();
@@ -75,10 +95,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#" + bg));
         _google = new GoogleSync(settings, _events, _todos,
-            onState: () => Post("google", _google!.State()),
+            onState: () => { Post("google", _google!.State()); if (_deviceSync is not null) Post("deviceSync", _deviceSync.State()); },
             onData: () => { Post("todos", new { items = _todos.All() }); Post("eventsChanged", new { }); });
         _media = new MediaService(state => Post("media", state));
         _youtube = new YouTubeLibrary(settings, state => Post("youtube", state), videos => Post("youtubeVideos", videos));
+        _deviceSync = new DeviceSync(settings, Path.Combine(AppPaths.DataDir, "verti.db"), state => Post("deviceSync", state), OnSyncedFromOtherDevice);
+        _assistant = new Verti.Assistant.AssistantService(settings, PostAssistant, work => Dispatcher.BeginInvoke(work));
 
         Web.DefaultBackgroundColor = System.Drawing.ColorTranslator.FromHtml("#" + bg);
 
@@ -88,6 +110,8 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         _statsTimer.Tick += (_, _) => OnTick();
         _serverTimer.Tick += (_, _) => { if (_settings.ServerAddress.Length > 0 && !_paused) PollServer(); };
+        _financeTimer.Tick += (_, _) => { if (!_paused) PollFinance(); };
+        _reminderTimer.Tick += (_, _) => { RemindToDrink(); RemindOfRenewals(); RemindOfTodos(); RemindOfEvents(); };
     }
 
     /// <summary>The theme on screen: Ember between sunset and sunrise if that's on.</summary>
@@ -97,11 +121,14 @@ public partial class MainWindow : Window
     private string ThemeBackground() => EffectiveTheme switch
     {
         "ember" => "1C1C1C",
-        "custom" when _settings.CustomTheme?.GetValueOrDefault("bg") is { } bg => bg.TrimStart('#'),
+        "vice" => "1B1035",
+        var id when _settings.CustomThemes.Find(c => c.Id == id)?.Colors.GetValueOrDefault("bg") is { } bg => bg.TrimStart('#'),
         _ => "F4EFE4",
     };
 
-    private (DateTime Rise, DateTime Set) Sun() => SunTimes.For(DateTime.Now, _where);
+    private (DateTime Rise, DateTime Set) Sun() => SunTimes.For(DateTime.Now, Where);
+    /// <summary>The place chosen on the astrology card, else Windows location, else none.</summary>
+    private (double Lat, double Lon)? Where => _settings.Place is { } p ? (p.Lat, p.Lon) : _where;
 
     private bool IsNight()
     {
@@ -133,9 +160,28 @@ public partial class MainWindow : Window
         {
             _paused = paused;
             Post("paused", new { active = paused });
+            RunCommands();
         }
-        if (!_paused) Post("stats", _stats.Sample());
+        if (!_paused) SendStats();
         ReattachIfLost();
+    }
+
+    internal static bool IsOwnPage(string? source) =>
+        Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Equals("verti.local", StringComparison.OrdinalIgnoreCase);
+
+    private bool _sampling;
+
+    /// <summary>
+    /// Samples off the UI thread (listing every process takes a while, every 2 s, on the thread that also passes the
+    /// mouse on) and posts the result. One at a time: the sampler keeps the last sample to compare with.
+    /// </summary>
+    private async void SendStats()
+    {
+        if (_sampling) return;
+        _sampling = true;
+        try { Post("stats", await Task.Run(_stats.Sample)); }
+        catch (Exception ex) { ErrorLog.Write(ex); }
+        finally { _sampling = false; }
     }
 
     /// <summary>
@@ -148,7 +194,12 @@ public partial class MainWindow : Window
         var parent = Win32.GetParent(_hwnd);
         if (parent != IntPtr.Zero && Win32.IsWindow(parent))
         {
-            KeepOnMonitor();
+            if (WallpaperHost.Lost(_hwnd) is { } why) PutBack(why);
+            else
+            {
+                _putBacks = 0;
+                KeepOnMonitor();
+            }
             return;
         }
         if (!WallpaperHost.DesktopReady()) return;
@@ -162,18 +213,41 @@ public partial class MainWindow : Window
         EnterWallpaperMode();
     }
 
+    private int _putBacks; // in a row, without Verti having been in its place in between
+    private DateTime _lastPutBack;
+
+    /// <summary>
+    /// Attached, but not showing (hidden, or under another layer of the desktop): takes its place below the icons
+    /// again. If something keeps taking it back (another wallpaper program), tries once a minute, not every tick.
+    /// </summary>
+    private void PutBack(string why)
+    {
+        var now = DateTime.UtcNow;
+        if (_putBacks >= 5 && now - _lastPutBack < TimeSpan.FromMinutes(1)) return;
+        // In every build, once per time it happens: it says afterwards what had covered Verti.
+        if (_putBacks == 0) ErrorLog.Write($"wallpaper not showing ({why}, {_attachMethod}); attaching again");
+        _putBacks++;
+        _lastPutBack = now;
+        EnterWallpaperMode();
+    }
+
     /// <summary>
     /// Follows the monitor when screens change under Verti: at login a second monitor can come up (or move) after
     /// Verti placed itself, which left it off its screen.
     /// </summary>
     private void KeepOnMonitor()
     {
-        var monitor = MonitorService.Pick(_settings.MonitorDevice);
+        var monitor = MonitorService.Pick(_settings.MonitorId, _settings.MonitorDevice);
         var want = monitor.Bounds;
         want.Bottom -= 1; // as UseMonitor
         Win32.GetWindowRect(_hwnd, out var now);
         if (Web.ActualHeight * VisualTreeHelper.GetDpi(this).DpiScaleY < now.Height - 2) LiftSizeCap();
-        if (monitor.Device == _monitorDevice && now.Equals(want)) return;
+        if (monitor.Device == _monitorDevice && now.Equals(want))
+        {
+            // The taskbar moved, grew or (un)hid: the page keeps its cards clear of it.
+            if (!monitor.Work.Equals(_shown?.Work)) { _shown = monitor; Post("settings", SettingsMessage()); }
+            return;
+        }
         DebugLog.Write($"screens changed: {monitor.Device} at {want.Left},{want.Top}; was at {now.Left},{now.Top}; placing again");
         UseMonitor(monitor);
         EnterWallpaperMode();
@@ -208,13 +282,91 @@ public partial class MainWindow : Window
         DebugLog.Write("Explorer took the window or WebView2 down; relaunching");
         _statsTimer.Stop();
         _serverTimer.Stop();
+        _financeTimer.Stop();
+        _reminderTimer.Stop();
         _tray?.Dispose();
+        _assistant?.Dispose(); // the microphone, and the GPU memory a model holds
         for (var i = 0; i < 60 && !WallpaperHost.DesktopReady(); i++) await Task.Delay(1000);
         ((App)Application.Current).Restart();
     }
 
-    private bool RegisterEditHotkey(uint modifiers, uint key) =>
-        Win32.RegisterHotKey(_hwnd, HotkeyEditMode, modifiers | Win32.MOD_NOREPEAT, key);
+    private readonly List<DateTime> _pageReloads = [];
+
+    /// <summary>
+    /// The page's process crashed or hung, which would leave a blank wallpaper until Verti is restarted: load the
+    /// page again, or start a fresh Verti when WebView2 itself is gone or the page keeps failing (3 times in a minute).
+    /// </summary>
+    private void OnPageProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        DebugLog.Write($"WebView2 process failed: {e.ProcessFailedKind}");
+        switch (e.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                Relaunch();
+                break;
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                var now = DateTime.UtcNow;
+                _pageReloads.RemoveAll(t => now - t > TimeSpan.FromMinutes(1));
+                _pageReloads.Add(now);
+                if (_pageReloads.Count > 3) { Relaunch(); break; }
+                try { Web.CoreWebView2.Reload(); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException) { Relaunch(); }
+                break;
+            // The GPU, utility and frame processes are started again by WebView2 itself.
+        }
+    }
+
+    /// <summary>True while the layout hotkey can't be had at all (see <see cref="TakeHotkey"/>): the page says so in Settings.</summary>
+    private bool _hotkeyRefused;
+
+    private bool RegisterEditHotkey(uint modifiers, uint key)
+    {
+        var ok = TakeHotkey(HotkeyEditMode, modifiers, key, ToggleLayoutMode);
+        _hotkeyRefused = !ok;
+        return ok;
+    }
+
+    /// <summary>
+    /// Makes a hotkey Verti's: registered with Windows, or, when Windows refuses (another program or Windows itself
+    /// holds it; on the owner's PC that was Win + Shift + A), taken by the keyboard hook before that holder sees it.
+    /// False only when neither can be had.
+    /// </summary>
+    private bool TakeHotkey(int id, uint modifiers, uint key, Action run)
+    {
+        ReleaseHotkey(id);
+        if (Win32.RegisterHotKey(_hwnd, id, modifiers | Win32.MOD_NOREPEAT, key)) return true;
+        if (_keyboard is null || !Hotkey.CanHook(modifiers, key)) return false;
+        _keyboard.Hotkeys.Set(id, modifiers, key, run);
+        ErrorLog.Write($"Windows refused the hotkey {Hotkey.Text(modifiers, key)}: the keyboard hook takes it instead");
+        return true;
+    }
+
+    private void ReleaseHotkey(int id)
+    {
+        Win32.UnregisterHotKey(_hwnd, id);
+        _keyboard?.Hotkeys.Clear(id);
+    }
+
+    /// <summary>
+    /// A hotkey Windows refused at start-up used to fail without a word in a Release build (only DebugLog heard):
+    /// the key then did nothing and nothing said why. Now it is logged in every build, and the owner is told once
+    /// the tray icon is there (`TellRefusedHotkeys`).
+    /// </summary>
+    private readonly List<(string Hotkey, string Where)> _refusedAtStart = [];
+
+    private void HotkeyRefused(string hotkey, string where)
+    {
+        ErrorLog.Write($"The hotkey {hotkey} ({where}) can't be had: Windows refused it and the keyboard hook can't take it");
+        _refusedAtStart.Add((hotkey, where));
+    }
+
+    private void TellRefusedHotkeys()
+    {
+        foreach (var (hotkey, where) in _refusedAtStart)
+            _tray?.Notify(Strings.T("{0} is taken by Windows or another app.", hotkey), Strings.T("Choose another shortcut in Settings, under {0}.", where));
+        _refusedAtStart.Clear();
+    }
 
     /// <summary>Swaps the layout hotkey; if Windows refuses the new one, the old one stays.</summary>
     private void SetHotkey(uint modifiers, uint key)
@@ -224,7 +376,6 @@ public partial class MainWindow : Window
             error = Strings.T("Use Ctrl, Alt, Shift or Win with a letter, digit or F1–F12.");
         else
         {
-            Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
             if (RegisterEditHotkey(modifiers, key))
             {
                 _settings.HotkeyModifiers = modifiers;
@@ -242,13 +393,36 @@ public partial class MainWindow : Window
         Post("settings", SettingsMessage());
     }
 
-    /// <summary>The custom theme from the UI: every token, each "#RRGGBB"; null if anything is off.</summary>
+    private bool IsTheme(string name) => name is "cream" or "ember" or "vice" || _settings.CustomThemes.Exists(c => c.Id == name);
+
+    /// <summary>
+    /// The custom themes from the UI: up to 50, each with an id (lowercase letters, digits, '-'; not a built-in one;
+    /// unique), a name of 1–40 chars and every color. Null if anything is off.
+    /// </summary>
+    internal static List<CustomTheme>? ParseCustomThemes(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() > 50) return null;
+        var list = new List<CustomTheme>();
+        foreach (var t in e.EnumerateArray())
+        {
+            if (t.ValueKind != JsonValueKind.Object) return null;
+            var id = t.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString()! : "";
+            var name = t.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()!.Trim() : "";
+            if (!Regex.IsMatch(id, "^[a-z0-9-]{1,40}$") || id is "cream" or "ember" or "vice" || list.Exists(c => c.Id == id) || name.Length is 0 or > 40
+                || !t.TryGetProperty("colors", out var colors) || ParseCustomTheme(colors) is not { } tokens) return null;
+            list.Add(new() { Id = id, Name = name, Colors = tokens });
+        }
+        return list;
+    }
+
+    /// <summary>A custom theme's colors from the UI: every token, each "#RRGGBB"; null if anything is off.</summary>
     private static Dictionary<string, string>? ParseCustomTheme(JsonElement e)
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
         var tokens = new Dictionary<string, string>();
         foreach (var name in ThemeTokens)
         {
+            if (name == "clock" && !e.TryGetProperty(name, out _)) { tokens[name] = tokens["text"]; continue; } // made before the clock color
             if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String || !Regex.IsMatch(v.GetString()!, "^#[0-9a-fA-F]{6}$")) return null;
             tokens[name] = v.GetString()!.ToUpperInvariant();
         }
@@ -260,27 +434,38 @@ public partial class MainWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         HwndSource.FromHwnd(_hwnd)!.AddHook(WndProc);
 
+        _keyboard = new DesktopKeyboard(OnKeyCommand); // before the hotkeys: it takes the ones Windows refuses
         if (!Hotkey.IsValid(_settings.HotkeyModifiers, _settings.HotkeyKey))
             (_settings.HotkeyModifiers, _settings.HotkeyKey) = (Hotkey.Win | Hotkey.Shift, 0x44);
         if (!RegisterEditHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey))
-            DebugLog.Write($"could not register {Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey)} (already in use?)");
+            HotkeyRefused(Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey), Strings.T("Layout"));
 
-        UseMonitor(MonitorService.Pick(_settings.MonitorDevice));
+        var monitor = MonitorService.Pick(_settings.MonitorId, _settings.MonitorDevice);
+        // A choice from before ids: it is this screen from now on, whatever number Windows gives it.
+        if (_settings.MonitorId is null && _settings.MonitorDevice == monitor.Device && monitor.Id != "")
+        {
+            _settings.MonitorId = monitor.Id;
+            SettingsStore.Save(_settings);
+        }
+        UseMonitor(monitor);
         EnterWallpaperMode();
         _mouse = new DesktopMouseWatcher(_monitor, OnDesktopMouse);
-        _keyboard = new DesktopKeyboard(OnKeyCommand);
+        _touchpad = new TouchpadScroll(OnTouchpadScroll);
         _tray = NewTray();
+        InitAssistant();
+        TellRefusedHotkeys();
     }
 
     /// <summary>Takes this monitor's area and its own saved layout.</summary>
     private void UseMonitor(MonitorInfo monitor)
     {
         _monitorDevice = monitor.Device;
+        _shown = monitor;
         _monitor = monitor.Bounds;
         // One pixel short of the monitor: a focused window covering a whole monitor counts as fullscreen, and
         // Windows then drops that monitor's taskbar behind it. The missing row is under the taskbar anyway.
         _monitor.Bottom -= 1;
-        _layoutPath = LayoutStore.PathFor(monitor.Device, monitor.IsPortrait);
+        _layoutPath = LayoutStore.PathFor(monitor.Id, monitor.Device, monitor.IsPortrait);
         if (_mouse is not null) _mouse.Area = _monitor;
     }
 
@@ -297,7 +482,7 @@ public partial class MainWindow : Window
         var core = Web.CoreWebView2;
         if (_bootScript is not null) core.RemoveScriptToExecuteOnDocumentCreated(_bootScript);
         _bootScript = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomTheme)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};");
+            $"window.vertiTheme = {JsonSerializer.Serialize(EffectiveTheme)}; window.vertiCustom = {JsonSerializer.Serialize(_settings.CustomThemes, Json)}; window.vertiLang = {JsonSerializer.Serialize(Strings.Language)};{(Features.CustomCards ? " window.vertiCustomCards = true;" : "")}");
     }
 
     /// <summary>A new language: the tray menu is made again and the page reloads in it (it asks for its data again).</summary>
@@ -305,6 +490,8 @@ public partial class MainWindow : Window
     {
         _tray?.Dispose();
         _tray = NewTray();
+        _float?.Close(); // made again, in the new language, when the panel next opens
+        _float = null;
         await SetBootScriptAsync();
         Web.CoreWebView2.Reload();
     }
@@ -314,7 +501,7 @@ public partial class MainWindow : Window
 
     private async Task InitWebViewAsync()
     {
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
+        var env = _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(AppPaths.DataDir, "WebView2"));
         await Web.EnsureCoreWebView2Async(env);
 
         var core = Web.CoreWebView2;
@@ -337,14 +524,19 @@ public partial class MainWindow : Window
         core.Settings.IsZoomControlEnabled = false; // Ctrl + wheel would change it behind Settings → Size
         Web.ZoomFactor = _settings.Scale is >= 0.5 and <= 2 ? _settings.Scale : 1;
         core.WebMessageReceived += OnWebMessage;
+        core.ProcessFailed += OnPageProcessFailed;
         core.AddWebResourceRequestedFilter(PhotoLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter(MusicLibrary.Origin + "*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter(CardBox.Origin + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += OnPhotoRequested;
         await SetBootScriptAsync();
         core.Navigate("https://verti.local/index.html");
         UpdateMemoryLevel();
         _statsTimer.Start();
         _serverTimer.Start();
-        if (_settings.EmberAtNight) Locate();
+        _financeTimer.Start();
+        _reminderTimer.Start();
+        if (_settings.EmberAtNight || _settings.UseLocation) Locate();
         await _media.StartAsync();
     }
 
@@ -367,6 +559,7 @@ public partial class MainWindow : Window
     private void EnterEditMode()
     {
         _editMode = true;
+        _float?.HidePanel(); // the page is above the other windows itself now
         if (_keyboard is not null) _keyboard.Active = false;
         WallpaperHost.Detach(_hwnd, _monitor);
         Activate();
@@ -392,192 +585,27 @@ public partial class MainWindow : Window
 
     private void OpenSettings() => Post("openSettings", new { });
 
-    /// <summary>
-    /// The mouse over Verti while it is wallpaper: Verti stays below the desktop icons and gets the mouse posted to
-    /// WebView2's input window, wherever no icon or window covers it. Keys reach a focused text field through
-    /// <see cref="DesktopKeyboard"/>; any press that doesn't go to Verti ends the typing (blurField).
-    /// </summary>
-    private void OnDesktopMouse(int msg, Win32.POINT p, int wheel)
-    {
-        if (_editMode) return;
-        var over = p.X >= _monitor.Left && p.X < _monitor.Right && p.Y >= _monitor.Top && p.Y < _monitor.Bottom && WallpaperHost.IsDesktopAt(p);
-        switch (msg)
-        {
-            case Win32.WM_MOUSEMOVE when over:
-                Forward(msg, p, _pressing ? Win32.MK_LBUTTON : 0);
-                // Windows ends Chromium's own hover at once (the cursor is really over the icon layer), so the page
-                // gets the position and marks what is under it (.hovered, app.js).
-                Win32.ScreenToClient(_hwnd, ref p);
-                Post("pointer", new { x = p.X, y = p.Y });
-                _hovering = true;
-                break;
-            case Win32.WM_MOUSEMOVE when _hovering:
-                EndHover();
-                break;
-            case Win32.WM_LBUTTONDOWN when over:
-                _press = PressAsync(p);
-                break;
-            case Win32.WM_LBUTTONDOWN when !OursAt(p): // not Verti's own popups, like a dropdown's list
-                EndTyping();
-                break;
-            case Win32.WM_LBUTTONUP when _press is { } press:
-                _press = null;
-                ReleaseAsync(press, p);
-                break;
-            case Win32.WM_MOUSEWHEEL or Win32.WM_MOUSEHWHEEL when over:
-                // A posted wheel is lost: Chromium re-routes it to the window under the cursor, the icon layer.
-                // The page scrolls whatever is under the point (or turns the page) instead.
-                Win32.ScreenToClient(_hwnd, ref p);
-                Post("wheel", new { x = p.X, y = p.Y, delta = wheel, horizontal = msg == Win32.WM_MOUSEHWHEEL });
-                break;
-        }
-    }
-
-    private void EndHover()
-    {
-        if (!_hovering) return;
-        Win32.PostMessage(InputWindow(), Win32.WM_MOUSELEAVE, IntPtr.Zero, IntPtr.Zero);
-        Post("pointer", null);
-        _hovering = false;
-    }
-
-    /// <summary>
-    /// Forwards a press unless it selected an icon (Explorer handles the click first: selects, or clears the selection)
-    /// or missed everything clickable on the page. A forwarded press takes the mouse from Explorer, which would end the
-    /// selection box a held press draws.
-    /// </summary>
-    private async Task<bool> PressAsync(Win32.POINT p)
-    {
-        await Task.Delay(60);
-        if (_editMode) return false;
-        if (!WallpaperHost.IsEmptyDesktopAt(p))
-        {
-            EndTyping(); // an icon was clicked
-            return false;
-        }
-        if (!await ClickableAt(p))
-        {
-            EndTyping();
-            Post("blurField", new { }); // as a click on the empty page would
-            return false;
-        }
-        if (_editMode) return false;
-        Forward(Win32.WM_LBUTTONDOWN, p, Win32.MK_LBUTTON);
-        _pressing = true;
-        return true;
-    }
-
-    /// <summary>Asks the page (app.js, vertiClickable) whether a button, field or the like is at this screen point.</summary>
-    private async Task<bool> ClickableAt(Win32.POINT p)
-    {
-        Win32.ScreenToClient(_hwnd, ref p);
-        try { return await Web.ExecuteScriptAsync($"window.vertiClickable?.({p.X}, {p.Y}) ?? true") == "true"; }
-        catch (Exception ex) when (ex is InvalidOperationException or COMException) { return false; } // WebView2 is gone
-    }
-
-        private async void ReleaseAsync(Task<bool> press, Win32.POINT p)
-    {
-        if (!await press) return;
-        _pressing = false;
-        Forward(Win32.WM_LBUTTONUP, p, 0);
-    }
-
-    /// <summary>Posts a mouse message to WebView2's input window, at a point given on screen.</summary>
-    private void Forward(int msg, Win32.POINT p, int wParam)
-    {
-        var target = InputWindow();
-        if (target == IntPtr.Zero) return;
-        Win32.ScreenToClient(target, ref p);
-        Win32.PostMessage(target, msg, wParam, (p.Y & 0xFFFF) << 16 | p.X & 0xFFFF);
-    }
-
-    private bool OursAt(Win32.POINT p)
-    {
-        Win32.GetWindowThreadProcessId(Win32.WindowFromPoint(p), out var pid);
-        return pid == Environment.ProcessId || pid == Web.CoreWebView2?.BrowserProcessId;
-    }
-
-    private void EndTyping()
-    {
-        if (_keyboard is not { Active: true }) return;
-        _keyboard.Active = false;
-        Post("blurField", new { });
-    }
-
-    /// <summary>A Ctrl shortcut typed into a Verti text field; the page carries it out (paste brings the clipboard's text).</summary>
-    private void OnKeyCommand(string name)
-    {
-        string? text = null;
-        if (name == "paste")
-        {
-            try { text = Clipboard.ContainsText() ? Clipboard.GetText() : null; } catch (Exception ex) { DebugLog.Write($"clipboard: {ex.Message}"); }
-            if (text is null) return;
-        }
-        Post("keyCommand", new { name, text });
-    }
-
-    /// <summary>WebView2's input window (Chromium's), found again when WebView2 makes a new one.</summary>
-    private IntPtr InputWindow()
-    {
-        if (!Win32.IsWindow(_input)) _input = WallpaperHost.FindChild(_hwnd, "Chrome_RenderWidgetHostHWND");
-        return _input;
-    }
-
     // ---------- Messaging with the web UI ----------
-
-    /// <summary>Sends the URLs of the photo folders' pictures.</summary>
-    private async void SendPhotos()
-    {
-        var folders = _settings.PhotoFolders.ToList();
-        var items = await Task.Run(() => PhotoLibrary.List(folders));
-        if (folders.SequenceEqual(_settings.PhotoFolders)) Post("photos", new { folders, items });
-    }
-
-    /// <summary>Answers https://photos.verti.local/… with the image file, if it is one inside a photo folder.</summary>
-    private void OnPhotoRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
-    {
-        var env = Web.CoreWebView2.Environment;
-        var photo = new Uri(e.Request.Uri).AbsolutePath == "/background"
-            ? _background is { } bg && File.Exists(bg.Path) ? (bg.Path, PhotoLibrary.TypeOf(bg.Path) ?? "image/jpeg") : null // Windows may keep the wallpaper without an extension
-            : PhotoLibrary.Resolve(e.Request.Uri, _settings.PhotoFolders);
-        if (photo is null)
-        {
-            e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", "");
-            return;
-        }
-        try
-        {
-            var stream = new FileStream(photo.Value.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
-            e.Response = env.CreateWebResourceResponse(stream, 200, "OK", $"Content-Type: {photo.Value.Type}");
-        }
-        catch (IOException) { e.Response = env.CreateWebResourceResponse(null, 404, "Not Found", ""); }
-        catch (UnauthorizedAccessException) { e.Response = env.CreateWebResourceResponse(null, 403, "Forbidden", ""); }
-    }
-
-    /// <summary>Sends the home server's status; nothing while no address is set and nothing was shown.</summary>
-    private async void PollServer()
-    {
-        var address = _settings.ServerAddress;
-        var status = await _server.Sample(address);
-        if (address != _settings.ServerAddress) return; // changed while this poll ran; the new one is on its way
-        if (status is null && address.Length > 0) return; // a poll was still running
-        Post("server", status);
-    }
 
     private object SettingsMessage() => new
     {
-        _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders,
+        _settings.Theme, _settings.Animations, _settings.UserName, _settings.Language, _settings.MonitorDevice, _settings.ServerAddress, _settings.PhotoFolders, _settings.MusicFolders,
         serverPassword = _server.HasPassword, // whether one is saved; the password itself never goes to the UI
         startWithWindows = Startup.IsEnabled,
-        _settings.CustomTheme, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
+        _settings.CustomThemes, _settings.EmberAtNight, _settings.FollowReducedMotion, _settings.PauseWhenFullscreen, _settings.Scale,
         _settings.BackgroundImage, _settings.BackgroundOn, _settings.BackgroundWallpaper, _settings.BackgroundTransparency, _settings.CardTransparency,
         background = (_background = CurrentBackground()) is { } bg ? new { key = bg.Key, fit = bg.Fit } : null,
-        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards,
+        _settings.HeadingFont, _settings.TextFont, _settings.ClockFont, _settings.DateFont, _settings.Clock24, _settings.DateFormat, _settings.SnapCards, _settings.EventRemind, _settings.BirthDate, _settings.SetupDone,
         night = _night,
-        sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = _where is not null },
+        sun = new { rise = Sun().Rise.ToString("HH:mm"), set = Sun().Set.ToString("HH:mm"), located = Where is not null },
+        _settings.Place,
         hotkey = Hotkey.Text(_settings.HotkeyModifiers, _settings.HotkeyKey),
+        hotkeyRefused = _hotkeyRefused,
         monitor = _monitorDevice,
+        // Window pixels the taskbar takes at each edge of the monitor; the page keeps its cards clear of them.
+        insets = _shown is { } m ? new { top = m.Work.Top - m.Bounds.Top, right = m.Bounds.Right - m.Work.Right, bottom = m.Bounds.Bottom - m.Work.Bottom, left = m.Work.Left - m.Bounds.Left } : null,
         monitors = MonitorService.All().Select(m => new { device = m.Device, text = MonitorText(m) }),
+        assistant = AssistantSettings(),
     };
 
     private (string Path, string Fit, string Key)? _background; // as last sent to the page
@@ -593,6 +621,13 @@ public partial class MainWindow : Window
         return (wall.Path, wall.Fit, $"{wall.Path}|{File.GetLastWriteTimeUtc(wall.Path).Ticks}");
     }
 
+    /// <summary>
+    /// Runs the commands of the command cards that are on screen and allowed on this PC, and stops the others:
+    /// none while a fullscreen app runs.
+    /// </summary>
+    private void RunCommands() =>
+        _commands.Set(_paused ? [] : _custom.Allowed().Where(c => _shownCommands.Contains(c.Id)).Select(c => (c.Id, c.Command, c.Every)));
+
     private void Post(string type, object? payload)
     {
         try
@@ -603,281 +638,30 @@ public partial class MainWindow : Window
         catch (InvalidOperationException) { } // WebView2 is gone (Explorer took the window down); a late reply has nowhere to go
     }
 
-    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    /// <summary>Another device's changes were written here: show them.</summary>
+    private void OnSyncedFromOtherDevice(HashSet<string> changed)
     {
-        using var doc = JsonDocument.Parse(e.WebMessageAsJson);
-        var root = doc.RootElement;
-        var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
-        root.TryGetProperty("data", out var data);
-
-        switch (type)
+        bool Setting(string name) => changed.Contains("settings:" + name);
+        if (changed.Contains("plans") || changed.Contains("milestones")) Post("plans", new { items = _plans.All() });
+        if (changed.Contains("subscriptions")) Post("subscriptions", _subscriptions.State());
+        if (changed.Contains("custom_cards") || changed.Contains("custom_values")) Post("customCards", _custom.State(DateTime.Now));
+        if (changed.Contains("custom_cards")) RunCommands(); // a command changed on another device stops until it is allowed here
+        if (changed.Contains("drinks") || Setting(nameof(AppSettings.HydrationTarget)) || Setting(nameof(AppSettings.HydrationSizes)) || Setting(nameof(AppSettings.HydrationRemind)))
+            Post("hydration", _hydration.State(_settings, DateTime.Now));
+        if (changed.Contains("foods") || changed.Contains("diet_entries") || changed.Any(c => c.StartsWith("settings:Diet")))
+            Post("diet", _diet.State(_settings, DateTime.Now));
+        if (changed.Any(c => c.StartsWith("finance_"))) Post("finance", _finance.State(_financeError));
+        if (!changed.Any(c => c.StartsWith("settings:"))) return;
+        if (!IsTheme(_settings.Theme)) _settings.Theme = "cream"; // its theme was deleted on the other device
+        if (Setting(nameof(AppSettings.Place)) || Setting(nameof(AppSettings.UseLocation))) _night = IsNight();
+        if (Setting(nameof(AppSettings.ServerAddress))) PollServer();
+        if (Setting(nameof(AppSettings.Language)))
         {
-            case "ready":
-                Post("settings", SettingsMessage());
-                Post("mode", new { edit = _editMode, attach = AttachForUi });
-                Post("stats", _stats.Sample());
-                Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
-                Post("google", _google.State());
-                _google.SyncNow();
-                _media.Refresh();
-                PollServer();
-                break;
-
-            case "mediaControl" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("action", out var action) && action.ValueKind == JsonValueKind.String)
-                    _media.Control(action.GetString()!);
-                break;
-
-            case "mediaVolume" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("level", out var level) && level.ValueKind == JsonValueKind.Number && level.TryGetSingle(out var v) && float.IsFinite(v))
-                    _media.SetVolume(v); // clamped to 0..1 there
-                break;
-
-            case "googleAddAccount":
-                _google.AddAccount();
-                break;
-
-            case "googleCancelSignIn":
-                _google.CancelSignIn();
-                break;
-
-            case "googleUseAccount" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("key", out var useKey) && useKey.ValueKind == JsonValueKind.String) _google.Use(useKey.GetString()!);
-                break;
-
-            case "googleSignOut" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("key", out var outKey) && outKey.ValueKind == JsonValueKind.String) _google.SignOut(outKey.GetString()!);
-                break;
-
-            case "getGoogle":
-                Post("google", _google.State());
-                break;
-
-            case "googleSync":
-                _google.SyncNow();
-                break;
-
-            case "getYoutube":
-                _youtube.Refresh();
-                break;
-
-            case "getYoutubeVideos" when data.ValueKind == JsonValueKind.Object
-                && data.TryGetProperty("id", out var playlist) && playlist.ValueKind == JsonValueKind.String
-                && Regex.IsMatch(playlist.GetString()!, "^[A-Za-z0-9_-]{2,64}$"):
-                _youtube.SendVideos(playlist.GetString()!);
-                break;
-
-            case "youtubeConnect":
-                _youtube.Connect();
-                break;
-
-            case "youtubeCancelConnect":
-                _youtube.CancelConnect();
-                break;
-
-            case "saveLayout" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("pages", out var pages) && pages.ValueKind == JsonValueKind.Array)
-                    LayoutStore.Save(_layoutPath, data);
-                break;
-
-            case "getEvents" when data.ValueKind == JsonValueKind.Object:
-                if (EventStore.TryParseRange(data, out var from, out var to))
-                    Post("events", new { from, to, items = _events.Range(from, to) });
-                break;
-
-            case "saveEvent" when data.ValueKind == JsonValueKind.Object:
-                if (EventStore.TryParse(data, out var ev)) { _events.Save(ev); _google.LocalChanged(); }
-                else DebugLog.Write("rejected an invalid event from the UI");
-                break;
-
-            case "getTodos":
-                Post("todos", new { items = _todos.All() });
-                break;
-
-            case "saveTodo" when data.ValueKind == JsonValueKind.Object:
-                if (TodoStore.TryParse(data, out var todo)) { _todos.Save(todo); _google.LocalChanged(); }
-                else DebugLog.Write("rejected an invalid to-do from the UI");
-                break;
-
-            case "deleteTodo" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("id", out var todoId) && todoId.ValueKind == JsonValueKind.String)
-                {
-                    _todos.Delete(todoId.GetString()!);
-                    _google.LocalChanged();
-                }
-                break;
-
-            case "getPhotos":
-                SendPhotos();
-                break;
-
-            case "addPhotoFolder":
-            {
-                var dialog = new Microsoft.Win32.OpenFolderDialog
-                {
-                    Title = Strings.T("Add a folder to the photo album"),
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-                };
-                if (dialog.ShowDialog(this) != true) break;
-                if (_settings.PhotoFolders.Contains(dialog.FolderName, StringComparer.OrdinalIgnoreCase)) break;
-                _settings.PhotoFolders.Add(dialog.FolderName);
-                SettingsStore.Save(_settings);
-                Post("settings", SettingsMessage());
-                SendPhotos();
-                break;
-            }
-
-            case "removePhotoFolder" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("folder", out var gone) && gone.ValueKind == JsonValueKind.String
-                    && _settings.PhotoFolders.Remove(gone.GetString()!))
-                {
-                    SettingsStore.Save(_settings);
-                    Post("settings", SettingsMessage());
-                    SendPhotos();
-                }
-                break;
-
-            case "pickBackground":
-            {
-                var dialog = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = Strings.T("Choose a background image"),
-                    Filter = Strings.T("Images") + "|*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp;*.avif",
-                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
-                };
-                if (dialog.ShowDialog(this) != true) break;
-                _settings.BackgroundImage = dialog.FileName;
-                _settings.BackgroundOn = true;
-                _settings.BackgroundWallpaper = false;
-                SettingsStore.Save(_settings);
-                Post("settings", SettingsMessage());
-                break;
-            }
-
-            case "setMonitor" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("device", out var device) && device.ValueKind == JsonValueKind.String
-                    && MonitorService.All().FirstOrDefault(m => m.Device == device.GetString()) is { } chosen)
-                {
-                    _settings.MonitorDevice = chosen.Device;
-                    SettingsStore.Save(_settings);
-                    UseMonitor(chosen);
-                    // Same mode, new place.
-                    if (_editMode) EnterEditMode();
-                    else EnterWallpaperMode();
-                    Post("layout", new { saved = LayoutStore.Load(_layoutPath) });
-                    Post("settings", SettingsMessage());
-                }
-                break;
-
-            case "keyboard" when data.ValueKind == JsonValueKind.Object && _keyboard is not null: // a text field got or lost focus
-                _keyboard.Target = InputWindow();
-                _keyboard.Active = !_editMode && data.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.True;
-                break;
-
-            case "setClipboard" when data.ValueKind == JsonValueKind.Object: // Ctrl + C / X in a text field
-                if (data.TryGetProperty("text", out var clip) && clip.ValueKind == JsonValueKind.String && clip.GetString() is { Length: > 0 and <= 100_000 } copied)
-                    try { Clipboard.SetText(copied); } catch (Exception ex) { DebugLog.Write($"clipboard: {ex.Message}"); }
-                break;
-
-            case "setHotkey" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("modifiers", out var mods) && mods.ValueKind == JsonValueKind.Number && mods.TryGetUInt32(out var m)
-                    && data.TryGetProperty("key", out var vk) && vk.ValueKind == JsonValueKind.Number && vk.TryGetUInt32(out var k))
-                    SetHotkey(m, k);
-                break;
-
-            case "getPlans":
-                Post("plans", new { items = _plans.All() });
-                break;
-
-            case "savePlan" when data.ValueKind == JsonValueKind.Object:
-                if (PlanStore.TryParse(data, out var plan)) _plans.Save(plan);
-                else DebugLog.Write("rejected an invalid plan from the UI");
-                break;
-
-            case "deletePlan" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("id", out var planId) && planId.ValueKind == JsonValueKind.String)
-                    _plans.Delete(planId.GetString()!);
-                break;
-
-            case "deleteEvent" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
-                {
-                    _events.Delete(id.GetString()!);
-                    _google.LocalChanged();
-                }
-                break;
-
-            case "saveSettings" when data.ValueKind == JsonValueKind.Object:
-            {
-                bool? Flag(string name) => data.TryGetProperty(name, out var f) && f.ValueKind is JsonValueKind.True or JsonValueKind.False ? f.GetBoolean() : null;
-                if (data.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String && theme.GetString() is "cream" or "ember" or "custom")
-                    _settings.Theme = theme.GetString()!;
-                if (data.TryGetProperty("customTheme", out var custom) && ParseCustomTheme(custom) is { } tokens) _settings.CustomTheme = tokens;
-                if (Flag("emberAtNight") is { } atNight)
-                {
-                    _settings.EmberAtNight = atNight;
-                    if (atNight && _where is null) Locate();
-                }
-                if (Flag("followReducedMotion") is { } followRm) _settings.FollowReducedMotion = followRm;
-                if (Flag("pauseWhenFullscreen") is { } pauseFs) _settings.PauseWhenFullscreen = pauseFs;
-                // Only clearing: a new picture comes from the file picker (pickBackground), never a path from the page.
-                if (data.TryGetProperty("backgroundImage", out var bgImage) && bgImage.ValueKind == JsonValueKind.String && bgImage.GetString() == "")
-                    (_settings.BackgroundImage, _settings.BackgroundOn) = ("", _settings.BackgroundOn && _settings.BackgroundWallpaper);
-                if (Flag("backgroundWallpaper") is { } wallpaper) _settings.BackgroundWallpaper = wallpaper;
-                _settings.BackgroundOn &= _settings.BackgroundWallpaper || _settings.BackgroundImage.Length > 0; // nothing to show: off
-                if (Flag("backgroundOn") is { } bgOn) _settings.BackgroundOn = bgOn && (_settings.BackgroundWallpaper || _settings.BackgroundImage.Length > 0);
-                int? Percent(string name) => data.TryGetProperty(name, out var p) && p.TryGetInt32(out var v) && v is >= 0 and <= 100 ? v : null;
-                if (Percent("backgroundTransparency") is { } bgT) _settings.BackgroundTransparency = bgT;
-                if (Percent("cardTransparency") is { } cardT) _settings.CardTransparency = cardT;
-                // A font family name only (the page offers a fixed list); it goes into CSS.
-                string? Font(string name) => data.TryGetProperty(name, out var f) && f.ValueKind == JsonValueKind.String && Regex.IsMatch(f.GetString()!, "^[A-Za-z ]{1,40}$") ? f.GetString() : null;
-                if (Font("headingFont") is { } headingFont) _settings.HeadingFont = headingFont;
-                if (Font("textFont") is { } textFont) _settings.TextFont = textFont;
-                if (Font("clockFont") is { } clockFont) _settings.ClockFont = clockFont;
-                if (Font("dateFont") is { } dateFont) _settings.DateFont = dateFont;
-                if (Flag("clock24") is { } clock24) _settings.Clock24 = clock24;
-                if (Flag("snapCards") is { } snapCards) _settings.SnapCards = snapCards;
-                if (data.TryGetProperty("dateFormat", out var dateFormat) && dateFormat.GetString() is "long" or "medium" or "short")
-                    _settings.DateFormat = dateFormat.GetString()!;
-                if (Flag("animations") is { } anim) _settings.Animations = anim;
-                if (data.TryGetProperty("scale", out var scale) && scale.ValueKind == JsonValueKind.Number && scale.GetDouble() is >= 0.5 and <= 2 and var zoom)
-                    Web.ZoomFactor = _settings.Scale = zoom;
-                if (data.TryGetProperty("userName", out var name) && name.ValueKind == JsonValueKind.String && name.GetString() is { Length: <= 100 } userName)
-                    _settings.UserName = userName;
-                if (data.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.String
-                    && language.GetString() is "en" or "tr" && language.GetString() != _settings.Language)
-                {
-                    _settings.Language = Strings.Language = language.GetString()!;
-                    ChangeLanguage();
-                }
-                if (data.TryGetProperty("serverAddress", out var server) && server.ValueKind == JsonValueKind.String && server.GetString()!.Trim() is { Length: <= 200 } address)
-                {
-                    _settings.ServerAddress = address;
-                    PollServer();
-                }
-                if (data.TryGetProperty("serverPassword", out var pwd) && pwd.ValueKind == JsonValueKind.String && pwd.GetString()! is { Length: <= 200 } password)
-                {
-                    _server.SetPassword(password);
-                    PollServer();
-                }
-                if (data.TryGetProperty("startWithWindows", out var start) && start.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                    Startup.Set(start.GetBoolean());
-                SettingsStore.Save(_settings);
-                break;
-            }
-
-            case "setEditMode" when data.ValueKind == JsonValueKind.Object:
-                if (data.TryGetProperty("edit", out var edit) && edit.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                {
-                    if (edit.GetBoolean()) EnterEditMode();
-                    else EnterWallpaperMode();
-                }
-                break;
-
-            case "quit":
-                Application.Current.Shutdown();
-                break;
+            Strings.Language = _settings.Language;
+            ChangeLanguage(); // the page reloads, and asks for everything again
+            return;
         }
+        Post("settings", SettingsMessage());
     }
 
     // ---------- Win32 ----------
@@ -891,6 +675,11 @@ public partial class MainWindow : Window
             ToggleLayoutMode();
             handled = true;
         }
+        if (msg == Win32.WM_HOTKEY && wParam.ToInt32() == HotkeyAssistant)
+        {
+            _assistant?.ToggleListening();
+            handled = true;
+        }
         return IntPtr.Zero;
     }
 
@@ -898,12 +687,26 @@ public partial class MainWindow : Window
     {
         _statsTimer.Stop();
         _serverTimer.Stop();
+        _financeTimer.Stop();
+        _reminderTimer.Stop();
+        _media.Stop();
         _mouse?.Dispose();
         _keyboard?.Dispose();
+        _float?.Close();
+        _touchpad?.Dispose();
         _tray?.Dispose();
         _events.Dispose();
         _todos.Dispose();
         _plans.Dispose();
+        _hydration.Dispose();
+        _diet.Dispose();
+        _subscriptions.Dispose();
+        _commands.Dispose();
+        _custom.Dispose();
+        _music.Dispose();
+        _finance.Dispose();
         Win32.UnregisterHotKey(_hwnd, HotkeyEditMode);
+        Win32.UnregisterHotKey(_hwnd, HotkeyAssistant);
+        _assistant?.Dispose();
     }
 }

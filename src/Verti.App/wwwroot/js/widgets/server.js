@@ -14,7 +14,7 @@ export function renderServer(s) {
   $('serverStatus').hidden = online;
   if (!s) {
     $('serverName').textContent = '';
-    $('serverStatus').textContent = t('Add the server address in Settings.');
+    $('serverStatus').textContent = t('No server yet. Add its address in Settings → Cards.');
     return;
   }
   if (!online) {
@@ -24,14 +24,15 @@ export function renderServer(s) {
   }
   // Glances' uptime reads like "5 days, 3:22:11"; the seconds are noise on a wallpaper.
   const uptime = s.uptime ? ' · ' + t('up {0}', s.uptime.replace(/:\d\d$/, '').replace(/(\d+) days?/, (_, n) => t(n === '1' ? '1 day' : '{0} days', n))) : '';
-  $('serverName').textContent = (s.machine ?? s.address) + uptime;
+  // One column has room for the name only (.wide-only, app.css).
+  $('serverName').replaceChildren(s.machine ?? s.address, Object.assign(document.createElement('span'), { className: 'wide-only', textContent: uptime }));
   meters ??= createMeters($('serverStats'));
   meters.render(s);
-  // The containers (CasaOS apps), running and busiest first: the first three, and how many run.
-  containers ??= createList($('serverStats'), t('Containers'));
+  // The Docker containers (CasaOS apps), running and busiest first: as many as the card has room for (app.css), and how many run.
+  containers ??= createList($('serverStats'), t('Apps'));
   const list = s.containers ?? [];
   const running = list.filter((c) => c.status === 'running').length;
-  containers.render(list.slice(0, 3).map((c) => ({ name: c.name, value: t(c.status) })), t('{0} of {1} running', running, list.length));
+  containers.render(list.map((c) => ({ name: c.name, value: t(c.status) })), t('{0} of {1} running', running, list.length), `${running}/${list.length}`);
 }
 
 export function initServer() {

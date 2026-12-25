@@ -29,7 +29,7 @@ export function createMeters(container) {
       } else {
         container.append(root);
       }
-      m = { value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
+      m = { root, value: root.querySelector('.meter-value'), fill: root.querySelector('.meter-fill') };
       meters.set(key, m);
     }
     return m;
@@ -43,11 +43,24 @@ export function createMeters(container) {
       set(`disk:${disk.name}`, disk.name, (disk.usedGb / disk.totalGb) * 100,
         `${Math.round(disk.usedGb)} / ${Math.round(disk.totalGb)} GB`, 4);
     }
+    // A drive that is gone (unplugged, unmounted) takes its bar with it, instead of keeping its last numbers.
+    const shown = new Set((data.disks ?? []).map((d) => `disk:${d.name}`));
+    for (const [key, m] of meters) {
+      if (key.startsWith('disk:') && !shown.has(key)) {
+        m.root.remove();
+        meters.delete(key);
+      }
+    }
+    // The fullest drive: the one a 1-block server card has room for (app.css).
+    const share = (d) => (d.totalGb ? d.usedGb / d.totalGb : 0);
+    const fullest = (data.disks ?? []).reduce((a, d) => (!a || share(d) > share(a) ? d : a), null);
+    for (const [key, m] of meters) if (key.startsWith('disk:')) m.root.classList.toggle('fullest', key === `disk:${fullest?.name}`);
   }
 
   function set(key, label, percent, text, order) {
     const m = meter(key, label, order);
     m.value.textContent = text;
+    m.root.classList.toggle('high', percent >= 90);
     setFill(m.fill, percent);
   }
 
@@ -65,9 +78,11 @@ export function createList(container, title) {
   const head = root.querySelector('.item-list-title');
   container.append(root);
   return {
-    render(rows, note = '') {
+    /** `short`: the note for a one-column card, e.g. "4/5". */
+    render(rows, note = '', short = '') {
       root.hidden = !rows.length;
-      head.textContent = title + (note ? ` · ${note}` : '');
+      const el = (className, textContent) => Object.assign(document.createElement('span'), { className, textContent });
+      head.replaceChildren(title, ...(note ? [el(short ? 'wide-only' : '', ` · ${note}`)] : []), ...(short ? [el('narrow-only', ` · ${short}`)] : []));
       root.querySelector('.item-list-rows').replaceChildren(...rows.map(({ name, value }) => {
         const row = Object.assign(document.createElement('div'), { className: 'meter-row' });
         row.append(Object.assign(document.createElement('span'), { className: 'item-name', textContent: name }),

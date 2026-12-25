@@ -20,6 +20,7 @@ export function openEventEditor(ev, date) {
   f.start.value = ev?.start ?? '09:00';
   f.end.value = ev ? ev.end ?? '' : '10:00';
   f.note.value = ev?.note ?? '';
+  for (const box of f.early) box.checked = (ev?.early ?? []).includes(Number(box.value));
   $('eventError').textContent = '';
   const del = $('deleteEvent');
   del.hidden = !ev;
@@ -41,7 +42,7 @@ $('deleteEvent').addEventListener('click', (e) => {
   const del = e.currentTarget;
   if (!editing) return;
   if (!del.dataset.armed) {
-    Object.assign(del, { textContent: t('Sure? Delete') }).dataset.armed = '1';
+    Object.assign(del, { textContent: t('Delete?') }).dataset.armed = '1';
     return;
   }
   deleteEvent(editing.id);
@@ -57,11 +58,12 @@ form.addEventListener('submit', (e) => {
   const error =
     !title ? t('Give the event a title.') :
     !f.date.value ? t('Pick a date.') :
-    !allDay && !start ? 'Pick a start time, or tick All day.' :
+    !allDay && !start ? t('Pick a start time, or tick All day.') :
     end && end <= start ? t('The end time has to be after the start time.') : '';
   $('eventError').textContent = error;
   if (error) return;
 
-  saveEvent({ id: editing?.id, title, date: f.date.value, start, end, note: f.note.value.trim() });
+  const early = [...f.early].filter((b) => b.checked).map((b) => Number(b.value));
+  saveEvent({ id: editing?.id, title, date: f.date.value, start, end, note: f.note.value.trim(), early });
   closeEventEditor();
 });

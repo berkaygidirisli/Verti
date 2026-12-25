@@ -32,6 +32,8 @@ public sealed class GoogleSync
     private CancellationTokenSource? _signIn;
     private bool _cancelled;
     private string _status = "";
+    private int _refused;                                // changes Google wouldn't take in this run
+    private readonly HashSet<string> _logged = [];       // the refused items already in error.log
     private DateTimeOffset? _lastSync;
 
     public GoogleSync(AppSettings settings, EventStore events, TodoStore todos, Action onState, Action onData)
@@ -68,7 +70,7 @@ public sealed class GoogleSync
     public async void AddAccount()
     {
         if (_signIn is not null) return;
-        if (!GoogleAuth.IsConfigured) { SetStatus(Strings.T("Google isn't set up yet: google-client.json is missing.")); return; }
+        if (!GoogleAuth.IsConfigured) { SetStatus(Strings.T("Google isn't set up in this build: it was built without google-client.json.")); return; }
         _signIn = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         _cancelled = false;
         SetStatus(Strings.T("Finish signing in in your browser…"));
@@ -149,10 +151,11 @@ public sealed class GoogleSync
                 var init = new BaseClientService.Initializer { HttpClientInitializer = cred, ApplicationName = "Verti" };
                 using var calendar = new CalendarService(init);
                 using var tasks = new TasksService(init);
+                _refused = 0;
                 await SyncEvents(calendar, account.Email);
                 await SyncTodos(tasks, account.Email);
                 _lastSync = DateTimeOffset.Now;
-                _status = "";
+                _status = _refused == 0 ? "" : Strings.T("Google didn't accept {0} of your changes. They stay on this device.", _refused);
                 _onData();
             } while (_again && Active?.Key == account.Key);
         }
@@ -183,38 +186,64 @@ public sealed class GoogleSync
 
     private static bool IsGone(GoogleApiException ex) => ex.HttpStatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone;
 
+    /// <summary>
+    /// Google won't take this one item (an event the owner may not change, a value it rejects), and asking again
+    /// gives the same answer: the run goes on with the next item. Not a sign-in that ran out (401) or too many
+    /// requests (429, or 403 with a limit as its reason), which stop every item alike and end the run.
+    /// </summary>
+    public static bool IsRefused(GoogleApiException ex) =>
+        (int)ex.HttpStatusCode is >= 400 and < 500 and not 401 and not 429
+        && ex.Error?.Errors?.Any(e => e.Reason is { } r && (r.Contains("ateLimit", StringComparison.Ordinal) || r.Contains("quota", StringComparison.OrdinalIgnoreCase))) != true;
+
+    /// <summary>A refused change stays queued (it is tried again each run) and the rest of the run goes on.</summary>
+    private void Refused(string what, string id, GoogleApiException ex)
+    {
+        _refused++;
+        DebugLog.Write($"google refused {what} {id}: {ex.Message}");
+        if (_logged.Add(what + id)) ErrorLog.Write($"Google sync: Google refused the change to {what} {id} ({(int)ex.HttpStatusCode}): {ex.Message}");
+    }
+
     // ---------- Calendar ----------
 
     private async Task SyncEvents(CalendarService api, string account)
     {
         foreach (var p in _events.Pending(account))
         {
-            if (p.Deleted)
+            try
             {
+                if (p.Deleted)
+                {
+                    if (p.GoogleId is not null)
+                    {
+                        try { await api.Events.Delete("primary", p.GoogleId).ExecuteAsync(); }
+                        catch (GoogleApiException ex) when (IsGone(ex)) { }
+                    }
+                    _events.Purge(p.Event.Id);
+                    continue;
+                }
+
+                Event? saved = null;
                 if (p.GoogleId is not null)
                 {
-                    try { await api.Events.Delete("primary", p.GoogleId).ExecuteAsync(); }
+                    // Get + Update rather than Patch: switching all-day <-> timed has to clear the other kind of start/end,
+                    // and the fields Verti doesn't know (guests, reminders, colour) stay as they are.
+                    try
+                    {
+                        var remote = await api.Events.Get("primary", p.GoogleId).ExecuteAsync();
+                        Fill(remote, p.Event);
+                        saved = await api.Events.Update(remote, "primary", p.GoogleId).ExecuteAsync();
+                    }
+                    catch (GoogleApiException ex) when (IsGone(ex)) { } // deleted at Google meanwhile: the local edit wins, so add it again
+                }
+                saved ??= await api.Events.Insert(Fill(new Event(), p.Event), "primary").ExecuteAsync();
+                if (!_events.MarkPushed(p.Event.Id, saved.Id, account, p.Dirty))
+                {
+                    // Deleted here while it was on its way: Google must not keep it, or the pull below brings it back.
+                    try { await api.Events.Delete("primary", saved.Id).ExecuteAsync(); }
                     catch (GoogleApiException ex) when (IsGone(ex)) { }
                 }
-                _events.Purge(p.Event.Id);
-                continue;
             }
-
-            Event? saved = null;
-            if (p.GoogleId is not null)
-            {
-                // Get + Update rather than Patch: switching all-day <-> timed has to clear the other kind of start/end,
-                // and the fields Verti doesn't know (guests, reminders, colour) stay as they are.
-                try
-                {
-                    var remote = await api.Events.Get("primary", p.GoogleId).ExecuteAsync();
-                    Fill(remote, p.Event);
-                    saved = await api.Events.Update(remote, "primary", p.GoogleId).ExecuteAsync();
-                }
-                catch (GoogleApiException ex) when (IsGone(ex)) { } // deleted at Google meanwhile: the local edit wins, so add it again
-            }
-            saved ??= await api.Events.Insert(Fill(new Event(), p.Event), "primary").ExecuteAsync();
-            _events.MarkPushed(p.Event.Id, saved.Id, account, p.Dirty);
+            catch (GoogleApiException ex) when (IsRefused(ex)) { Refused("event", p.Event.Id, ex); }
         }
 
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -261,21 +290,38 @@ public sealed class GoogleSync
         return (title, start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), start.ToString("HH:mm", CultureInfo.InvariantCulture), end, note);
     }
 
-    /// <summary>Puts Verti's fields on a Google event. Google needs an end: all day = the next day, no end time = one hour.</summary>
+    /// <summary>
+    /// Puts Verti's fields on a Google event. Only what was changed here is written: Verti's copy of a Google event is
+    /// narrower than Google's (one day, a title of 200 and a note of 2,000 characters), so writing it all back would
+    /// cut a holiday of several days down to one, a night event down to an hour and a long description short.
+    /// A moved event keeps the length Verti can't show (days, or an end past midnight). Google needs an end:
+    /// a new all-day event ends the next day, a new one without an end time lasts one hour.
+    /// </summary>
     public static Event Fill(Event g, CalendarEvent e)
     {
-        g.Summary = e.Title;
-        g.Description = e.Note;
+        var was = g.Start is null ? null : ToLocal(g); // Google's event as Verti shows it; null = a new event
+        if (was?.Title != e.Title) g.Summary = e.Title;
+        if (was?.Note != e.Note) g.Description = e.Note;
+        if (was is { } w && w.Date == e.Date && w.Start == e.Start && w.End == e.End) return g; // same day and times: Google's own stay
+
         var day = DateOnly.ParseExact(e.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (e.Start is null)
         {
+            var days = 1;
+            if (was is { Start: null } && DateOnly.TryParseExact(g.Start?.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first)
+                && DateOnly.TryParseExact(g.End?.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var last))
+                days = Math.Max(1, last.DayNumber - first.DayNumber);
             g.Start = new EventDateTime { Date = e.Date };
-            g.End = new EventDateTime { Date = Day(day.AddDays(1)) };
+            g.End = new EventDateTime { Date = Day(day.AddDays(days)) };
             return g;
         }
         var start = At(day, e.Start);
+        var length = TimeSpan.FromHours(1);
+        // Timed before, with an end Verti can't show (on another day): the event keeps its length.
+        if (e.End is null && was is { Start: not null, End: null } && g.Start?.DateTimeDateTimeOffset is { } s0 && g.End?.DateTimeDateTimeOffset is { } e0 && e0 > s0)
+            length = e0 - s0;
         g.Start = new EventDateTime { DateTimeDateTimeOffset = start };
-        g.End = new EventDateTime { DateTimeDateTimeOffset = e.End is null ? start.AddHours(1) : At(day, e.End) };
+        g.End = new EventDateTime { DateTimeDateTimeOffset = e.End is null ? start + length : At(day, e.End) };
         return g;
     }
 
@@ -292,26 +338,35 @@ public sealed class GoogleSync
         const string list = "@default";
         foreach (var p in _todos.Pending(account))
         {
-            if (p.Deleted)
+            try
             {
+                if (p.Deleted)
+                {
+                    if (p.GoogleId is not null)
+                    {
+                        try { await api.Tasks.Delete(list, p.GoogleId).ExecuteAsync(); }
+                        catch (GoogleApiException ex) when (IsGone(ex)) { }
+                    }
+                    _todos.Purge(p.Todo.Id);
+                    continue;
+                }
+
+                var task = new GTask { Title = p.Todo.Text, Status = p.Todo.Done ? "completed" : "needsAction" };
+                GTask? saved = null;
                 if (p.GoogleId is not null)
                 {
-                    try { await api.Tasks.Delete(list, p.GoogleId).ExecuteAsync(); }
+                    try { saved = await api.Tasks.Patch(task, list, p.GoogleId).ExecuteAsync(); }
                     catch (GoogleApiException ex) when (IsGone(ex)) { }
                 }
-                _todos.Purge(p.Todo.Id);
-                continue;
+                saved ??= await api.Tasks.Insert(task, list).ExecuteAsync();
+                if (!_todos.MarkPushed(p.Todo.Id, saved.Id, account, p.Dirty))
+                {
+                    // Deleted here while it was on its way: Google must not keep it, or the pull below brings it back.
+                    try { await api.Tasks.Delete(list, saved.Id).ExecuteAsync(); }
+                    catch (GoogleApiException ex) when (IsGone(ex)) { }
+                }
             }
-
-            var task = new GTask { Title = p.Todo.Text, Status = p.Todo.Done ? "completed" : "needsAction" };
-            GTask? saved = null;
-            if (p.GoogleId is not null)
-            {
-                try { saved = await api.Tasks.Patch(task, list, p.GoogleId).ExecuteAsync(); }
-                catch (GoogleApiException ex) when (IsGone(ex)) { }
-            }
-            saved ??= await api.Tasks.Insert(task, list).ExecuteAsync();
-            _todos.MarkPushed(p.Todo.Id, saved.Id, account, p.Dirty);
+            catch (GoogleApiException ex) when (IsRefused(ex)) { Refused("to-do", p.Todo.Id, ex); }
         }
 
         var seen = new HashSet<string>();

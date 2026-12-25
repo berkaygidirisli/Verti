@@ -9,6 +9,12 @@ internal static class Win32
     public const uint MOD_NOREPEAT = 0x4000;
 
     public const int GWL_STYLE = -16;
+    public const int GWL_EXSTYLE = -20;
+    public const long WS_EX_TOOLWINDOW = 0x80;
+    public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34, DWMWCP_ROUND = 2;
+    public const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     public const long WS_CHILD = 0x40000000L;
     public const long WS_POPUP = 0x80000000L;
 
@@ -80,6 +86,10 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vk);
 
+    public const uint KEYEVENTF_KEYUP = 0x2;
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extraInfo);
+
     [DllImport("user32.dll")]
     public static extern short GetKeyState(int vk);
 
@@ -96,6 +106,26 @@ internal static class Win32
         public readonly int Width => Right - Left;
         public readonly int Height => Bottom - Top;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DISPLAY_DEVICE
+    {
+        public int cb;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceString;
+        public int StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceKey;
+    }
+
+    public const uint EDD_GET_DEVICE_INTERFACE_NAME = 1;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool EnumDisplayDevices(string? device, uint index, ref DISPLAY_DEVICE info, uint flags);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct MONITORINFOEX
@@ -212,6 +242,10 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern IntPtr WindowFromPoint(POINT point);
 
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorPos(out POINT point);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
 
@@ -223,6 +257,15 @@ internal static class Win32
 
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hWnd);
+
+    public const uint GW_HWNDNEXT = 2, GW_CHILD = 5;
+
+    /// <summary>GW_CHILD: the window's topmost child; GW_HWNDNEXT: the sibling right below.</summary>
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
 
     public const int WM_DESTROY = 0x0002;
 

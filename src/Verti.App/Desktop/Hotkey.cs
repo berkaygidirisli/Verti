@@ -20,4 +20,41 @@ internal static class Hotkey
         parts.Add(key >= 0x70 ? $"F{key - 0x6F}" : ((char)key).ToString());
         return string.Join(" + ", parts);
     }
+
+    /// <summary>Win + L locks the PC before any hook sees it: the one combination the keyboard hook can't take.</summary>
+    public static bool CanHook(uint modifiers, uint key) => !(modifiers == Win && key == 0x4C);
+}
+
+/// <summary>
+/// The hotkeys Windows refused to register (another program, or Windows itself, holds them): the keyboard hook takes
+/// them instead, before that holder sees the key, so Verti's shortcut works as the owner set it. Set and cleared from
+/// the UI thread, asked from the hook's.
+/// </summary>
+internal sealed class HookHotkeys
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, (uint Modifiers, uint Key, Action Run)> _keys = new();
+    private readonly HashSet<uint> _down = []; // taken keys still held; hook thread only
+
+    public bool Any => !_keys.IsEmpty || _down.Count > 0;
+    public void Set(int id, uint modifiers, uint key, Action run) => _keys[id] = (modifiers, key, run);
+    public void Clear(int id) => _keys.TryRemove(id, out _);
+
+    /// <summary>
+    /// True when this key press or release belongs to a hotkey and goes no further. <paramref name="run"/> is set
+    /// once per press (not while the key repeats), and only with exactly the hotkey's modifiers held.
+    /// </summary>
+    public bool Take(uint vk, bool down, uint held, out Action? run)
+    {
+        run = null;
+        if (!down) return _down.Remove(vk);
+        if (_down.Contains(vk)) return true;
+        foreach (var h in _keys.Values)
+            if (h.Key == vk && h.Modifiers == held)
+            {
+                _down.Add(vk);
+                run = h.Run;
+                return true;
+            }
+        return false;
+    }
 }

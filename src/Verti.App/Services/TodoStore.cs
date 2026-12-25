@@ -1,9 +1,15 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace Verti.Services;
 
-public sealed record TodoItem(string Id, string Text, bool Done);
+/// <summary>
+/// A to-do. With `Remind` (local 'yyyy-MM-ddTHH:mm') it is a reminder, repeating every `Repeat` (none, day, week, month;
+/// the page moves it on when it is checked off). `Snooze` is a later time for this once. Reminders stay local: Google
+/// Tasks has no time of day.
+/// </summary>
+public sealed record TodoItem(string Id, string Text, bool Done, string? Remind = null, string Repeat = "none", string? Snooze = null);
 
 /// <summary>A local change waiting to go to Google Tasks.</summary>
 public sealed record PendingTodo(TodoItem Todo, string? GoogleId, long Dirty, bool Deleted);
@@ -25,23 +31,53 @@ public sealed class TodoStore : IDisposable
             );
             """);
         SqliteSchema.AddSyncColumns(_db, "todos");
+        SqliteSchema.AddColumn(_db, "todos", "remind", "TEXT");
+        SqliteSchema.AddColumn(_db, "todos", "repeat", "TEXT NOT NULL DEFAULT 'none'");
+        SqliteSchema.AddColumn(_db, "todos", "snooze", "TEXT");
+        SqliteSchema.AddColumn(_db, "todos", "notified", "TEXT"); // the reminder time last notified of
     }
 
     public List<TodoItem> All()
     {
         using var cmd = _db.CreateCommand();
-        cmd.CommandText = "SELECT id, text, done FROM todos WHERE deleted = 0 ORDER BY rowid";
+        cmd.CommandText = "SELECT id, text, done, remind, repeat, snooze FROM todos WHERE deleted = 0 ORDER BY rowid";
         using var r = cmd.ExecuteReader();
         var list = new List<TodoItem>();
-        while (r.Read()) list.Add(new(r.GetString(0), r.GetString(1), r.GetInt64(2) != 0));
+        while (r.Read())
+            list.Add(new(r.GetString(0), r.GetString(1), r.GetInt64(2) != 0, r.IsDBNull(3) ? null : r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5)));
         return list;
     }
 
     /// <summary>A change made here. Updating in place keeps the rowid, so a to-do keeps its position.</summary>
     public void Save(TodoItem t) => Exec("""
-        INSERT INTO todos (id, text, done, dirty) VALUES ($id, $text, $done, 1)
-        ON CONFLICT(id) DO UPDATE SET text = excluded.text, done = excluded.done, dirty = todos.dirty + 1
-        """, ("$id", t.Id), ("$text", t.Text), ("$done", t.Done ? 1 : 0));
+        INSERT INTO todos (id, text, done, remind, repeat, snooze, dirty) VALUES ($id, $text, $done, $remind, $repeat, $snooze, 1)
+        ON CONFLICT(id) DO UPDATE SET text = excluded.text, done = excluded.done, remind = excluded.remind,
+          repeat = excluded.repeat, snooze = excluded.snooze, dirty = todos.dirty + 1
+        """, ("$id", t.Id), ("$text", t.Text), ("$done", t.Done ? 1 : 0), ("$remind", (object?)t.Remind ?? DBNull.Value),
+        ("$repeat", t.Repeat), ("$snooze", (object?)t.Snooze ?? DBNull.Value));
+
+    /// <summary>
+    /// The open to-dos whose reminder (or snooze) time has come and that weren't notified of for it yet, marked as
+    /// notified now.
+    /// </summary>
+    public List<TodoItem> TakeDueReminders(DateTime now)
+    {
+        var due = All().Where(t => !t.Done && (t.Snooze ?? t.Remind) is { } at && string.CompareOrdinal(at, Stamp(now)) <= 0).ToList();
+        var taken = new List<TodoItem>();
+        foreach (var t in due)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "UPDATE todos SET notified = $at WHERE id = $id AND notified IS NOT $at";
+            cmd.Parameters.AddWithValue("$at", t.Snooze ?? t.Remind);
+            cmd.Parameters.AddWithValue("$id", t.Id);
+            if (cmd.ExecuteNonQuery() > 0) taken.Add(t);
+        }
+        return taken;
+    }
+
+    private static string Stamp(DateTime t) => t.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture);
+    private static bool IsStamp(string? s) =>
+        s is null || DateTime.TryParseExact(s, "yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     /// <summary>A delete made here. A to-do Google has stays hidden until the delete is pushed.</summary>
     public void Delete(string id)
@@ -69,9 +105,17 @@ public sealed class TodoStore : IDisposable
         return list;
     }
 
-    public void MarkPushed(string id, string googleId, string account, long sent) => Exec(
-        "UPDATE todos SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id",
-        ("$id", id), ("$g", googleId), ("$a", account), ("$sent", sent));
+    /// <summary>False when the row is gone: it was deleted here while the push was on its way.</summary>
+    public bool MarkPushed(string id, string googleId, string account, long sent)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = "UPDATE todos SET google_id = $g, account = $a, dirty = MAX(dirty - $sent, 0) WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$g", googleId);
+        cmd.Parameters.AddWithValue("$a", account);
+        cmd.Parameters.AddWithValue("$sent", sent);
+        return cmd.ExecuteNonQuery() > 0;
+    }
 
     public void Purge(string id) => Exec("DELETE FROM todos WHERE id = $id AND deleted = 1", ("$id", id));
 
@@ -125,8 +169,12 @@ public sealed class TodoStore : IDisposable
         var id = data.TryGetProperty("id", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() ?? "" : "";
         var text = data.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString()?.Trim() ?? "" : "";
         var done = data.TryGetProperty("done", out var d) && d.ValueKind == JsonValueKind.True;
-        if (id.Length is 0 or > 100 || text.Length is 0 or > 500) return false;
-        todo = new TodoItem(id, text, done);
+        string? Opt(string name) => data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var (remind, snooze) = (Opt("remind"), Opt("snooze"));
+        var repeat = Opt("repeat") ?? "none";
+        if (id.Length is 0 or > 100 || text.Length is 0 or > 500 || !IsStamp(remind) || !IsStamp(snooze)
+            || repeat is not ("none" or "day" or "week" or "month")) return false;
+        todo = new TodoItem(id, text, done, remind, remind is null ? "none" : repeat, remind is null ? null : snooze);
         return true;
     }
 }

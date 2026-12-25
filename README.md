@@ -4,12 +4,14 @@ A desktop dashboard and personal agenda that lives on your monitor like a live w
 desktop icons and stays usable there: click, scroll and type into it without lifting it above your windows.
 Built for a vertical (portrait) monitor first; landscape screens get their own wide layout.
 
-**Widgets:** clock and greeting, month calendar, today's agenda, this week, to-do list, plans with milestones,
-music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
+**Widgets:** clock (the time, the date, a greeting and what comes next), month calendar, today's agenda, this week, to-do list (with reminders), plans with milestones,
+hydration (daily target, this week, a reminder to drink water), subscriptions (monthly total, what renews next, a reminder the day before), finance (currencies, gold, crypto and funds in TRY), diet (calories and macros by meal), astrology (the sky worked out on this PC), music (now playing from any player, your YouTube playlists and your own music folders), photo album, This PC (CPU, GPU, RAM, disks,
 top processes) and Home server (via Glances, with Docker containers).
 
-**Also:** Cream, Ember and custom themes, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a movable clock and date (font, 12/24 h, date format), adjustable size, subtle animations (can be turned
+**Also:** Cream, Ember and Vice themes plus as many of your own as you like, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a clock card in three sizes (font, 12/24 h, date format), adjustable size, subtle animations (can be turned
 off, pause while a game or video runs fullscreen), two-way Google Calendar and Google Tasks sync, English or Türkçe.
+
+**New in 2.0:** pages and a card catalog, a voice assistant (speak or type, with a model you connect), sync between devices and a first-run setup. See **[docs/RELEASE-NOTES-2.0.md](docs/RELEASE-NOTES-2.0.md)**.
 
 New to the code? Read **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**.
 
@@ -31,15 +33,20 @@ Or open `Verti.sln` in Visual Studio / Rider. For everyday use, make a release b
 dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 ```
 
+To make the installer (`artifacts\Verti-Setup-<version>.exe`, per user, no admin rights; needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php)): `powershell -ExecutionPolicy Bypass -File tools\make-installer.ps1`.
+The installed Verti needs the .NET 10 Desktop Runtime; the installer says so when it is missing.
+
 - **Layout mode** (move, resize, add and remove cards): **Win + Shift + D**, or tray icon → Edit layout. Done or the hotkey again to go back.
 - **Settings:** the gear in the top-right corner, or double-click the tray icon.
 - **Quit:** tray icon → Quit.
 
 ## Optional setup
 
-- **Google Calendar / Tasks / YouTube:** create an OAuth client of type *Desktop app* in Google Cloud Console
-  (with the Calendar, Tasks and YouTube Data v3 APIs on), save it as `%AppData%\Verti\google-client.json`, then
-  Settings → Accounts → Add. The file and the tokens stay outside the repo.
+- **Google Calendar / Tasks / YouTube:** Settings → Accounts → Add. Verti's OAuth client is built into the program.
+  To build Verti yourself with it, put the client JSON (Google Cloud Console, type *Desktop app*, with the Calendar,
+  Tasks and YouTube Data v3 APIs on) at `src/Verti.App/google-client.json` before building; git ignores it. Without
+  it the build warns and Google sign-in is off. The tokens stay outside the repo.
 - **Home server:** run [Glances](https://github.com/nicolargo/glances) in web mode (`glances -w`) on the server
   and enter its address in Settings → Layout and devices.
 

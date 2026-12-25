@@ -1,0 +1,652 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:25:37.678Z",
+  "title": "Design System: Verti",
+  "extensions": {
+    "colorMeta": {
+      "cream-bg": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "#F4EFE4",
+        "tonalRamp": [
+          "#31302E",
+          "#62605B",
+          "#928F89",
+          "#C3BFB6",
+          "#F6F2E9",
+          "#F8F5EF",
+          "#FBF9F4",
+          "#FDFCFA"
+        ]
+      },
+      "cream-card": {
+        "role": "neutral",
+        "displayName": "Cream Card",
+        "canonical": "#FBF8F1",
+        "tonalRamp": [
+          "#323230",
+          "#646360",
+          "#979591",
+          "#C9C6C1",
+          "#FCF9F4",
+          "#FDFBF7",
+          "#FDFCF9",
+          "#FEFEFC"
+        ]
+      },
+      "cream-line": {
+        "role": "neutral",
+        "displayName": "Cream Line",
+        "canonical": "#E4DCCB",
+        "tonalRamp": [
+          "#2E2C29",
+          "#5B5851",
+          "#89847A",
+          "#B6B0A2",
+          "#E9E3D5",
+          "#EFEAE0",
+          "#F4F1EA",
+          "#FAF8F5"
+        ]
+      },
+      "cream-text": {
+        "role": "neutral",
+        "displayName": "Cream Text",
+        "canonical": "#45433F",
+        "tonalRamp": [
+          "#0E0D0D",
+          "#1C1B19",
+          "#292826",
+          "#373632",
+          "#6A6965",
+          "#8F8E8C",
+          "#B5B4B2",
+          "#DAD9D9"
+        ]
+      },
+      "cream-muted": {
+        "role": "neutral",
+        "displayName": "Cream Muted",
+        "canonical": "#69665F",
+        "tonalRamp": [
+          "#151413",
+          "#2A2926",
+          "#3F3D39",
+          "#54524C",
+          "#87857F",
+          "#A5A39F",
+          "#C3C2BF",
+          "#E1E0DF"
+        ]
+      },
+      "cream-accent": {
+        "role": "primary",
+        "displayName": "Walnut Brown",
+        "canonical": "#7A5E37",
+        "tonalRamp": [
+          "#1B150D",
+          "#352A19",
+          "#503E26",
+          "#6A5332",
+          "#9D8665",
+          "#B6A48C",
+          "#CEC3B2",
+          "#E7E1D9"
+        ]
+      },
+      "cream-on-accent": {
+        "role": "primary",
+        "displayName": "Cream On Accent",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#333333",
+          "#666666",
+          "#999999",
+          "#CCCCCC",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF"
+        ]
+      },
+      "cream-track": {
+        "role": "neutral",
+        "displayName": "Cream Track",
+        "canonical": "#ECE5D6",
+        "tonalRamp": [
+          "#2F2E2B",
+          "#5E5C56",
+          "#8E8980",
+          "#BDB7AB",
+          "#F0EADE",
+          "#F4EFE6",
+          "#F7F5EF",
+          "#FBFAF7"
+        ]
+      },
+      "cream-soft": {
+        "role": "neutral",
+        "displayName": "Cream Soft",
+        "canonical": "#EFE7D6",
+        "tonalRamp": [
+          "#302E2B",
+          "#605C56",
+          "#8F8B80",
+          "#BFB9AB",
+          "#F2ECDE",
+          "#F5F1E6",
+          "#F9F5EF",
+          "#FCFAF7"
+        ]
+      },
+      "cream-clock": {
+        "role": "primary",
+        "displayName": "Cream Clock",
+        "canonical": "#45433F",
+        "tonalRamp": [
+          "#0E0D0D",
+          "#1C1B19",
+          "#292826",
+          "#373632",
+          "#6A6965",
+          "#8F8E8C",
+          "#B5B4B2",
+          "#DAD9D9"
+        ]
+      },
+      "ember-bg": {
+        "role": "neutral",
+        "displayName": "Charcoal",
+        "canonical": "#1C1C1C",
+        "tonalRamp": [
+          "#060606",
+          "#0B0B0B",
+          "#111111",
+          "#161616",
+          "#494949",
+          "#777777",
+          "#A4A4A4",
+          "#D2D2D2"
+        ]
+      },
+      "ember-card": {
+        "role": "neutral",
+        "displayName": "Ember Card",
+        "canonical": "#262626",
+        "tonalRamp": [
+          "#080808",
+          "#0F0F0F",
+          "#171717",
+          "#1E1E1E",
+          "#515151",
+          "#7D7D7D",
+          "#A8A8A8",
+          "#D4D4D4"
+        ]
+      },
+      "ember-line": {
+        "role": "neutral",
+        "displayName": "Ember Line",
+        "canonical": "#383838",
+        "tonalRamp": [
+          "#0B0B0B",
+          "#161616",
+          "#222222",
+          "#2D2D2D",
+          "#606060",
+          "#888888",
+          "#AFAFAF",
+          "#D7D7D7"
+        ]
+      },
+      "ember-text": {
+        "role": "neutral",
+        "displayName": "Ember Text",
+        "canonical": "#EDEDED",
+        "tonalRamp": [
+          "#333333",
+          "#666666",
+          "#999999",
+          "#CCCCCC",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF"
+        ]
+      },
+      "ember-muted": {
+        "role": "neutral",
+        "displayName": "Ember Muted",
+        "canonical": "#B5B5B5",
+        "tonalRamp": [
+          "#242424",
+          "#484848",
+          "#6D6D6D",
+          "#919191",
+          "#C4C4C4",
+          "#D3D3D3",
+          "#E1E1E1",
+          "#F0F0F0"
+        ]
+      },
+      "ember-accent": {
+        "role": "primary",
+        "displayName": "Ember Orange",
+        "canonical": "#FF7A1A",
+        "tonalRamp": [
+          "#331805",
+          "#66310A",
+          "#994910",
+          "#CC6215",
+          "#FF9548",
+          "#FFAF76",
+          "#FFCAA3",
+          "#FFE4D1"
+        ]
+      },
+      "ember-on-accent": {
+        "role": "primary",
+        "displayName": "Ember On Accent",
+        "canonical": "#1C1C1C",
+        "tonalRamp": [
+          "#060606",
+          "#0B0B0B",
+          "#111111",
+          "#161616",
+          "#494949",
+          "#777777",
+          "#A4A4A4",
+          "#D2D2D2"
+        ]
+      },
+      "ember-track": {
+        "role": "neutral",
+        "displayName": "Ember Track",
+        "canonical": "#3A3A3A",
+        "tonalRamp": [
+          "#0C0C0C",
+          "#171717",
+          "#232323",
+          "#2E2E2E",
+          "#616161",
+          "#898989",
+          "#B0B0B0",
+          "#D8D8D8"
+        ]
+      },
+      "ember-soft": {
+        "role": "neutral",
+        "displayName": "Ember Soft",
+        "canonical": "#33291F",
+        "tonalRamp": [
+          "#0A0806",
+          "#14100C",
+          "#1F1913",
+          "#292119",
+          "#5C544C",
+          "#857F79",
+          "#ADA9A5",
+          "#D6D4D2"
+        ]
+      },
+      "ember-clock": {
+        "role": "primary",
+        "displayName": "Ember Clock",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#333333",
+          "#666666",
+          "#999999",
+          "#CCCCCC",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF"
+        ]
+      },
+      "vice-bg": {
+        "role": "neutral",
+        "displayName": "Night Purple",
+        "canonical": "#1B1035",
+        "tonalRamp": [
+          "#05030B",
+          "#0B0615",
+          "#100A20",
+          "#160D2A",
+          "#49405D",
+          "#767086",
+          "#A49FAE",
+          "#D1CFD7"
+        ]
+      },
+      "vice-card": {
+        "role": "neutral",
+        "displayName": "Vice Card",
+        "canonical": "#26174A",
+        "tonalRamp": [
+          "#08050F",
+          "#0F091E",
+          "#170E2C",
+          "#1E123B",
+          "#51456E",
+          "#7D7492",
+          "#A8A2B7",
+          "#D4D1DB"
+        ]
+      },
+      "vice-line": {
+        "role": "neutral",
+        "displayName": "Vice Line",
+        "canonical": "#3D2A66",
+        "tonalRamp": [
+          "#0C0814",
+          "#181129",
+          "#25193D",
+          "#312252",
+          "#645585",
+          "#8B7FA3",
+          "#B1AAC2",
+          "#D8D4E0"
+        ]
+      },
+      "vice-text": {
+        "role": "neutral",
+        "displayName": "Vice Text",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#333333",
+          "#666666",
+          "#999999",
+          "#CCCCCC",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF",
+          "#FFFFFF"
+        ]
+      },
+      "vice-muted": {
+        "role": "neutral",
+        "displayName": "Vice Muted",
+        "canonical": "#D2C2F0",
+        "tonalRamp": [
+          "#2A2730",
+          "#544E60",
+          "#7E7490",
+          "#A89BC0",
+          "#DBCEF3",
+          "#E4DAF6",
+          "#EDE7F9",
+          "#F6F3FC"
+        ]
+      },
+      "vice-accent": {
+        "role": "primary",
+        "displayName": "Neon Pink",
+        "canonical": "#FF5FA8",
+        "tonalRamp": [
+          "#331322",
+          "#662643",
+          "#993965",
+          "#CC4C86",
+          "#FF7FB9",
+          "#FF9FCB",
+          "#FFBFDC",
+          "#FFDFEE"
+        ]
+      },
+      "vice-on-accent": {
+        "role": "primary",
+        "displayName": "Vice On Accent",
+        "canonical": "#1B1035",
+        "tonalRamp": [
+          "#05030B",
+          "#0B0615",
+          "#100A20",
+          "#160D2A",
+          "#49405D",
+          "#767086",
+          "#A49FAE",
+          "#D1CFD7"
+        ]
+      },
+      "vice-track": {
+        "role": "neutral",
+        "displayName": "Vice Track",
+        "canonical": "#382660",
+        "tonalRamp": [
+          "#0B0813",
+          "#160F26",
+          "#22173A",
+          "#2D1E4D",
+          "#605180",
+          "#887DA0",
+          "#AFA8BF",
+          "#D7D4DF"
+        ]
+      },
+      "vice-soft": {
+        "role": "neutral",
+        "displayName": "Vice Soft",
+        "canonical": "#3B1E4F",
+        "tonalRamp": [
+          "#0C0610",
+          "#180C20",
+          "#23122F",
+          "#2F183F",
+          "#624B72",
+          "#897895",
+          "#B1A5B9",
+          "#D8D2DC"
+        ]
+      },
+      "vice-clock": {
+        "role": "primary",
+        "displayName": "Vice Clock",
+        "canonical": "#FF5FA8",
+        "tonalRamp": [
+          "#331322",
+          "#662643",
+          "#993965",
+          "#CC4C86",
+          "#FF7FB9",
+          "#FF9FCB",
+          "#FFBFDC",
+          "#FFDFEE"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Clock",
+        "purpose": "The bare clock; size follows its box."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Settings drawer and dialog titles."
+      },
+      "title": {
+        "displayName": "Card title",
+        "purpose": "Every card heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "List rows, to-dos, settings rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase muted group headings, used rarely."
+      },
+      "numeric": {
+        "displayName": "Figure",
+        "purpose": "Key numbers on a card: water, totals, track title."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "theme-crossfade",
+        "value": "background-color .4s ease, color .4s ease",
+        "purpose": "Theme change on page, cards and text."
+      },
+      {
+        "name": "card-rise",
+        "value": "rise .5s ease both, 60ms stagger",
+        "purpose": "Cards cascade in on load (opacity + 12px translate)."
+      },
+      {
+        "name": "meter-glide",
+        "value": "transform .8s ease",
+        "purpose": "Meter and hydration fills."
+      },
+      {
+        "name": "drawer-slide",
+        "value": "slide-in .3s ease both",
+        "purpose": "Settings drawer enters from the right."
+      },
+      {
+        "name": "fade-in-control",
+        "value": "opacity .2s-.25s ease",
+        "purpose": "Hover actions, page edge buttons, page dots."
+      },
+      {
+        "name": "photo-crossfade",
+        "value": "opacity 2s ease",
+        "purpose": "Slideshow, every 30 s."
+      },
+      {
+        "name": "todo-settle",
+        "value": "settle .35s ease",
+        "purpose": "A to-do checked off dips to 98% and back."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "One subject per card; flat, 1px line, 20px corners.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-head\"><h2>To-do</h2><span class=\"ds-muted\">3 left</span></div><p class=\"ds-muted\">Card content</p></section>",
+      "css": ".ds-card { font-family: Inter, system-ui, sans-serif; color: var(--text, #45433F); background: var(--card, #FBF8F1); border: 1px solid var(--line, #E4DCCB); border-radius: 20px; padding: 24px; width: 320px; } .ds-card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; } .ds-card-head h2 { margin: 0; font: 600 22px 'Space Grotesk', Inter, sans-serif; } .ds-muted { color: var(--muted, #69665F); font-size: 13px; margin: 0; }"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action: transparent with a line border.",
+      "html": "<button class=\"ds-btn\">Cancel</button>",
+      "css": ".ds-btn { font-family: Inter, system-ui, sans-serif; color: var(--text, #45433F); padding: 10px 18px; border: 1px solid var(--line, #E4DCCB); border-radius: 12px; background: transparent; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-btn:hover { background: var(--soft, #EFE7D6); } .ds-btn:focus-visible { outline: 2px solid var(--accent, #85683F); outline-offset: 2px; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in a dialog or form.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary { font-family: Inter, system-ui, sans-serif; padding: 10px 18px; border: 1px solid var(--accent, #85683F); border-radius: 12px; background: var(--accent, #85683F); color: var(--on-accent, #FFFFFF); font-size: 14px; font-weight: 500; cursor: pointer; } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #85683F); outline-offset: 2px; }"
+    },
+    {
+      "name": "Pills",
+      "kind": "chip",
+      "refersTo": "pill",
+      "description": "Single choice; the pressed pill fills with the accent.",
+      "html": "<div class=\"ds-pills\"><button class=\"ds-pill\" aria-pressed=\"true\">Cream</button><button class=\"ds-pill\" aria-pressed=\"false\">Ember</button><button class=\"ds-pill\" aria-pressed=\"false\">Vice</button></div>",
+      "css": ".ds-pills { display: flex; gap: 8px; } .ds-pill { font-family: Inter, system-ui, sans-serif; color: var(--text, #45433F); padding: 10px 18px; border: 1px solid var(--line, #E4DCCB); border-radius: 999px; background: transparent; font-size: 14px; font-weight: 500; cursor: pointer; } .ds-pill[aria-pressed=\"true\"] { background: var(--accent, #85683F); border-color: var(--accent, #85683F); color: var(--on-accent, #FFFFFF); } .ds-pill:focus-visible { outline: 2px solid var(--accent, #85683F); outline-offset: 2px; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "Square icon button, e.g. the Settings gear.",
+      "html": "<button class=\"ds-icon-btn\" aria-label=\"Settings\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1\"/></svg></button>",
+      "css": ".ds-icon-btn { color: var(--text, #45433F); width: 48px; height: 48px; border-radius: 14px; border: 1px solid var(--line, #E4DCCB); background: var(--card, #FBF8F1); display: flex; align-items: center; justify-content: center; cursor: pointer; } .ds-icon-btn:focus-visible { outline: 2px solid var(--accent, #85683F); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "text-input",
+      "description": "One step below the card, line border.",
+      "html": "<input class=\"ds-input\" placeholder=\"Add a to-do\">",
+      "css": ".ds-input { font-family: Inter, system-ui, sans-serif; color: var(--text, #45433F); width: 280px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line, #E4DCCB); background: var(--bg, #F4EFE4); font-size: 15px; } .ds-input:focus-visible { outline: 2px solid var(--accent, #85683F); outline-offset: 1px; }"
+    },
+    {
+      "name": "Segmented Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Music card source switch.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab\" role=\"tab\" aria-selected=\"true\">Browser</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">YouTube</button></div>",
+      "css": ".ds-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track, #ECE5D6); } .ds-tab { font-family: Inter, system-ui, sans-serif; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted, #69665F); font-size: 12px; font-weight: 500; cursor: pointer; } .ds-tab[aria-selected=\"true\"] { background: var(--card, #FBF8F1); color: var(--text, #45433F); }"
+    },
+    {
+      "name": "Meter",
+      "kind": "custom",
+      "refersTo": "meter-track",
+      "description": "Label, Space Grotesk value, thin accent bar.",
+      "html": "<div class=\"ds-meter\"><div class=\"ds-meter-row\"><span>CPU</span><span class=\"ds-meter-value\">42%</span></div><div class=\"ds-meter-track\"><div class=\"ds-meter-fill\" style=\"transform: translateX(-58%)\"></div></div></div>",
+      "css": ".ds-meter { font-family: Inter, system-ui, sans-serif; color: var(--text, #45433F); width: 260px; } .ds-meter-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; font-weight: 500; } .ds-meter-value { font-family: 'Space Grotesk', Inter, sans-serif; color: var(--muted, #69665F); font-weight: 400; } .ds-meter-track { height: 6px; border-radius: 3px; background: var(--track, #ECE5D6); overflow: hidden; } .ds-meter-fill { height: 100%; width: 100%; border-radius: 3px; background: var(--accent, #85683F); transition: transform .8s ease; }"
+    },
+    {
+      "name": "Agenda Row",
+      "kind": "custom",
+      "refersTo": "list-row",
+      "description": "Soft-filled event row, time first.",
+      "html": "<button class=\"ds-row\"><span class=\"ds-time\">09:30</span>Dentist</button>",
+      "css": ".ds-row { font-family: Inter, system-ui, sans-serif; color: var(--text, #45433F); width: 280px; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--soft, #EFE7D6); font-size: 15px; text-align: left; cursor: pointer; } .ds-time { color: var(--muted, #69665F); font-family: 'Space Grotesk', Inter, sans-serif; margin-right: 6px; } .ds-row:focus-visible { outline: 2px solid var(--accent, #85683F); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Living Window",
+    "overview": "Verti is a window you glance through. The desktop picture, the Windows wallpaper or the user's photos show around and even through the cards, which float over them as soft, quiet panes. The interface recedes; the day's facts (the time, what's next, what's left) come forward. It is read from across the desk most of the time and touched in passing, so it stays calm, legible and unhurried all day.\n\nDensity is low. A card holds one subject, a large heading and a short list; the clock and date sit bare on the background with no frame at all. Color is spent sparingly: one accent per theme, used for what is happening now (today, playing, due, the current page). Everything else is a quiet ladder of near-neutrals taken from the same hue as the background.\n\nEvery color is a theme token, and the user can make their own themes, so the system is defined by roles, not by one palette. Cream, Ember and Vice are three readings of the same roles: daylight paper, a dark room with an ember glow, and a neon night.",
+    "keyCharacteristics": [
+      "Bare clock, date and greeting that sit on the background; everything else in soft rounded cards",
+      "One accent per theme, reserved for \"now\" and the main action",
+      "Flat: no shadows; depth comes from tonal layers and see-through cards over a picture",
+      "Space Grotesk for numbers and headings, Inter for reading",
+      "Slow, cheap motion (transform and opacity only), all of it switchable off"
+    ],
+    "rules": [
+      {
+        "name": "The One Glow Rule",
+        "body": "The accent marks \"now\" or \"the action\". If two accent things compete on one card, one of them should step down to text or muted.",
+        "section": "colors"
+      },
+      {
+        "name": "The Roles Not Colors Rule",
+        "body": "Widgets use only the CSS variables (`--bg`, `--card`, `--line`, `--text`, `--muted`, `--accent`, `--on-accent`, `--track`, `--soft`, `--clock`). Never a hex in a widget: the user's own themes must reach every pixel.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5 Rule",
+        "body": "Text and muted text keep 4.5:1 contrast against both the card and the background in every built-in theme; a new token pair must pass it too.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbers Speak Grotesk Rule",
+        "body": "Any figure the eye looks for (times, percents, sizes, money, counts) is set in the display font; prose never is.",
+        "section": "typography"
+      },
+      {
+        "name": "The Glass Not Shadow Rule",
+        "body": "To lift something, make it more opaque or give it a tonal step, never a shadow. The picture behind is the depth.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every color from the theme variables, so Cream, Ember, Vice and every user theme reach the new element.",
+      "Do keep the accent for \"now\" and the main action: today, playing, due, the current page, the primary button.",
+      "Do set figures in Space Grotesk and prose in Inter.",
+      "Do keep card corners at 20px and step down to 14 / 12 / 10 / 8px for smaller elements inside.",
+      "Do animate only transform and opacity (and meter fills via transform), and make sure `body.no-anim`, `body.paused` and `body.follow-rm` stop it.",
+      "Do show hover actions on `.hovered` as well as `:hover`, and never rely on `mouseleave`, because on the wallpaper the host fakes hover.",
+      "Do check 4.5:1 text contrast on card and background in every built-in theme."
+    ],
+    "donts": [
+      "Don't add drop shadows; lift with opacity or a tonal step instead.",
+      "Don't hard-code a hex, rgb or named color in a widget (the one exception is the scrim's fixed warm black).",
+      "Don't let card content set the card's height; lists scroll inside the card.",
+      "Don't turn pages, rotate content or start motion on a timer, except the slow photo crossfade and the marquee that glides an overlong title.",
+      "Don't put anything next to the Settings button in the top-right corner."
+    ]
+  }
+}

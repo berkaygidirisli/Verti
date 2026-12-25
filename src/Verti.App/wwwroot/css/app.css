@@ -5,7 +5,7 @@
   --line: #E4DCCB;
   --text: #45433F;
   --muted: #69665F;
-  --accent: #85683F;
+  --accent: #7A5E37;
   --on-accent: #FFFFFF;
   --track: #ECE5D6;
   --soft: #EFE7D6;
@@ -14,6 +14,8 @@
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
   --radius: 20px;
   --gap: 20px;
+  --edge: 28px; /* the room around the cards; the page buttons and the Settings button live in it (layout.js: EDGE) */
+  --meter: var(--muted); /* bars and progress: neutral, so the accent is left for now and warnings */
 }
 
 * { box-sizing: border-box; }
@@ -37,6 +39,8 @@ html, body {
   user-select: none;
 }
 input, textarea, [contenteditable] { user-select: text; }
+::placeholder { color: var(--muted); opacity: 1; } /* the browser's grey misses 4.5:1 on Cream and Ember */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 h2, h3 { margin: 0; }
 button, input { font: inherit; color: inherit; }
@@ -44,40 +48,68 @@ button, input { font: inherit; color: inherit; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); font-size: 13px; }
 .empty { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.agenda-next { margin-top: 6px; color: var(--text); }
+/* The Agenda's Next line (next.js), highlighted: on today only, in place of the empty day's own "Next:". */
+.agenda-now { flex: none; margin: 0 0 8px; }
+.card.other-day .agenda-now, .card:not(.other-day):has(.agenda-now:not([hidden])) .agenda-next { display: none; }
 
 /* ---------- Layout ---------- */
 
 .dashboard {
   height: 100%;
-  padding: 44px;
+  /* --inset-*: the taskbar's room on this monitor (app.js), so no card sits under it. */
+  padding: calc(var(--edge) + var(--inset-top, 0px)) calc(var(--edge) + var(--inset-right, 0px)) calc(var(--edge) + var(--inset-bottom, 0px)) calc(var(--edge) + var(--inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--gap);
 }
 
-/* Clock, date and greeting: bare grid items (no card around them). Their text grows with the item's size. */
-.card.bare {
-  background: none; border: 0; padding: 0 24px; overflow: visible; /* text lines up with the cards' content */
-  container-type: size; justify-content: flex-end; white-space: nowrap;
+/* The clock card (owner, 2026-12-17). 1 × 1: the time alone; 2 × 1: the time, then the weekday and date beside it;
+   2 × 2: the time and date, and at the foot the greeting and the Next line. The digits grow with the card (cq units
+   are its content box) and are sized for "21:00" or, at 12 hours, "9:00" with a small AM / PM. */
+.clock-card { container-type: size; white-space: nowrap; }
+.clock-face { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.clock { display: flex; align-items: baseline; gap: .12em; font: 500 min(70cqh, 36cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; color: var(--clock, var(--text)); }
+.clock-ampm { font-size: .3em; letter-spacing: 0; color: var(--muted); }
+.clock-day, .date { font-family: var(--date-font, var(--font-body)); color: var(--muted); }
+.clock-day { display: none; flex-direction: column; gap: 2px; min-width: 0; padding-left: 16px; border-left: 1px solid var(--line); }
+.clock-weekday { font-size: 17px; font-weight: 500; color: var(--text); }
+.clock-date { font-size: 15px; }
+.date { display: none; font-size: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.clock-foot { display: none; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.greeting { font-size: 17px; font-weight: 500; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.clock-card .next, .agenda-now { /* .next alone would also catch the next-page edge (.page-edge.next) */
+  overflow: hidden; text-overflow: ellipsis; padding: 8px 12px; border-radius: 12px; background: var(--soft);
+  font: 600 15px / 1.3 var(--font-display); color: var(--accent);
 }
-.card.bare[data-align="start"] { align-items: flex-start; }
-.card.bare[data-align="center"] { align-items: center; }
-.card.bare[data-align="end"] { align-items: flex-end; }
-.card.bare[data-valign="top"] { justify-content: flex-start; }
-.card.bare[data-valign="middle"] { justify-content: center; }
-.card.bare[data-align="center"] > :first-child { text-align: center; }
-.card.bare[data-align="end"] > :first-child { text-align: right; }
-.clock { font: 500 min(90cqh, 26cqw) / 1 var(--clock-font, var(--font-display)); letter-spacing: -.03em; }
-.date { font: 400 min(60cqh, 6cqw) / 1.2 var(--date-font, var(--font-body)); color: var(--muted); }
-.greeting { font-size: min(55cqh, 4.5cqw); font-weight: 500; line-height: 1.2; }
+/* On the Agenda it leads the page: the one filled accent among the cards' texts. */
+.agenda-now { padding: 10px 14px; background: var(--accent); color: var(--on-accent); font-size: 16px; }
+.card:not([data-cols="1"]) .agenda-now { font-size: 17px; }
+/* 1 × 1 at 12 hours: AM / PM under the time. */
+.clock-card[data-cols="1"][data-blocks="1"].h12 .clock { flex-direction: column; align-items: center; gap: 0; font-size: min(60cqh, 36cqw); }
+/* 2 × 1 */
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock-face { flex-direction: row; gap: 16px; }
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock { font-size: min(78cqh, 21cqw); }
+.clock-card[data-blocks="1"]:not([data-cols="1"]).h12 .clock { font-size: min(78cqh, 17cqw); }
+.clock-card[data-blocks="1"]:not([data-cols="1"]) .clock-day { display: flex; }
+/* 2 × 2: with the Next line the time makes room for it; without it (nothing next, or the Agenda on this page shows
+   it) the time grows. */
+.clock-card:not([data-blocks="1"]) .date { display: block; }
+.clock-card:not([data-blocks="1"]) .clock-foot { display: flex; }
+.clock-card:not([data-blocks="1"]) .clock { font-size: min(36cqh, 26cqw); }
+.clock-card:not([data-blocks="1"]):is(.next-elsewhere, :has(.next[hidden])) .clock { font-size: min(44cqh, 30cqw); }
+.clock-card:not([data-blocks="1"]).h12 .clock { font-size: min(36cqh, 26cqw); }
+.clock-card:not([data-blocks="1"]).h12:is(.next-elsewhere, :has(.next[hidden])) .clock { font-size: min(44cqh, 27cqw); }
+.clock-card.next-elsewhere .next { display: none; }
+.clock-card.by-gear { padding-right: 56px; } /* keeps the time clear of the Settings button */
 
 .grid {
   flex: 1;
   min-height: 0;
   display: grid;
   /* Cards are placed by js/layout.js in these units. */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  /* --row is set by js/layout.js: 10px, or less when the layout is taller than the screen, so every card fits. */
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  /* --cols and --row are set by js/layout.js: columns of at least 220px, rows of about 10px, as many as fit. */
   grid-auto-rows: var(--row, 10px);
   column-gap: var(--gap);
   row-gap: calc(var(--row, 10px) * 2);
@@ -85,6 +117,7 @@ button, input { font: inherit; color: inherit; }
   overflow: clip;
   overflow-clip-margin: 8px;
   position: relative;
+  transform-origin: 50% 100%; /* layout mode draws it smaller, below the banner (layout.js, fitEditing) */
 }
 
 .card {
@@ -101,13 +134,18 @@ button, input { font: inherit; color: inherit; }
   transition: background-color .4s ease, border-color .4s ease;
   animation: rise .5s ease both;
   animation-delay: calc(var(--i, 0) * 60ms);
+  /* Cards are drawn for a tile of 232 × 168 px. Where this screen's tiles are bigger or smaller (layout.js, fit),
+     the card's contents are drawn that much bigger or smaller, so one drawing fills the tile on every screen. */
+  zoom: var(--tile-zoom, 1);
 }
+/* A one-column card has little width: less of it goes to padding. */
+.card[data-cols="1"] { padding: 18px; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
 .card-head h2 { font: 600 22px var(--font-display); }
 
 /* Long lists inside a card scroll; everything else in the card keeps its size. */
 .card > * { flex-shrink: 0; }
-.card > .agenda, .card > .todo-list, .card > .plans {
+.card > .agenda, .card > .todo-list, .card > .plans, .card > .meters {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -115,6 +153,21 @@ button, input { font: inherit; color: inherit; }
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+
+/* Verti's own scrollbar (js/scrollbars.js): a strip wide enough to press, half over the card's padding, the thumb
+   in its middle. A pointer cursor, so a press on it reaches the page as wallpaper too (vertiClickable). */
+.vbar-on { scrollbar-width: none; }
+.vbar-on.has-vbar { padding-right: 12px; }
+.vbar-host { position: relative; }
+.vbar { position: absolute; width: 20px; margin-left: -14px; z-index: 2; cursor: pointer; touch-action: none; }
+.vbar-thumb {
+  width: 10px; margin: 0 auto; border-radius: 5px; background: var(--muted); opacity: .45;
+  transform-origin: center; scale: .6 1; cursor: pointer;
+  transition: opacity .15s ease, scale .15s ease;
+}
+.vbar:hover .vbar-thumb, .vbar.hovered .vbar-thumb { opacity: .75; scale: 1; }
+.vbar.dragging .vbar-thumb { opacity: 1; scale: 1; background: var(--text); }
+body.no-anim .vbar-thumb { transition: none; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
@@ -128,7 +181,7 @@ button, input { font: inherit; color: inherit; }
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
 }
-.settings-btn { position: fixed; top: 28px; right: 28px; z-index: 5; }
+.settings-btn { position: fixed; top: calc(28px + var(--inset-top, 0px)); right: calc(28px + var(--inset-right, 0px)); z-index: 5; }
 
 .btn, .pill {
   padding: 10px 18px;
@@ -141,24 +194,40 @@ button, input { font: inherit; color: inherit; }
 .btn { border-radius: 12px; }
 .pill { border-radius: 999px; }
 .pill[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* Hover (.hovered on the wallpaper): a soft fill shows what takes a click. */
+:is(.btn:not(.primary), .pill:not([aria-pressed="true"]), .icon-btn, .cal-cell:not(.today)):is(:hover, .hovered) { background: var(--soft); }
+.week-slot:is(:hover, .hovered) { background: var(--track); }
+/* Theme pills show their colors: background, card, accent. */
+.pill-dots { display: inline-flex; margin-right: 8px; vertical-align: -1px; }
+.pill-dots span { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--muted); } /* a dark dot keeps its edge on a dark pill */
+.pill-dots span + span { margin-left: -3px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.small { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+/* A button with an icon and its text (.compact): the text everywhere, only the icon in a one-column card, where the
+   text doesn't fit beside the card's name (its text stays its name for screen readers). */
+.btn-icon { display: none; flex: none; }
+.card[data-cols="1"] .btn.compact { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; position: relative; }
+.card[data-cols="1"] .btn.compact:not([aria-expanded="true"]) > .btn-icon:not(.when-open), .card[data-cols="1"] .btn.compact[aria-expanded="true"] > .btn-icon.when-open { display: block; } /* open: a check, for Done */
+.card[data-cols="1"] .btn.compact > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.card[data-cols="1"] .btn.compact[aria-expanded="true"] { background: var(--soft); border-color: var(--muted); }
 .icon-btn.small { width: 32px; height: 32px; border-radius: 10px; font-size: 18px; line-height: 1; }
-.pills { display: flex; gap: 8px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Calendar ---------- */
 
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
+/* The weeks share the card's height, up to 44px each, so a short card still shows the whole month. */
+.card > .cal-grid { flex: 1 1 auto; min-height: 0; grid-template-rows: auto; grid-auto-rows: minmax(0, 44px); align-content: start; }
 .cal-dow { font-size: 12px; font-weight: 600; color: var(--muted); padding-bottom: 6px; }
 .cal-cell {
-  height: 44px; border: 0; border-radius: 12px; background: transparent;
+  min-height: 0; border: 0; border-radius: 12px; background: transparent;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   font-size: 15px; position: relative;
 }
 .cal-cell.out { color: var(--muted); }
 .cal-cell.today { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .cal-cell.selected { box-shadow: inset 0 0 0 2px var(--accent); }
-.cal-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.cal-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); } /* the accent is today's alone */
 .cal-cell.today .cal-dot { background: var(--on-accent); }
 .cal-cell { cursor: pointer; }
 .month-nav { display: flex; gap: 6px; }
@@ -172,7 +241,10 @@ button, input { font: inherit; color: inherit; }
 .week-slot { cursor: pointer; flex: 1 1 auto; overflow: hidden; }
 .week-slot > * { flex-shrink: 0; }
 .week-more { color: var(--muted); background: transparent; text-align: center; }
+/* An empty day is only an outline, so the days with events stand out. */
+.week-slot:not(:has(.event-chip)) { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .week-slot.selected { box-shadow: inset 0 0 0 2px var(--accent); }
+.week-day.today .week-slot.selected { box-shadow: inset 0 0 0 1px var(--line); } /* today is marked by its name; the ring is for another day */
 
 /* ---------- Events ---------- */
 
@@ -182,14 +254,15 @@ button, input { font: inherit; color: inherit; }
 }
 .event-chip { width: 100%; padding: 4px 6px; border-radius: 7px; background: var(--card); font-size: 12px; }
 .event-time { color: var(--muted); font-family: var(--font-display); }
+.event-chip .event-time { display: block; }
 .agenda { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .agenda-item { width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 15px; }
 .agenda-item .event-time { margin-right: 6px; }
-.agenda-row { display: flex; align-items: center; gap: 4px; padding-right: 4px; border-radius: 12px; background: var(--soft); }
+.agenda-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; border-radius: 12px; background: var(--soft); }
 .agenda-row .agenda-item { flex: 1; min-width: 0; background: transparent; }
-.agenda-row:hover .agenda-remove, .agenda-row.hovered .agenda-remove, .agenda-remove[data-armed] { opacity: 1; }
-.agenda-remove { flex-shrink: 0; }
-.agenda-remove[data-armed] { width: auto; padding: 0 10px; color: var(--accent); font-weight: 600; }
+.btn.agenda-remove { flex-shrink: 0; min-width: 34px; min-height: 34px; padding: 4px 10px; border: 0; font-size: 18px; line-height: 1; background: transparent; }
+/* "Delete?": a bigger target for the second click. */
+.btn.agenda-remove[data-armed] { min-height: 40px; padding: 8px 16px; font-size: 15px; color: var(--accent); font-weight: 600; }
 
 /* ---------- To-do ---------- */
 
@@ -201,6 +274,22 @@ button, input { font: inherit; color: inherit; }
 .todo-item.just-done { animation: settle .35s ease; }
 .todo-remove { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; opacity: 0; transition: opacity .2s; }
 .todo-item:hover .todo-remove, .todo-item.hovered .todo-remove, .todo-remove:focus-visible { opacity: 1; }
+/* "Delete?": the second click removes, so it is always visible and easy to hit. */
+.todo-remove[data-armed] { width: auto; height: 36px; padding: 0 12px; opacity: 1; color: var(--accent); font: 600 15px var(--font-body); }
+/* Reminders: the bell shows on hover, or always once set; a due one is marked in the accent color. */
+.todo-item { flex-shrink: 0; flex-wrap: wrap; row-gap: 0; } /* the list scrolls; its rows keep their height */
+.todo-actions { flex-basis: 100%; padding: 0 0 6px 30px; }
+.todo-item label { min-width: 0; }
+.todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.todo-when { font-size: 12px; color: var(--muted); }
+.todo-item.due .todo-when { color: var(--accent); font-weight: 500; }
+.todo-bell { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; opacity: .6; transition: opacity .2s; } /* quieter than a set one, still easy to find */
+.todo-bell.on { color: var(--text); opacity: 1; }
+.todo-item.due .todo-bell.on { color: var(--accent); } /* the accent says now: only a due reminder's bell has it */
+.todo-item:hover .todo-bell, .todo-item.hovered .todo-bell, .todo-bell:focus-visible { opacity: 1; }
+.todo-item.done .todo-bell { display: none; }
+.remind-what { margin: -6px 0 0; color: var(--muted); }
+#removeReminder { margin-right: auto; }
 @keyframes settle { 0% { transform: scale(1); } 40% { transform: scale(.98); } 100% { transform: scale(1); } }
 
 .todo-form { margin-top: 12px; }
@@ -208,40 +297,187 @@ button, input { font: inherit; color: inherit; }
   width: 100%;
   padding: 11px 14px;
   border-radius: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--muted) 50%, var(--line)); /* a field's edge has to show (3:1) */
   background: var(--bg);
 }
 
 /* ---------- Plans ---------- */
 
 .head-end { display: flex; align-items: baseline; gap: 10px; }
+.head-end .btn { white-space: nowrap; }
 .plans { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 8px; }
 .plan-open {
   width: 100%; padding: 8px 10px; margin: 0; box-sizing: border-box;
   border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .plan-open:hover, .plan-open.hovered, .plan-open:focus-visible { background: var(--soft); }
-.plan-open .meter-row { font-size: 15px; margin-bottom: 8px; }
+.plan-open .meter-row { font-size: 15px; margin-bottom: 8px; gap: 10px; } /* the percent never touches a long title */
+.plan-open .meter-label { min-width: 0; overflow-wrap: anywhere; }
 .plan-open .meter-track { height: 8px; border-radius: 4px; }
 .plan-open .meter-track, .plan-open .meter-fill { display: block; }
 .plan-next { display: block; margin-top: 8px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .milestone-todo[disabled] { opacity: .6; cursor: default; }
 
+/* ---------- Hydration ---------- */
+
+.hydration-goal { display: flex; flex-direction: column; gap: 10px; flex-shrink: 1; min-height: 0; overflow-y: auto; }
+/* While the goal is open, it has the card to itself. */
+[data-widget="hydration"]:has(#hydrationGoal:not([hidden])) > :is(.hydration-today, .hydration-add, .hydration-week, .hydration-total) { display: none; }
+.hydration-goal[hidden] { display: none; }
+.hydration-goal .muted { margin: 0; }
+.hydration-today .meter-row { align-items: baseline; font-size: 15px; margin-bottom: 8px; }
+.hydration-today .meter-value { font: 600 20px var(--font-display); }
+/* One large figure a card: today's, where the card is wide enough for it beside what is left. */
+.card:not([data-cols="1"]) :is(.hydration-today, .diet-today) > .meter-row .meter-value { font-size: 24px; }
+.hydration-today .meter-track { height: 10px; border-radius: 5px; }
+.hydration-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+.hydration-add .btn:disabled { opacity: .5; cursor: default; }
+/* This week: one bar per day, filled to the day's ml (the tallest bar is the target, or the most drunk). */
+.hydration-week { flex: 1 1 0; min-height: 48px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 12px; }
+.hydration-day { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; }
+.hydration-bar { flex: 1; width: 100%; max-width: 28px; border-radius: 6px; background: var(--track); overflow: hidden; display: flex; align-items: flex-end; }
+.hydration-bar > span { width: 100%; height: 100%; background: var(--meter); opacity: .4; transform-origin: bottom; transition: transform .8s ease; }
+.hydration-day.reached .hydration-bar > span { opacity: 1; }
+.hydration-day.today .hydration-bar > span { background: var(--accent); opacity: .55; }
+.hydration-day.today.reached .hydration-bar > span { opacity: 1; }
+.hydration-dow { font-size: 12px; color: var(--muted); }
+.hydration-day.today .hydration-dow { color: var(--text); font-weight: 600; }
+.hydration-total { margin: 8px 0 0; }
+
+/* ---------- Subscriptions ---------- */
+
+.card > .subs { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.subs-total { margin: -6px 0 10px; font: 600 17px var(--font-display); }
+.subs-total:empty { display: none; }
+.subs { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.sub-open {
+  width: 100%; padding: 8px 10px; margin: 0; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px;
+  border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.sub-open:hover, .sub-open.hovered, .sub-open:focus-visible { background: var(--soft); }
+.sub-name { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-price { font-size: 15px; font-family: var(--font-display); white-space: nowrap; }
+.sub-when { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.sub-when.soon { color: var(--accent); font-weight: 500; }
+/* Finance: the list (a row per price), or one item: its graph and what is owned of it. */
+.fin-main, .fin-detail { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fin-detail { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; gap: 6px; }
+.fin-total { display: flex; flex-direction: column; margin: -6px 0 10px; }
+.fin-worth { font: 600 22px var(--font-display); }
+.card > .fin-main > .subs { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.fin-row .sub-when { grid-column: auto; }
+.fin-row .fin-change { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
+.fin-detail-head { display: flex; align-items: center; gap: 6px; }
+.fin-name { flex: 1; min-width: 0; font: 600 16px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill-group { display: flex; gap: 4px; }
+.pill-group .pill { padding: 3px 9px; font-size: 12px; }
+/* One column: the name beside Back, the range under them ("Week Month Year" ran out of the card beside Back). */
+.card[data-cols="1"] .fin-detail-head { flex-wrap: wrap; row-gap: 2px; }
+.card[data-cols="1"] .fin-detail-head .pill-group { flex: 1 0 100%; }
+.card[data-cols="1"][data-blocks="1"] .fin-detail-head { row-gap: 0; }
+.card[data-cols="1"][data-blocks="1"] #finBack { height: 24px; min-height: 0; } /* so the price under them still fits */
+.fin-price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fin-price { font: 600 20px var(--font-display); }
+.fin-chart { width: 100%; height: 90px; flex: none; overflow: visible; }
+.fin-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fin-area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
+.fin-chart-note:empty { display: none; }
+.fin-holdings { list-style: none; margin: 0 -10px; padding: 0 10px; display: flex; flex-direction: column; gap: 4px; }
+.fin-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fin-source { margin: 8px 0 0; font-size: 12px; }
+.fin-source:empty { display: none; }
+.fin-coins { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.fin-coins label { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; }
+#deleteSub { margin-right: auto; }
+
+/* ---------- Diet ---------- */
+
+.card > .diet { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: flex; flex-direction: column; gap: 14px; }
+.diet > * { flex-shrink: 0; }
+.diet-today .meter-row { align-items: baseline; font-size: 15px; margin-bottom: 8px; }
+.diet-today > .meter-row .meter-value { font: 600 20px var(--font-display); color: var(--text); }
+.diet-today > .meter-track { height: 10px; border-radius: 5px; }
+.diet-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.diet-macro .meter-row { font-size: 13px; margin-bottom: 4px; gap: 0; flex-direction: column; } /* the amount under the name: three side by side have no room for both on a line ("Karbonhidrat 169 / 280 g") */
+.diet-macro .meter-value { white-space: nowrap; }
+.diet-meals { display: flex; flex-direction: column; gap: 8px; }
+.diet-meal-head { display: flex; align-items: center; gap: 8px; }
+.diet-meal-head h3 { flex: 1; min-width: 0; margin: 0; font: 600 15px var(--font-display); }
+.diet-meal-head > :not(h3) { flex: none; white-space: nowrap; } /* "1.070 kcal" stays on one line; in one column the meal's name takes two instead */
+.diet-entries, .diet-food-list { list-style: none; margin: 0 -10px; padding: 0; display: flex; flex-direction: column; }
+.diet-entry, .diet-food {
+  width: 100%; padding: 5px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 14px;
+  text-align: left; cursor: pointer; display: flex; align-items: baseline; gap: 8px;
+}
+.diet-entry:hover, .diet-entry.hovered, .diet-entry:focus-visible, .diet-food:hover, .diet-food.hovered, .diet-food:focus-visible { background: var(--soft); }
+.diet-entry-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diet-entry-kcal { font-family: var(--font-display); white-space: nowrap; }
+.diet-food > :first-child { flex: 1; min-width: 0; }
+.diet-food .muted { white-space: nowrap; }
+.diet-week { flex: 0 0 90px; margin-top: 0; }
+.diet-foot { margin: -6px 0 0; font-size: 12px; }
+.diet-credit { display: block; }
+.diet-dialog { width: min(480px, calc(100vw - 32px)); }
+.diet-step { display: flex; flex-direction: column; gap: 12px; }
+.diet-step[hidden] { display: none; }
+.diet-step .muted { margin: 0; }
+.diet-step .muted:empty { display: none; }
+.diet-step .diet-food-list { max-height: 220px; overflow-y: auto; margin: 0; }
+.diet-chosen { margin: 0; font-weight: 500; }
+#dietDeleteFood { margin-right: auto; }
+
+/* ---------- Astrology ---------- */
+
+.astro-sign { font: 600 15px var(--font-display); color: var(--text); }
+.card > .astro { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: flex; flex-direction: column; gap: 14px; }
+.astro > * { flex-shrink: 0; }
+.astro-reading p { margin: 0; line-height: 1.45; }
+.astro-reading .muted { margin-top: 4px; font-size: 12px; }
+.astro-moon { display: flex; align-items: center; gap: 12px; }
+.astro-moon > div { display: flex; flex-direction: column; }
+.astro-phase { width: 44px; height: 44px; flex: none; }
+.astro-dark { fill: var(--track); stroke: var(--line); stroke-width: .04; }
+.astro-lit { fill: var(--accent); }
+.astro-moon-name { font: 600 16px var(--font-display); }
+.astro-bodies, .astro-events { list-style: none; margin: 0; padding: 0; }
+.astro-bodies { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px 14px; }
+.astro-bodies li { display: flex; gap: 6px; align-items: baseline; font-size: 14px; }
+.astro-body { font-weight: 500; }
+.astro-retro { color: var(--accent); font-weight: 600; font-size: 12px; text-decoration: none; }
+.astro-head { margin: 0 0 -6px; font: 600 14px var(--font-display); }
+.astro-events { display: flex; flex-direction: column; gap: 4px; }
+.astro-events li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.astro-events .muted { white-space: nowrap; }
+.astro-sun { margin: 0; font-size: 14px; }
+.astro-locate { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: -8px; }
+.astro-locate p { margin: 0; }
+#astroPlaceBtn { align-self: flex-start; margin-top: -8px; }
+.astro-place { display: flex; flex-direction: column; gap: 6px; margin-top: -8px; }
+.astro-place p { margin: 0; }
+.astro-place p:empty { display: none; }
+.astro-places { list-style: none; margin: 0 -10px; padding: 0; display: flex; flex-direction: column; }
+.astro-places button { width: 100%; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.astro-places button:hover, .astro-places button.hovered, .astro-places button:focus-visible { background: var(--soft); }
+.astro-place-actions { display: flex; justify-content: flex-end; gap: 6px; }
+
 /* ---------- Music ---------- */
 
 .tabs { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--track); align-self: center; }
-.tab { padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
+.tab { min-height: 28px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { background: var(--card); color: var(--text); }
-.music-panel { min-height: 0; }
-/* YouTube tab: YouTube's player stays visible at 200 x 200, as its terms ask, with the controls beside it. */
-/* Both tabs share one shape: a 200 x 200 square (album art or YouTube's player) with the details beside it. */
-.music, .yt { display: flex; gap: 16px; align-items: stretch; }
-.yt-player { width: 200px; height: 200px; flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
-.yt-player iframe { display: block; width: 200px; height: 200px; border: 0; }
+.music-panel { flex: 1 1 0; min-height: 0; container-type: size; }
+/* Every tab has one shape: a square (album art or YouTube's player) with the details beside it. The square fills
+   the card's height, up to half its width; YouTube's is never under 200 x 200 (its player must stay that big, so the
+   tab is offered only from 2 blocks up). A tall card puts the square above the details (Card sizes, below). */
+.music, .yt { --square: min(100cqh, 50cqw - 8px); height: 100%; display: flex; gap: 16px; align-items: center; }
+.music-art, .yt-player { width: var(--square); height: var(--square); }
+.yt { --square: max(200px, min(100cqh, 50cqw - 8px)); }
+.yt-player { flex: none; border-radius: 14px; overflow: hidden; background: var(--soft); }
+.yt-player iframe { display: block; width: 100%; height: 100%; border: 0; }
 .yt-playlist { width: 100%; padding: 6px 10px; font-size: 13px; margin-bottom: 4px; }
 .yt-setup { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .yt-setup[hidden] { display: none; }
-.music-art { width: 200px; height: 200px; flex: none; border-radius: 14px; background: var(--soft); overflow: hidden; }
+.music-art { flex: none; border-radius: 14px; background: var(--soft); overflow: hidden; }
 /* Photo album: the photo fills the rest of the card; two layers crossfade (photos.js). */
 .card > .photo-frame { flex: 1 1 auto; min-height: 0; position: relative; border-radius: 14px; overflow: hidden; background: var(--soft); }
 .photo-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 2s ease; }
@@ -268,7 +504,7 @@ button, input { font: inherit; color: inherit; }
 /* Long paths keep their end (the folder's own name) visible. */
 .setting-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .music-art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade .6s ease both; }
-.music-info { flex: 1; min-width: 0; height: 200px; display: flex; flex-direction: column; gap: 4px; }
+.music-info { flex: 1; min-width: 0; height: var(--square); display: flex; flex-direction: column; gap: 4px; }
 .music-source { height: 33px; margin-bottom: 4px; display: flex; align-items: center; font-size: 13px; color: var(--muted); }
 .music-title { font: 600 18px var(--font-display); }
 .music-artist { font-size: 14px; color: var(--muted); }
@@ -279,11 +515,13 @@ button, input { font: inherit; color: inherit; }
 @keyframes marquee { 0%, 15% { transform: translateX(0); } 85%, 100% { transform: translateX(var(--shift)); } }
 body.no-anim .marquee { text-overflow: ellipsis; }
 body.no-anim .marquee > span { display: inline; }
-.music-track { height: 4px; border-radius: 2px; margin-top: 4px; }
-.music-track .meter-fill { transition: transform 1s linear; }
-/* Volume sits at the bottom, level with the square's bottom; the controls are centred between the progress bar
-   and the volume bar, and the buttons span the bars' width. */
-.music-controls { display: flex; justify-content: space-between; margin: auto 0; }
+/* The song's name at the top, the volume at the bottom, level with the square's ends; between them the bar that
+   moves the song (with the time gone and the song's length under it) and the buttons right below it, as one group. */
+.music-times { display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.music-seek:disabled { cursor: default; }
+.music-controls { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 auto; }
+/* In a row too narrow for five 40 px buttons they get smaller together and stay round. */
+.music-controls .music-btn { flex: 0 1 40px; width: auto; height: auto; aspect-ratio: 1; min-width: 0; }
 .music-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: var(--text); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .music-btn:is(:hover, .hovered):not(:disabled) { background: var(--soft); }
 .music-btn.play { background: var(--accent); color: var(--on-accent); }
@@ -293,35 +531,78 @@ body.no-anim .marquee > span { display: inline; }
 .repeat-one { position: absolute; top: 5px; right: 5px; font: 600 10px var(--font-display); display: none; }
 .music-btn.track .repeat-one { display: block; }
 .music-volume { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.music-volume input { flex: 1; min-width: 0; height: 16px; margin: 0; accent-color: var(--accent); }
+.music-volume input { flex: 1; min-width: 0; height: 24px; margin: 0; accent-color: var(--meter); }
+/* My music: the player (its progress bar can be dragged), or the library: artists, an artist's albums, or songs. */
+.music-source:has(.local-browse) { justify-content: space-between; gap: 8px; }
+.local-browse { display: inline-flex; align-items: center; gap: 6px; padding-inline: 6px; }
+.local-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.music-seek { width: 100%; height: 20px; margin: auto 0 0; accent-color: var(--accent); }
+.local-library { height: 100%; display: flex; flex-direction: column; gap: 4px; }
+.local-bar { display: flex; align-items: center; gap: 6px; }
+.local-bar .text-input { flex: 1; min-width: 0; padding: 6px 10px; }
+.local-where { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; font-size: 13px; color: var(--muted); }
+.local-where > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-where > .btn { flex: none; }
+.local-select { flex: none; width: auto; max-width: 40%; padding: 4px 8px; font-size: 13px; }
+/* One column: the two lists and "Play all" (its icon there, .compact) share the line; nothing leaves the card. */
+.card[data-cols="1"] .local-where { gap: 6px; }
+.card[data-cols="1"] .local-select { flex: 0 1 auto; min-width: 0; }
+.local-list { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+.local-row {
+  width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 6px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.local-row:is(:hover, .hovered) { background: var(--soft); }
+.local-row[aria-current] .local-name { color: var(--accent); font-weight: 600; }
+.local-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-detail { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Meters ---------- */
 
-.meters { display: flex; flex-direction: column; gap: 12px; }
+.meters { display: flex; flex-direction: column; gap: 8px; }
 /* The drives share one row, so the card keeps its height as GPU joins. */
 .meter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 14px; }
 .meter-grid .meter-row { font-size: 13px; gap: 6px; }
 .meter-grid .meter-value { white-space: nowrap; }
 /* Server drives have mount-point names ("/sandisk_4tb"), too long for three in a row. */
 #serverStats .meter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
-.meter-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+.meter-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
 .item-list { margin-top: 4px; }
+/* The programs and apps take the room the meters leave, to the card's foot: as many whole rows as fit. A row with
+   no room wraps into a next column, which is out of sight. */
+.card > .meters > .item-list { flex: 1 1 0; min-height: 44px; display: flex; flex-direction: column; overflow: hidden; }
+.card > .meters > .item-list > .item-list-rows { flex: 1 1 0; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; column-gap: 48px; overflow: hidden; }
+.card > .meters > .item-list > .item-list-rows > .meter-row { width: 100%; flex: none; }
 .item-list-title { font-size: 12px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
 .item-list .meter-row { gap: 12px; margin-bottom: 6px; }
 .item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meter-label { font-weight: 500; }
 .meter-value { font-family: var(--font-display); color: var(--muted); }
-.meter-track { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+/* Past 90%: the one number worth catching at a glance. */
+.meter.high .meter-value { color: var(--accent); font-weight: 600; }
+.meter.high .meter-fill { background: var(--accent); }
+/* The portrait screen is read from the desk: figures (not prose) one step bigger. */
+@media (orientation: portrait) {
+  .meter-row .meter-value, .agenda-item .event-time, .sub-price { font-size: 16px; }
+  .meter-grid .meter-row .meter-value { font-size: 15px; }
+  .subs-total { font-size: 20px; }
+  /* Nothing on a card below 14px: it is read from a step away. */
+  .muted, .btn.small, .cal-dow, .week-day-head, .event-chip, .todo-when, .plan-next, .hydration-dow, .sub-when, .tab, .fin-row .fin-change, .fin-source, .pill-group .pill,
+  .yt-playlist, .music-source, .meter-grid .meter-row, .item-list-title, .local-where, .local-detail, .local-select,
+  .astro-retro, .astro-reading .muted, .diet-foot, .diet-macro .meter-row { font-size: 14px; }
+}
+.meter-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); overflow: hidden; }
 /* Full width, slid left by the part not filled (fill.js): sliding is done by the GPU, unlike a changing width,
    which makes the page redo layout and paint on every frame of the glide. */
-.meter-fill { height: 100%; width: 100%; border-radius: 3px; background: var(--accent); transform: translateX(-100%); transition: transform .8s ease; }
+/* Bars are neutral: the accent is kept for what is now (today, the Next line, what plays) and for warnings (.high). */
+.meter-fill { height: 100%; width: 100%; border-radius: 3px; background: var(--meter); transform: translateX(-100%); transition: transform .8s ease; }
 
 /* ---------- Settings drawer ---------- */
 
 .scrim { position: fixed; inset: 0; background: rgba(20, 16, 10, .35); z-index: 10; }
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0;
+  position: fixed; top: var(--inset-top, 0px); right: var(--inset-right, 0px); bottom: var(--inset-bottom, 0px);
   width: min(600px, 100%);
   background: var(--card);
   border-left: 1px solid var(--line);
@@ -344,6 +625,7 @@ body.no-anim .marquee > span { display: inline; }
 .settings-page { display: flex; flex-direction: column; gap: 28px; }
 .settings-page[hidden] { display: none; }
 .setting-group { display: flex; flex-direction: column; gap: 12px; }
+.setting-group > .btn { align-self: flex-start; }
 .setting-group h3 { font-size: 13px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 15px; min-height: 40px; }
 .setting-row .text-input { max-width: 280px; }
@@ -359,16 +641,40 @@ body.no-anim .marquee > span { display: inline; }
 .setting-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
 .setting-row input[type="range"] { accent-color: var(--accent); }
 .theme-editor { display: flex; flex-direction: column; gap: 10px; }
+.theme-name-row { display: flex; align-items: flex-end; gap: 10px; }
+.theme-name { flex: 1; }
+#deleteTheme[data-armed] { color: var(--accent); font-weight: 600; }
 .swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 12px; }
-.swatch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.swatch input[type="color"] { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+.swatch {
+  display: flex; align-items: center; gap: 8px; padding: 4px; margin: -4px; border: 0; border-radius: 10px;
+  background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.swatch:hover, .swatch.hovered, .swatch[aria-expanded="true"] { background: var(--soft); }
+/* The swatch shows the colour being edited: a value, not a theme colour. */
+.swatch-color { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--swatch); flex: none; }
+/* Colour picker (js/color-picker.js). Its gradients draw the colours on offer, so they are plain black, white and hues. */
+.color-picker { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.color-picker[hidden] { display: none; }
+.cp-sv, .cp-hue { position: relative; border-radius: 8px; cursor: pointer; touch-action: none; }
+.cp-sv { height: 160px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); }
+.cp-hue { height: 14px; margin: 0 7px; border-radius: 7px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+.cp-knob {
+  position: absolute; left: var(--x); top: var(--y, 50%); width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none;
+}
+.cp-sv:focus-visible, .cp-hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cp-row { display: flex; align-items: center; gap: 12px; }
+.cp-preview { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; flex: none; }
+.cp-hex-label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.cp-hex { width: 11ch; padding: 6px 10px; font-family: var(--font-display); text-transform: uppercase; }
 .hotkey-editor summary { cursor: pointer; font-size: 14px; color: var(--muted); }
 .hotkey-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; font-size: 14px; }
 .hotkey-keys label { display: flex; align-items: center; gap: 6px; }
 .hotkey-keys input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
-.hotkey-keys select { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
+.hotkey-keys :is(select, .vp-trigger) { width: auto; padding: 6px 8px; font: inherit; color: inherit; }
 kbd { font: inherit; }
-.setting-row select { width: auto; font: inherit; color: inherit; }
+.setting-row kbd { margin-left: 8px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 13px; }
+.setting-row :is(select, .vp-trigger) { width: auto; font: inherit; color: inherit; }
 #backgroundPick .btn { flex: none; white-space: nowrap; }
 /* Background image (Settings): the picture behind everything, cards slightly see-through over it. */
 /* Background transparency: how much of the picture shows through the theme color; card transparency: through cards. */
@@ -376,11 +682,11 @@ body.has-bg {
   --veil: color-mix(in srgb, var(--bg) calc(100% - var(--bg-t, 100%)), transparent);
   background: linear-gradient(var(--veil), var(--veil)), var(--bg-image) center / var(--bg-size, cover) var(--bg-repeat, no-repeat), var(--bg);
 }
-body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
+body.has-bg .card { background: color-mix(in srgb, var(--card) calc(100% - var(--card-t, 15%)), transparent); }
 
 /* ---------- Dialog ---------- */
 
-[data-theme="ember"] { color-scheme: dark; }
+[data-theme="ember"], [data-theme="vice"] { color-scheme: dark; }
 .dialog {
   width: min(460px, 90vw);
   padding: 28px;
@@ -391,30 +697,55 @@ body.has-bg .card:not(.bare) { background: color-mix(in srgb, var(--card) calc(1
 }
 .dialog::backdrop { background: rgba(20, 16, 10, .35); }
 .dialog form, .dialog-body { display: flex; flex-direction: column; gap: 14px; }
-.day-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.day-event { display: flex; align-items: center; gap: 8px; }
-.day-event-open {
-  flex: 1; min-width: 0; padding: 10px 12px; border: 0; border-radius: 12px;
-  background: var(--soft); text-align: left; font-size: 15px; cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.day-event-open .event-time { margin-right: 6px; }
-.dialog form.day-add { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.day-add .field { flex: 1; }
-.day-add .day-add-title { flex-basis: 100%; }
 .dialog h2 { font: 600 24px var(--font-display); }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
 .field-row { display: flex; gap: 12px; }
 .field-row .field { flex: 1; }
 textarea.text-input { resize: vertical; }
-.form-error { margin: 0; min-height: 1.2em; color: var(--accent); font-size: 14px; font-weight: 500; }
+.form-error { margin: 0; min-height: 1.2em; color: var(--accent); font-size: 14px; font-weight: 600; }
+/* An error has its own mark, so it doesn't read like the accent's "now". */
+.form-error:not(:empty)::before {
+  content: '!'; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; margin-right: 6px;
+  border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700;
+}
+.setup-help summary { cursor: pointer; }
+.setup-help p { margin: 6px 0 0; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
 #deleteEvent { margin-right: auto; }
+.early { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.early legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
+.early label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.early input { margin: 0; accent-color: var(--accent); }
+
+/* First-run setup (js/setup.js): one question a screen. */
+.setup-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); margin: 12vh auto auto; } /* top pinned: Next stays put */
+.setup-dialog[data-step="theme"]::backdrop { background: rgba(20, 16, 10, .08); } /* the dashboard behind is the preview */
+.setup-dialog p { margin: 0; }
+.setup-logo { display: none; height: 64px; width: 147px; /* the wordmark's 395 × 172 box */ color: var(--accent); margin-bottom: 18px; overflow: visible; }
+.setup-dialog[data-step="language"] .setup-logo { display: block; } /* the welcome screen only */
+.setup-count { align-self: center; margin-right: 4px; font: 14px var(--font-display); }
+.setup-step { display: flex; flex-direction: column; gap: 14px; }
+.setup-step[hidden] { display: none; }
+.setup-checks { display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow-y: auto; }
+.setup-group { margin: 0 0 8px; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.setup-group legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.setup-check { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.setup-check:hover, .setup-check.hovered { background: var(--soft); }
+.setup-check input { margin: 3px 0 0; accent-color: var(--accent); }
+.setup-check small { display: block; color: var(--muted); font-size: 14px; }
+.setup-place-now { color: var(--muted); }
+.setup-place-now.chosen { color: var(--text); font-weight: 600; }
+.setup-credit { font-size: 14px; }
+#setupBirthRow { margin-top: 8px; gap: 4px; }
+.setup-done { font: 600 20px var(--font-display); }
+.setup-step .setting-row small { display: block; font-size: 14px; }
+#setupSkip { margin-right: auto; }
 
 /* ---------- Edit mode ---------- */
 
 .edit-banner {
-  position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+  /* Centred with auto margins, not left: 50% (which would cap its width at half the screen). */
+  position: fixed; top: var(--inset-top, 0px); left: 0; right: 0; margin-inline: auto; width: fit-content;
   z-index: 20;
   display: flex; align-items: center; gap: 12px;
   padding: 10px 16px;
@@ -423,7 +754,7 @@ textarea.text-input { resize: vertical; }
   font-size: 14px;
 }
 .edit-banner button { border: 0; border-radius: 8px; padding: 6px 12px; background: var(--on-accent); color: var(--accent); font-weight: 600; cursor: pointer; }
-body.editing .card { outline: 2px dashed var(--line); outline-offset: 4px; }
+body.editing .card { outline: 2px dashed var(--muted); outline-offset: 4px; } /* bounds matter while arranging */
 body.editing .card-head { cursor: grab; touch-action: none; }
 .resize-handle { display: none; }
 body.editing .resize-handle {
@@ -444,29 +775,33 @@ body.editing .card-hide {
 }
 /* Header extras make room for the hide button while arranging. */
 body.editing .card-head > :not(h2) { visibility: hidden; }
+/* Arranging: the card's own × is the only one, so a × inside it (a to-do, an event) can't be mistaken for it. */
+body.editing .card :is(.todo-remove, .agenda-remove) { visibility: hidden; }
 .edit-banner { flex-wrap: wrap; justify-content: center; max-width: 90vw; }
+/* While arranging, the grid is drawn smaller so it ends below the banner however tall it grows (the catalog, the
+   a note): layout.js's fitEditing. Its rows stay as they are, so cards keep their real sizes. */
+.banner-hint { flex-basis: 100%; text-align: center; font-size: 13px; opacity: .85; }
+.banner-note { font-weight: 600; opacity: 1; }
+.banner-note[hidden] { display: none; }
 /* The catalog ("Add card"): cards on no page, by category. */
 .catalog { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; flex-basis: 100%; justify-content: center; }
 .catalog[hidden] { display: none; }
 .catalog-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.catalog button small { display: block; font-size: 12px; font-weight: 400; opacity: .8; }
+/* Each card: its button (added at its usual size), then its sizes, columns × blocks, to add it at one of them. */
+.catalog-card { display: inline-flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.catalog-sizes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; font-size: 12px; opacity: .85; }
+.edit-banner .catalog-size { padding: 2px 8px; font-size: 12px; font-weight: 600; background: transparent; color: var(--on-accent); box-shadow: inset 0 0 0 1px var(--on-accent); font-variant-numeric: tabular-nums; }
+.edit-banner .catalog-size.usual { background: var(--on-accent); color: var(--accent); }
+.edit-banner .catalog-size.hovered, .edit-banner .catalog-size:hover { background: var(--on-accent); color: var(--accent); opacity: .85; }
 .card.dragging { z-index: 3; transition: none; cursor: grabbing; opacity: .92; }
-/* Bare text has no frame of its own; while it moves, one shows what is moving, apart from the drop hint. */
-body.editing .card.bare.dragging { background: var(--card); border-radius: var(--radius); outline: 2px solid var(--accent); }
+
 /* Arranging: cards glide to their new spot (layout.js sets a shift back to the old one, then removes it). */
 body.editing .card { transition: translate .25s ease, background-color .4s ease, border-color .4s ease; }
 body.editing .card.no-glide { transition: none; }
-/* Clock, date and greeting: click one to select it; the banner's second row aligns or hides it. */
-body.editing .card.bare { cursor: grab; }
-body.editing .card.bare.selected { outline: 2px solid var(--accent); }
-.align-tools { display: flex; align-items: center; gap: 2px; flex-basis: 100%; justify-content: center; }
-.align-tools[hidden] { display: none; }
-.align-name { margin-right: 8px; }
-.edit-banner .align-tools button[data-align], .edit-banner .align-tools button[data-valign] {
-  width: 30px; height: 30px; padding: 0; display: flex; align-items: center; justify-content: center;
-  background: transparent; color: var(--on-accent);
-}
-.edit-banner .align-tools button[aria-pressed="true"] { background: var(--on-accent); color: var(--accent); }
-.align-tools span { width: 1px; height: 18px; background: var(--on-accent); opacity: .4; margin: 0 6px; }
+body.editing .clock-card { cursor: grab; } /* no header: held anywhere */
+body.editing .card:focus-visible { outline: 2px solid var(--accent); } /* the card the arrow keys move */
+
 /* The grip shows where to hold a card; it lights up with the header, which is a handle too. */
 .grip { display: none; }
 body.editing .grip {
@@ -478,8 +813,12 @@ body.editing .grip::after {
   background: var(--muted); opacity: .6; transition: background-color .2s ease, opacity .2s ease;
 }
 body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::after { background: var(--accent); opacity: 1; }
-.card.bare.by-gear { padding-right: 48px; }
-.drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: var(--soft); }
+.card.by-gear .card-head { padding-right: 56px; } /* a card in the top-right corner keeps its buttons clear of it */
+/* In one column there may be no room left beside the title: what does not fit goes under it, not under the button. */
+.card[data-cols="1"].by-gear > .card-head { flex-wrap: wrap; row-gap: 4px; }
+/* At 1 block a second header line pushed the last meter out of This PC and Home server: the machine's name is left out there. */
+.card[data-cols="1"][data-blocks="1"].by-gear > .card-head > .muted { display: none; }
+.drop-hint { border: 2px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* A spot that would push a card off the screen: dropping there puts the card back. */
 .drop-hint.blocked {
   border-color: var(--muted); background: transparent;
@@ -489,38 +828,173 @@ body.editing .card:is(:has(.card-head:hover, .grip:hover), .dragging) .grip::aft
 .drop-hint.blocked::after { content: attr(data-label); padding: 4px 10px; border-radius: 8px; background: var(--card); }
 .drop-hint[hidden] { display: none; }
 .grid:has(.drop-hint.blocked:not([hidden])) .card.dragging { opacity: .5; }
+/* A card's size, shown for a moment when it changes (layout.js, resized). */
+.size-label {
+  position: absolute; top: 10px; right: 56px; z-index: 2; padding: 5px 8px; border-radius: 6px; pointer-events: none;
+  background: var(--accent); color: var(--on-accent); font: 600 12px/1 var(--font-body); font-variant-numeric: tabular-nums;
+  opacity: 0; transform: translateY(4px); transition: opacity .15s ease, transform .15s ease;
+}
+.size-label.on { opacity: 1; transform: none; }
+body:not(.editing) .size-label { display: none; }
+/* A card that got smaller: a frame of its old size closes in on it (layout.js, resized). */
+.resize-ghost {
+  position: absolute; z-index: 2; pointer-events: none; box-sizing: border-box; transform-origin: 0 0;
+  border: 2px solid var(--accent); border-radius: var(--radius);
+}
+/* Arranging: the room cards have shows. A dashed frame marks the screen's edges (nothing can go past its bottom) and
+   see-through rounded tiles, one per column × block (the step cards grow by), mark the spots, with the wallpaper
+   showing through (layout.js, fit; agreed with the owner, 2026-12-17). */
+body.editing .grid { outline: 2px dashed var(--muted); outline-offset: 6px; }
+.grid-tiles {
+  position: absolute; inset: 0; pointer-events: none; display: none;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: calc(var(--row, 10px) * 16);
+  column-gap: var(--gap); row-gap: calc(var(--row, 10px) * 2);
+}
+body.editing .grid-tiles { display: grid; }
+.grid-tiles > span {
+  border-radius: 22px; background: color-mix(in srgb, var(--text) 3.5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
 
 /* ---------- Pages ---------- */
 
 /* An edge strip in the dashboard's padding: its button fades in when the pointer comes near (.hovered: wallpaper). */
 .page-edge {
-  position: fixed; top: 96px; bottom: 96px; width: 44px; z-index: 5; /* clear of the Settings button */
+  position: fixed; top: calc(96px + var(--inset-top, 0px)); bottom: calc(96px + var(--inset-bottom, 0px)); width: var(--edge); z-index: 5; /* clear of the Settings button */
   display: flex; align-items: center; justify-content: center;
 }
-.page-edge.prev { left: 0; }
-.page-edge.next { right: 0; }
+.page-edge.prev { left: var(--inset-left, 0px); }
+.page-edge.next { right: var(--inset-right, 0px); }
 .page-edge[hidden] { display: none; }
 .page-btn {
-  width: 36px; height: 72px; padding: 0; border-radius: 12px;
+  width: 24px; height: 72px; padding: 0; border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
-  opacity: 0; transition: opacity .25s ease;
+  opacity: .6; transition: opacity .25s ease; /* quiet while there are more pages; full when the pointer is near */
 }
 .page-edge:is(:hover, .hovered) .page-btn, .page-btn:focus-visible { opacity: 1; }
 .page-dots {
-  position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 5;
-  display: flex; gap: 4px;
+  position: fixed; bottom: var(--inset-bottom, 0px); left: 50%; transform: translateX(-50%); z-index: 5; /* 28px tall, in the edge */
+  display: flex; gap: 0;
 }
 .page-dots[hidden] { display: none; }
+/* Checkboxes in the theme's colours (the browser's own stay grey on Ember and Vice). */
+input[type="checkbox"] {
+  appearance: none; width: 18px; height: 18px; margin: 0; flex-shrink: 0; cursor: pointer;
+  display: inline-grid; place-content: center; border: 2px solid var(--muted); border-radius: 5px; background: transparent;
+}
+input[type="checkbox"]::before {
+  content: ''; width: 10px; height: 10px; background: var(--on-accent); transform: scale(0); transition: transform .12s ease;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::before { transform: scale(1); }
+.page-hint {
+  position: fixed; bottom: calc(48px + var(--inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 5;
+  margin: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  color: var(--muted); font-size: 14px; text-align: center; max-width: 80vw; animation: fade .4s ease;
+}
+.page-hint[hidden] { display: none; }
 .page-dots button {
-  width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer;
+  width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
 .page-dots button::after {
-  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .45;
+  content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 1;
   transition: opacity .25s ease, transform .25s ease;
 }
 .page-dots button[aria-current="page"]::after { background: var(--accent); opacity: 1; transform: scale(1.25); }
+
+/* ---------- Dropdowns, date and time pickers (js/pickers.js) ---------- */
+/* The native control stays for its value and events, out of sight; a button shows the value and opens a popup in the
+   page's top layer (Chromium's own popups open in a window that sits behind the desktop icons on the wallpaper). */
+.vp-native { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; clip-path: inset(50%); }
+.vp-trigger {
+  display: inline-flex; align-items: center; gap: 10px; text-align: left; cursor: pointer;
+  font: inherit; color: var(--text); line-height: 1.25;
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+.vp-trigger:is(:hover, .hovered):not(:disabled) { border-color: var(--accent); }
+.vp-trigger.vp-open { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.vp-trigger:disabled { cursor: default; opacity: .55; }
+.vp-trigger .vp-icon { flex: none; color: var(--accent); }
+.vp-value { flex: 1; min-width: 0; display: grid; }
+.vp-value > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-value > span:not(.on) { visibility: hidden; height: 0; }
+.vp-empty { color: var(--muted); }
+.vp-chev { flex: none; color: var(--muted); transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+.vp-trigger.vp-open .vp-chev { transform: rotate(180deg); color: var(--accent); }
+
+.vp-pop {
+  position: fixed; inset: auto; margin: 0; z-index: 1000;
+  box-sizing: border-box; max-width: calc(100vw - 16px); overflow: auto; overscroll-behavior: contain;
+  padding: 6px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--text); font-family: var(--font-body); font-size: 15px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .14);
+  opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top center;
+  transition: opacity .16s ease, transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+.vp-pop.up { transform: translateY(6px) scale(.97); transform-origin: bottom center; }
+.vp-pop.open { opacity: 1; transform: none; }
+.vp-pop::backdrop { display: none; }
+
+.vp-list { display: flex; flex-direction: column; gap: 2px; }
+.vp-group { padding: 8px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.vp-opt {
+  display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  transition: background-color .12s ease, color .12s ease;
+}
+.vp-pop.open .vp-list .vp-opt { animation: vp-in .22s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 14ms); }
+@keyframes vp-in { from { opacity: 0; transform: translateY(-4px); } }
+.vp-opt-text { flex: 1; }
+.vp-check { flex: none; color: var(--accent); opacity: 0; transform: scale(.6); transition: opacity .15s ease, transform .2s ease; }
+.vp-opt[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+.vp-opt[aria-selected="true"] .vp-check { opacity: 1; transform: none; }
+.vp-opt:is(:hover, .hovered, :focus-visible), .vp-cell:is(:hover, .hovered, :focus-visible):not(.disabled, .picked) { background: var(--soft); outline: none; }
+.vp-opt[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* Date */
+.vp-pop-date { width: 300px; padding: 12px; }
+.vp-cal-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.vp-cal-title {
+  flex: 1; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  font: 600 16px var(--font-display); color: var(--text); text-transform: capitalize;
+}
+.vp-cal-title:disabled { cursor: default; }
+.vp-nav { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+:is(.vp-nav, .vp-cal-title:not(:disabled)):is(:hover, .hovered) { background: var(--soft); color: var(--text); }
+.vp-cal-body { overflow: hidden; }
+.vp-cal-grid { display: grid; gap: 2px; text-align: center; }
+.vp-cal-grid.vp-days { grid-template-columns: repeat(7, 1fr); }
+.vp-cal-grid:is(.vp-months, .vp-years) { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.vp-cal-grid.from-right { animation: vp-from-right .24s cubic-bezier(.2, .8, .2, 1); }
+.vp-cal-grid.from-left { animation: vp-from-left .24s cubic-bezier(.2, .8, .2, 1); }
+.vp-cal-grid.zoom { animation: vp-zoom .2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes vp-from-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes vp-from-left { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes vp-zoom { from { opacity: 0; transform: scale(.96); } }
+.vp-dow { padding: 4px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.vp-cell {
+  display: grid; place-items: center; height: 36px; border-radius: 10px; cursor: pointer;
+  font-family: var(--font-display); font-variant-numeric: tabular-nums;
+  transition: background-color .12s ease, color .12s ease, transform .12s ease;
+}
+.vp-cal-grid:is(.vp-months, .vp-years) .vp-cell { height: 44px; font-family: var(--font-body); text-transform: capitalize; }
+.vp-cell.out { color: var(--muted); }
+.vp-cell.today { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 600; }
+.vp-cell.picked { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+.vp-cell:active:not(.disabled) { transform: scale(.94); }
+.vp-cell.disabled { opacity: .35; cursor: default; }
+.vp-cal-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.vp-cal-foot .btn:only-child, .vp-cal-foot .btn[hidden] + .btn { margin-left: auto; }
+
+/* Time */
+.vp-pop-time { padding: 10px; }
+.vp-cols { display: flex; align-items: stretch; gap: 4px; }
+.vp-col { height: 228px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 2px; padding: 2px; }
+.vp-colon { align-self: center; font: 600 18px var(--font-display); color: var(--muted); }
+.vp-opt.vp-num { justify-content: center; min-width: 64px; padding: 8px 14px; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.vp-opt.vp-num[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* ---------- Motion switches ---------- */
 
@@ -532,3 +1006,371 @@ body.paused *, body.paused *::before, body.paused *::after { animation-play-stat
   body.follow-rm .marquee { text-overflow: ellipsis; }
   body.follow-rm .marquee > span { display: inline; }
 }
+
+/* ---------- Voice assistant (js/assistant.js) ---------- */
+
+/* The mic sits in the bottom-right corner, as the Settings button does at the top; clear of the page edge buttons. */
+.assistant-mic { position: fixed; bottom: calc(28px + var(--inset-bottom, 0px)); right: calc(28px + var(--inset-right, 0px)); z-index: 6; }
+.assistant-mic.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.assistant-mic.active::after { /* a soft ring while it listens */
+  content: ''; position: absolute; inset: -6px; border-radius: 18px; border: 2px solid var(--accent); opacity: .5;
+  animation: listen 1.4s ease-in-out infinite;
+}
+@keyframes listen { 50% { transform: scale(1.08); opacity: .15; } }
+body.no-anim .assistant-mic.active::after, body.paused .assistant-mic.active::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { body.follow-rm .assistant-mic.active::after { animation: none; } }
+
+.assistant {
+  position: fixed; bottom: calc(92px + var(--inset-bottom, 0px)); right: calc(28px + var(--inset-right, 0px)); z-index: 6;
+  width: min(420px, calc(100vw - 56px)); max-height: 60vh; overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  animation: rise .2s ease-out;
+}
+body.no-anim .assistant { animation: none; }
+/* The same panel in its own small window above other windows (float.html): the window is the panel, as big as the
+   page's panel is, and Windows rounds its corners. */
+body.float { background: var(--card); }
+body.float .assistant { position: static; box-sizing: border-box; width: auto; height: 100%; max-height: none; border-radius: 8px; animation: none; }
+.assistant-head { display: flex; align-items: center; gap: 10px; }
+.assistant-head .icon-btn { width: 32px; height: 32px; border-radius: 10px; margin-left: auto; flex: none; }
+.assistant-head #assistantNewChat { margin-left: auto; flex: none; }
+.assistant-head #assistantNewChat:not([hidden]) + .icon-btn { margin-left: 0; }
+.assistant-status { color: var(--muted); font-size: 14px; min-width: 0; }
+.assistant[data-state="listening"] { border-color: var(--accent); }
+/* The bars: while it listens they follow the microphone (--level, 0..1, from assistantLevel); while it gets what was
+   said, thinks or downloads they ripple; idle they go. Only transform moves. */
+.assistant-wave { display: none; align-items: center; gap: 3px; height: 22px; flex: none; }
+.assistant:not([data-state="idle"]) .assistant-wave { display: inline-flex; }
+.assistant-wave i { width: 4px; height: 22px; border-radius: 2px; background: var(--accent); transform: scaleY(.25); transform-origin: center; }
+.assistant[data-state="listening"] .assistant-wave i { transform: scaleY(calc(.18 + var(--level, 0) * var(--k))); transition: transform 90ms linear; }
+.assistant-wave i:nth-child(1) { --k: .45; } .assistant-wave i:nth-child(2) { --k: .7; } .assistant-wave i:nth-child(3) { --k: .82; }
+.assistant-wave i:nth-child(4) { --k: .65; } .assistant-wave i:nth-child(5) { --k: .4; }
+.assistant:is([data-state="transcribing"], [data-state="thinking"], [data-state="downloading"]) .assistant-wave i {
+  animation: assistant-ripple 1s ease-in-out infinite; animation-delay: calc(var(--k) * -1.2s);
+}
+.assistant[data-state="thinking"] .assistant-wave i { animation-duration: .8s; }
+@keyframes assistant-ripple { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(.85); } }
+.assistant[data-state="transcribing"] .assistant-status, .assistant[data-state="thinking"] .assistant-status { animation: assistant-breathe 1.6s ease-in-out infinite; }
+@keyframes assistant-breathe { 50% { opacity: .55; } }
+body.no-anim .assistant-wave i, body.paused .assistant-wave i, body.no-anim .assistant-status, body.paused .assistant-status { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { body.follow-rm .assistant-wave i, body.follow-rm .assistant-status { animation: none !important; transition: none !important; } }
+.assistant-status.form-error { color: var(--accent); }
+.assistant-heard { margin: 0; color: var(--muted); font-style: italic; }
+.assistant-reply { margin: 0; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+/* Markdown in the reply (js/markdown.js). */
+.assistant-reply > :first-child { margin-top: 0; } .assistant-reply > :last-child { margin-bottom: 0; }
+.assistant-reply p, .assistant-reply ul, .assistant-reply ol, .assistant-reply pre { margin: 0 0 8px; }
+.assistant-reply ul, .assistant-reply ol { padding-left: 22px; }
+.assistant-reply li + li { margin-top: 2px; }
+.assistant-reply li::marker { color: var(--accent); }
+.assistant-reply strong { font-weight: 600; }
+.assistant-reply .md-heading { font-family: var(--font-display); font-weight: 600; }
+.assistant-reply code { font-family: Consolas, 'Cascadia Mono', monospace; font-size: .88em; background: var(--soft); border-radius: 5px; padding: 1px 5px; }
+.assistant-reply pre { background: var(--soft); border-radius: 10px; padding: 10px 12px; overflow-x: auto; font-size: 14px; }
+.assistant-reply pre code { background: none; padding: 0; }
+.assistant-reply .md-link { text-decoration: underline; text-decoration-color: var(--accent); }
+.assistant-done { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.assistant-done li::before { content: '✓'; color: var(--accent); font-weight: 700; margin-right: 8px; }
+.assistant-done li.undone { text-decoration: line-through; color: var(--muted); }
+.assistant-done:empty { display: none; }
+#assistantUndo { align-self: flex-start; }
+.assistant-form { display: flex; gap: 8px; }
+.assistant-form .text-input { flex: 1; min-width: 0; }
+.assistant-models { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.assistant-model { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.assistant-model-state { display: flex; align-items: center; gap: 8px; }
+/* ---------- Card sizes ----------
+   Each card comes in a few sizes (js/layout.js PRESETS): data-cols (1, 2 or 4 columns, each 220 to 440 CSS px wide)
+   and data-blocks (1 block = 160 px tall, 2 = 340, 3 = 520, 4 = 700). Each size is drawn to fill the card: what
+   doesn't fit at a size is left out rather than cut or squeezed (a 1-block card shows the information, not the forms),
+   and what grows (lists, bars, the month, the album art) takes the room that is left. */
+.card-head { gap: 10px; }
+.card-head h2 { flex: none; white-space: nowrap; }
+.card-head > * { white-space: nowrap; }
+.card-head > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* the machine's name, the date range */
+.card[data-blocks="1"] { padding: 16px 18px; }
+.card[data-blocks="1"] > .card-head { margin-bottom: 8px; }
+.card[data-cols="1"] > .card-head { gap: 8px; }
+.card[data-cols="1"] > .card-head h2 { font-size: 18px; }
+.card[data-widget="calendar"][data-cols="1"] > .card-head h2 { white-space: normal; flex: 1; }
+/* The agenda on another day: whatever the date's length, the buttons stay in the card. */
+#agendaTitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card[data-cols="1"] #plansCount { display: none; }
+
+/* Lists (js/lists.js): a fade at the bottom edge while more is below; in a 1-block card whole rows, then "+N more". */
+.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
+.past-end { display: none !important; }
+.list-more { flex: none; margin: 4px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; line-height: 20px; color: var(--muted); text-align: left; align-self: flex-start; cursor: pointer; }
+.list-more:is(:hover, .hovered, :focus-visible) { color: var(--text); text-decoration: underline; }
+/* On cards whose list doesn't show at 1 block the line follows what does show, as under a list; that gives way to it. */
+.card[data-blocks="1"]:has(> .list-more.counted:not([hidden])) > :not(.card-head, .list-more, .pop-close) { flex-shrink: 1; min-height: 0; overflow: hidden; }
+/* A total in several currencies ends on a whole line: two, or one under a header that takes two lines itself. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"] .subs-total { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex-shrink: 0; }
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-total { -webkit-line-clamp: 1; }
+.card:not([data-blocks="1"]) > .list-more.counted { display: none; }
+.card:has(.fin-detail:not([hidden])) > .list-more.counted { display: none; } /* an item's graph is open: no list to count */
+/* A 1-block card brought forward by its "+N more" (layout.js, popCard): over its neighbours, which stay put. */
+.card.popped { z-index: 4; border-color: var(--muted); box-shadow: 0 16px 48px color-mix(in srgb, var(--bg) 55%, transparent), 0 0 0 9999px color-mix(in srgb, var(--bg) 35%, transparent); }
+.pop-close { display: none; }
+body:not(.editing) .card.popped > .pop-close {
+  display: flex; align-items: center; justify-content: center; position: absolute; top: 18px; right: 18px;
+  width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 18px; cursor: pointer;
+}
+body:not(.editing) .card.popped > .card-head { padding-right: 40px; }
+/* Under the Settings button the × sits beside it. */
+body:not(.editing) .card.popped.by-gear > .pop-close { right: 66px; }
+body:not(.editing) .card.popped.by-gear > .card-head { padding-right: 88px; }
+/* Room for the "+N more" line on the smallest cards: the next renewal on one line, the diet without its cut-off protein row. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"] .subs-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="diet"][data-blocks="1"][data-cols="1"] .diet-macros { display: none; }
+/* Under a 1-block list's count (lists.js), what follows stays at the card's foot. */
+.list-more + :is(.todo-form, .fin-source) { margin-top: auto; }
+/* One column: only the soonest renewal (and any within 3 days) says when; the others are a name and a price. */
+.card[data-cols="1"] .subs > li:not(:first-child) .sub-when:not(.soon) { display: none; }
+.card[data-widget="plans"] > .list-more { padding-left: 0; }
+
+/* A short form for one column (.narrow-only) beside the usual one (.wide-only): the to-do count as "2/7", the
+   server without its uptime. To-do, one column: a task on two lines at most. */
+.narrow-only, .card[data-cols="1"] .wide-only { display: none; }
+.card[data-cols="1"] .narrow-only { display: inline; }
+.card[data-cols="1"] .todo-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Agenda, 1 block: the Next line on two lines at most, so the count under it fits. */
+.card[data-blocks="1"] .agenda-now > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Agenda, one column: the time on its own line above the title, so the title has the card's width; the × shows on
+   hover, as on a narrow to-do. */
+.card[data-cols="1"] .agenda-item { padding: 7px 10px; }
+.card[data-cols="1"] .agenda-item .event-time { display: block; margin: 0; font-size: 14px; }
+.card[data-cols="1"] .agenda-item .event-title { display: block; overflow: hidden; text-overflow: ellipsis; }
+.card[data-cols="1"] .agenda-row { padding-right: 0; }
+.card[data-cols="1"] .agenda-row:not(:hover, .hovered) .agenda-remove:not(:focus-visible, [data-armed]) { display: none; }
+
+/* This week, two columns: a day is too narrow for titles, so each shows how many events it has and today's are
+   listed beside them. */
+.week-count, .week-today { display: none; }
+.week-none { padding: 4px 6px; font-size: 14px; color: var(--muted); }
+.card[data-widget="week"][data-cols="2"] .week { grid-template-columns: repeat(7, minmax(0, 34px)) minmax(0, 1fr); }
+.card[data-widget="week"][data-cols="2"] .week-today { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; margin-left: 6px; }
+.card[data-widget="week"][data-cols="2"] .week-day :is(.event-chip, .week-date) { display: none; }
+.card[data-widget="week"][data-cols="2"] .week-day-head { white-space: nowrap; }
+.card[data-widget="week"][data-cols="2"] .week-day .week-day-head { text-align: center; }
+.card[data-widget="week"][data-cols="2"] .week-day .week-slot { align-items: center; justify-content: center; padding: 0; }
+.card[data-widget="week"][data-cols="2"] .week-count { display: block; font: 600 16px var(--font-display); }
+.card[data-widget="week"][data-cols="2"] .week-today .event-chip .event-time { display: inline; margin-right: 2px; }
+.card[data-widget="week"][data-cols="2"] .week-today .event-chip { font-size: 14px; }
+
+/* This week: 1 block, one line per event. */
+.card[data-blocks="1"] .week .event-chip .event-time { display: none; }
+.card[data-blocks="1"] .week { gap: 6px; }
+
+/* The month: its weeks share the height. */
+.card > .cal-grid { grid-auto-rows: minmax(0, 1fr); }
+
+/* To-do: a narrow card keeps the text its width (the × shows on hover, and so does the bell of a task without a
+   reminder; one that has a reminder keeps its bell). */
+.card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-bell:not(.on, :focus-visible) { display: none; }
+.card[data-cols="1"] .todo-item, .card[data-cols="1"] .todo-item label { gap: 8px; align-items: flex-start; }
+.card[data-cols="1"] .todo-item input[type="checkbox"] { margin-top: 2px; }
+.card[data-cols="1"] .todo-bell { width: 24px; height: 24px; padding: 0; }
+.card[data-cols="1"] .todo-item:not(:hover, .hovered) .todo-remove:not(:focus-visible, [data-armed]) { display: none; }
+
+/* Plans: 1 block, each plan's title and progress. */
+.card[data-widget="plans"][data-blocks="1"] .plan-next { display: none; }
+
+/* Music: 1 block shows the song and its buttons (no art in one column, no volume, no YouTube: its player needs
+   200 x 200); a tall card puts the art above the song. */
+/* 2 blocks: the square takes the panel's height and leaves the details the 180 px their buttons need, so no band
+   is left above and below it (half the width left one at 2 × 2). */
+.card[data-widget="music"][data-blocks="2"]:not([data-cols="1"]) .music { --square: min(100cqh, 100cqw - 196px); }
+.card[data-widget="music"][data-blocks="2"]:not([data-cols="1"]) .yt { --square: max(200px, min(100cqh, 100cqw - 196px)); }
+.card[data-widget="music"][data-blocks="1"] #tabYoutube { display: none; }
+.card[data-widget="music"][data-cols="1"] > .card-head h2 { display: none; }
+.card[data-widget="music"][data-cols="1"] .tab { padding-inline: 7px; }
+.card[data-widget="music"][data-blocks="1"] .music-source:not(:has(.local-browse)),
+.card[data-widget="music"][data-blocks="1"] .music-volume, .card[data-widget="music"][data-blocks="1"] .music-times { display: none; }
+.card[data-widget="music"][data-blocks="1"] .music-info { height: auto; gap: 2px; }
+.card[data-widget="music"][data-blocks="1"] .music-source { height: auto; margin: 0; }
+.card[data-widget="music"][data-blocks="1"] .music-controls { margin: 0; }
+.card[data-widget="music"][data-blocks="1"] .music-btn { flex-basis: 34px; }
+.card[data-widget="music"][data-cols="1"] .music-art { display: none; }
+
+/* Hydration: 1 block, today and the quick buttons. One column: "Set goal" and Undo are icons, the quick buttons
+   share one line with Undo's place kept beside them (so they don't move when it comes and goes), "to go" goes under
+   the amount, and the week's bars take the rest without the week's sum. */
+.card[data-widget="hydration"][data-blocks="1"] :is(.hydration-week, .hydration-total) { display: none; }
+.card[data-widget="hydration"][data-blocks="1"]:not([data-cols="1"]) #hydrationUndo { display: none; }
+.card[data-widget="hydration"][data-blocks="1"] .hydration-add { margin: 8px 0 0; flex-wrap: nowrap; }
+.card[data-widget="hydration"][data-blocks="1"][data-cols="1"] #hydrationLeft { display: none; } /* the bar shows it */
+.card[data-cols="1"] .hydration-week { min-height: 0; gap: 5px; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-total { display: none; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-add { flex-wrap: nowrap; gap: 6px; align-items: center; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-add .btn:not(#hydrationUndo) { flex: 1 1 0; min-width: 0; padding-inline: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="hydration"][data-cols="1"] #hydrationUndo[hidden] { display: inline-flex !important; visibility: hidden; } /* over [hidden] */
+.card[data-cols="1"] :is(.hydration-today, .diet-today) > .meter-row .meter-value { font-size: 17px; white-space: nowrap; }
+.card[data-cols="1"] .hydration-today .meter-row { flex-wrap: wrap; column-gap: 8px; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-goal { gap: 8px; }
+.card[data-widget="hydration"][data-cols="1"] .hydration-goal .field-row { gap: 8px; }
+
+.card[data-widget="subscriptions"][data-blocks="1"] .subs { display: none; }
+.card[data-cols="1"] .sub-open { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+
+/* Subscriptions: 1 block, the monthly total and the next renewal; one column puts the price under the name. */
+.subs-next { display: none; margin: 0; }
+.subs-next.soon { color: var(--accent); font-weight: 500; }
+.card[data-widget="subscriptions"][data-blocks="1"] .subs-next:not(:empty) { display: block; }
+/* Beside the Settings button the header takes two lines in one column: the renewal keeps to one line (its name
+   gives way), so it isn't cut at the card's edge. */
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-next:not(:empty) { display: flex; white-space: pre; }
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-next > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card[data-widget="subscriptions"][data-blocks="1"][data-cols="1"].by-gear .subs-next > :last-child { flex: none; }
+
+/* This PC and the home server: 1 block, the meters without drives or lists, closer together (the server, which has
+   no GPU line, adds its fullest drive); one column puts the drives under each other, each on one line, and lists
+   the programs or apps that fit under a short title. */
+.card[data-blocks="1"] .meters { gap: 4px; overflow: hidden; }
+.card[data-blocks="1"] .meters .meter-row { margin-bottom: 2px; }
+.card[data-blocks="1"] .meters :is(.meter-grid, .item-list) { display: none; }
+.card[data-widget="server"][data-blocks="1"] .meters .meter-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.card[data-widget="server"][data-blocks="1"] .meter-grid .meter:not(.fullest) { display: none; }
+.card[data-cols="1"] .meters .meter-grid, .card[data-cols="1"] #serverStats .meter-grid { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+.meter-grid .meter-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card[data-cols="1"][data-blocks="2"] .item-list { margin-top: 2px; }
+.card[data-cols="1"][data-blocks="2"] .item-list-title { margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card[data-blocks="2"] .meters { gap: 6px; }
+.card[data-blocks="2"] .item-list .meter-row { margin-bottom: 3px; }
+
+/* Finance: 1 block, what is owned and its gain. Diet: 1 block, today's calories; one column puts the macros under
+   each other. */
+.card[data-widget="finance"][data-blocks="1"] :is(.fin-main > .subs, .fin-source) { display: none; }
+/* Finance, one column: the name and price on one line, the change under the price; what is owned of it and the
+   source note wait for a wider card (an error still shows). */
+.card[data-cols="1"] .fin-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+.card[data-cols="1"] .fin-row .sub-when { display: none; }
+.card[data-cols="1"] .fin-row .fin-change { grid-column: 1 / -1; }
+.card[data-cols="1"] .fin-source:not(.form-error) { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet > :not(.diet-today) { display: none; }
+.card[data-widget="diet"][data-blocks="1"] .diet { overflow: hidden; }
+.card[data-cols="1"] .diet-macros { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.card[data-cols="1"] .diet-macro .meter-row { flex-direction: row; flex-wrap: wrap; gap: 0 6px; }
+/* Diet, 1 block: protein under the calories. */
+.card[data-widget="diet"][data-blocks="1"] .diet-macros { display: grid; margin-top: 6px; }
+.card[data-widget="diet"][data-blocks="1"] .diet-today .meter-row { margin-bottom: 4px; }
+.card[data-widget="diet"][data-blocks="1"] .diet-macro:not(:first-child) { display: none; }
+.card[data-cols="1"] :is(.diet-today, .hydration-today) > .meter-row { flex-wrap: wrap; column-gap: 8px; }
+
+/* Astrology, one column: the moon first, then the reading on five lines at most, the planets two to a row. */
+.card[data-widget="astrology"][data-cols="1"] .astro-moon { order: -1; }
+.card[data-widget="astrology"][data-cols="1"] #astroReadingText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.card[data-widget="astrology"][data-cols="1"] .astro-reading .muted { display: none; }
+/* One planet a line: side by side, "Jüpiter Aslan R" and "Mercury Sagittarius" ran into the next one. */
+.card[data-widget="astrology"][data-cols="1"] .astro-bodies { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.card[data-widget="astrology"][data-cols="1"] .astro-bodies li > .muted { margin-left: auto; }
+.card[data-widget="astrology"][data-cols="1"] .astro-events li { flex-direction: column; gap: 0; }
+
+/* Astrology: 1 block, the moon (or the birth date question). */
+.card[data-widget="astrology"][data-blocks="1"] .astro > :not(.astro-moon, #astroSetup) { display: none; }
+.card[data-widget="astrology"][data-blocks="1"] .astro:has(> #astroSetup:not([hidden])) > .astro-moon { display: none; }
+/* A 1-block music card with nothing to play yet: the note gives way (two lines) so the button under it stays whole. */
+.card[data-widget="music"][data-blocks="1"] .yt-setup { gap: 6px; }
+.card[data-widget="music"][data-blocks="1"] .yt-setup .empty { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.card[data-widget="subscriptions"][data-blocks="1"]:has(> .list-more.counted:not([hidden])) > .subs-next { flex-shrink: 0; }
+
+/* ---------- Custom cards (js/widgets/custom.js): the owner's own, each one of four views ---------- */
+.custom-card h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.custom-card .head-end { flex: none; margin-left: 10px; align-items: center; }
+.custom-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.custom-body p { margin: 0; }
+.custom-figure { flex: none; }
+.custom-number { font: 600 40px/1.1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
+.custom-figure p { margin-top: 4px; }
+/* Progress: the water card's drawing. One block: the week's bars without their total. */
+.custom-card[data-blocks="1"] .hydration-total { display: none; }
+.custom-card[data-blocks="1"] .hydration-week { min-height: 0; margin-top: 8px; gap: 5px; }
+.custom-card[data-blocks="1"] .hydration-dow { display: none; } /* no room for the weekdays: today is the marked bar */
+.custom-card .hydration-dow { font-size: 14px; line-height: 18px; }
+.custom-card .hydration-total { margin-top: 10px; }
+.custom-card[data-cols="1"] .hydration-total { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.custom-card .hydration-today .meter-value { color: var(--text); }
+/* Streak: weekdays, then a mark a day, Monday first; five weeks, of which a 1-block card shows this one. */
+.streak-days { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
+.streak-dow { font-size: 14px; line-height: 18px; color: var(--muted); text-align: center; }
+.streak-dot { min-height: 0; border-radius: 8px; background: color-mix(in srgb, var(--muted) 20%, var(--track)); }
+.streak-dot.on { background: var(--meter); }
+.streak-dot.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.streak-dot.later { opacity: .4; }
+.custom-card[data-blocks="1"] .streak-dot:nth-child(-n+35), .custom-card[data-blocks="1"] .streak-stats { display: none; }
+.streak-stats { flex: none; margin-top: 12px; }
+.streak-stats .meter-value { color: var(--text); }
+.custom-tick > svg { flex: none; width: 18px; height: 18px; }
+.custom-tick { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; color: var(--muted); }
+.custom-tick[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--card); }
+/* Chart: the latest number, then the line of 30 days in the room that is left. */
+.custom-chart { flex: 1 1 0; min-height: 16px; position: relative; margin: 8px 4px 4px; } /* the margins: half of the last point, which may sit on any edge */
+.custom-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.custom-chart polyline { fill: none; stroke: var(--meter); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.custom-point { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--text); }
+.custom-chart.empty { display: none; }
+.custom-card[data-view="chart"] [data-is="total"] { flex: none; margin-top: 8px; }
+.custom-card[data-view="chart"][data-blocks="1"] [data-is="total"] { display: none; }
+.custom-card[data-view="chart"][data-blocks="1"] .custom-number { font-size: 26px; }
+.custom-card[data-view="chart"] [data-is="left"] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Under the Settings button the header takes two lines: the line keeps its room, the change gives way. */
+.custom-card.by-gear[data-view="chart"][data-cols="1"][data-blocks="1"] [data-is="left"] { display: none; }
+/* Two columns, one block: the number beside its line. */
+.custom-card[data-view="chart"][data-cols="2"][data-blocks="1"] .custom-body { flex-direction: row; align-items: stretch; gap: 20px; }
+.custom-card[data-view="chart"][data-cols="2"][data-blocks="1"] .custom-figure { flex: 0 1 45%; min-width: 0; }
+.custom-card[data-view="chart"][data-cols="2"][data-blocks="1"] .custom-chart { margin-top: 0; }
+/* Countdown: the days, as large as the card allows; two columns: the date beside them. */
+.custom-card[data-view="countdown"] .custom-body { justify-content: center; }
+.custom-card[data-view="countdown"][data-cols="2"] .custom-figure { display: flex; align-items: baseline; gap: 8px; }
+.custom-card[data-view="countdown"][data-cols="2"] .custom-figure p { flex: 1; min-width: 0; margin: 0; text-align: right; font-size: 18px; }
+.custom-card[data-view="countdown"] .custom-number { font-size: 48px; }
+.custom-card[data-view="countdown"][data-cols="2"] .custom-number { font-size: 64px; }
+.custom-card[data-cols="1"] .when-wide, .custom-card:not([data-cols="1"]) .when-narrow { display: none; }
+
+/* Layout mode: a pencil beside a custom card's ×, and "+ New card" at the end of the catalog. */
+.card-edit { display: none; }
+body.editing .card-edit {
+  display: flex; align-items: center; justify-content: center; position: absolute; top: 18px; right: 56px;
+  width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
+}
+/* The form: the kinds as pills, and the card as it will be. */
+.custom-views { display: flex; flex-wrap: wrap; gap: 8px; }
+.custom-views + .muted { font-weight: 400; }
+.custom-dialog [hidden] { display: none; }
+.custom-preview { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+#customPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); }
+#customPreview .card { width: 232px; height: 168px; flex: none; zoom: 1; animation: none; }
+#buildPreview { display: flex; justify-content: center; padding: 16px; border-radius: 12px; background: var(--bg); overflow: hidden; }
+#buildPreview .card { flex: none; animation: none; } /* its size and zoom: custom.js, the card's largest up to 2 × 2 */
+.build-notes { display: flex; flex-direction: column; gap: 6px; }
+.build-note { margin: 0; font-size: 14px; }
+#customDelete { margin-right: auto; }
+/* A command card: what the command wrote, in the type a terminal has. A log keeps its newest lines in view (the
+   older ones leave at the top); a picture is scaled to the card. Both by custom.js (fitScreen). */
+.term { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.term pre { margin: 0; font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.custom-card[data-fit="art"] .term { justify-content: center; align-items: center; }
+.custom-card[data-fit="art"] .term pre { white-space: pre; overflow-wrap: normal; line-height: 1.2; }
+.custom-card[data-view="terminal"] [data-is="left"] { flex: none; margin-top: 6px; }
+.custom-card[data-view="terminal"] [hidden] { display: none; }
+.term-ask { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.term-ask code { flex: 0 1 auto; min-height: 20px; align-self: stretch; overflow: hidden; padding: 6px 8px; border-radius: 8px; background: var(--bg); font: 14px/1.35 Consolas, 'Cascadia Mono', monospace; overflow-wrap: anywhere; }
+.term-ask .btn { flex: none; margin-top: auto; }
+.card[data-blocks="1"] .term-ask p { display: none; } /* one block: the command and the button */
+/* An animation card: braille characters, as many as fill the card (custom.js counts them from one's size). */
+.term.anim { justify-content: center; align-items: center; }
+.term.anim pre { font-size: 20px; line-height: 1; white-space: pre; overflow-wrap: normal; }
+.term-input { font-family: Consolas, 'Cascadia Mono', monospace; }
+/* A card the assistant built: its box (js/box.js) is the card's room under its name. */
+.box { flex: 1 1 0; width: 100%; min-height: 0; border: 0; display: block; }
+.box:not(.on) { visibility: hidden; } /* until the card has drawn itself in the theme */
+body.editing .box { pointer-events: none; } /* layout mode moves the card; its buttons rest */
+.box-fail { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; overflow: hidden; }
+.box-fail .muted { font-size: 14px; }
+.box-fail small:empty { display: none; }
+.box-fail small { overflow-wrap: anywhere; }
+.box-fail .btn { flex: none; margin-top: auto; }
+.card[data-blocks="1"] .box-fail small { display: none; } /* one block: the line and the button */

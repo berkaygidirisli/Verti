@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- What the page may load and from where; everything else is refused, so text that slipped into the page as markup
+     can't run a script or call out. Own files only, plus: YouTube's player (script and frame), the place search
+     (Open-Meteo), and the host's photo and music addresses. No inline scripts or styles (set styles through
+     element.style). A new outside address must be added here; tests/web fails on any refusal. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://photos.verti.local https://music.verti.local; media-src https://music.verti.local; connect-src 'self' https://geocoding-api.open-meteo.com; frame-src https://www.youtube.com https://cards.verti.local; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verti</title>
 <link rel="stylesheet" href="fonts/fonts.css">
@@ -10,11 +15,13 @@
 <body>
 
 <div class="edit-banner" id="editBanner" hidden>
-  <span>Layout · drag to move, corner to resize, × to remove · <span id="bannerHotkey">Win + Shift + D</span> or</span>
-  <button type="button" id="doneEditing">Done</button>
+  <strong>Layout</strong>
   <button type="button" id="addCard" aria-expanded="false" aria-controls="catalog">Add card</button>
-  <span class="align-tools" id="alignTools" hidden></span>
+  <button type="button" id="doneEditing">Done</button>
+
   <span class="catalog" id="catalog" hidden></span>
+  <small class="banner-hint banner-note" id="bannerNote" role="status" hidden></small>
+  <small class="banner-hint">Drag to move, corner to resize, × to remove; or Tab to a card, arrows move it, Shift + arrows resize it · <span id="bannerHotkey">Win + Shift + D</span></small>
   <small id="attachInfo" hidden></small>
 </div>
 
@@ -24,10 +31,15 @@
 
 <main class="dashboard">
   <section class="grid">
-    <!-- Bare items: no card around them, but placed, moved and resized like cards (js/layout.js). -->
-    <div class="card bare" data-widget="clock"><div class="clock" id="clock">--:--</div></div>
-    <div class="card bare" data-widget="date"><div class="date" id="date"></div></div>
-    <div class="card bare" data-widget="greeting"><div class="greeting" id="greeting"></div></div>
+    <!-- The clock: 1 × 1 the time, 2 × 1 the time and date, 2 × 2 the time, date, greeting and Next (app.css). -->
+    <article class="card clock-card" data-widget="clock">
+      <div class="clock-face">
+        <div class="clock" id="clock"><span class="clock-time" id="clockTime">--:--</span><span class="clock-ampm" id="clockAmPm" hidden></span></div>
+        <div class="clock-day"><span class="clock-weekday" id="clockWeekday"></span><span class="clock-date" id="clockDate"></span></div>
+        <div class="date" id="date"></div>
+      </div>
+      <div class="clock-foot"><div class="greeting" id="greeting"></div><div class="next" id="next" hidden></div></div>
+    </article>
     <article class="card" data-widget="calendar">
       <header class="card-head">
         <h2 id="calTitle">Calendar</h2>
@@ -40,8 +52,10 @@
     </article>
 
     <article class="card" data-widget="today">
-      <header class="card-head"><h2 id="agendaTitle">Today</h2><button type="button" class="btn small" id="addEvent">+ Add</button></header>
+      <header class="card-head"><h2 id="agendaTitle">Today</h2><span class="head-end"><button type="button" class="btn small" id="agendaToday" hidden><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/></svg><span>Today</span></button><button type="button" class="btn small" id="addEvent"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>+ Add</span></button></span></header>
+      <p class="agenda-now" id="agendaNow" hidden></p>
       <p class="empty" id="agendaEmpty">Nothing planned.</p>
+      <p class="empty agenda-next" id="agendaNext" hidden></p>
       <ul class="agenda" id="agenda"></ul>
     </article>
 
@@ -52,6 +66,7 @@
 
     <article class="card" data-widget="todo">
       <header class="card-head"><h2>To-do</h2><span class="muted" id="todoCount"></span></header>
+      <p class="empty" id="todoEmpty">Nothing to do. Type below to add one.</p>
       <ul class="todo-list" id="todoList"></ul>
       <form id="todoForm" class="todo-form">
         <label class="sr-only" for="todoInput">New task</label>
@@ -60,9 +75,129 @@
     </article>
 
     <article class="card" data-widget="plans">
-      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan">+ New</button></span></header>
+      <header class="card-head"><h2>Plans</h2><span class="head-end"><span class="muted" id="plansCount"></span><button type="button" class="btn small" id="addPlan" aria-label="Add a plan">+ Add</button></span></header>
       <p class="empty" id="plansEmpty">No plans yet. Add a goal and break it into milestones.</p>
       <ul class="plans" id="plansList"></ul>
+    </article>
+
+    <article class="card" data-widget="subscriptions">
+      <header class="card-head"><h2>Subscriptions</h2><button type="button" class="btn small compact" id="addSubscription" aria-label="Add a subscription"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>+ Add</span></button></header>
+      <p class="subs-total" id="subsTotal"></p>
+      <p class="muted subs-next" id="subsNext"></p>
+      <p class="empty" id="subsEmpty">No subscriptions yet. Add the services you pay for.</p>
+      <ul class="subs" id="subsList"></ul>
+    </article>
+
+    <article class="card" data-widget="finance">
+      <header class="card-head"><h2>Finance</h2><button type="button" class="btn small" id="addFinance" aria-label="Follow a price">+ Add</button></header>
+      <div class="fin-main" id="finMain">
+        <div class="fin-total" id="finTotal" hidden>
+          <span class="fin-worth" id="finWorth"></span>
+          <span class="muted" id="finGain"></span>
+        </div>
+        <p class="empty" id="finEmpty">Follow currencies, gold, crypto or funds, and add what you own.</p>
+        <ul class="subs fin-list" id="finList"></ul>
+      </div>
+      <div class="fin-detail" id="finDetail" hidden>
+        <div class="fin-detail-head">
+          <button type="button" class="music-btn" id="finBack" aria-label="Back to the list"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+          <h3 class="fin-name" id="finName"></h3>
+          <span class="pill-group" role="group" aria-label="Graph range">
+            <button type="button" class="pill" data-days="7" aria-pressed="false">Week</button>
+            <button type="button" class="pill" data-days="30" aria-pressed="true">Month</button>
+            <button type="button" class="pill" data-days="365" aria-pressed="false">Year</button>
+          </span>
+        </div>
+        <div class="fin-price-row"><span class="fin-price" id="finPrice"></span><span class="muted" id="finRangeChange"></span></div>
+        <svg class="fin-chart" id="finChart" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Price graph"></svg>
+        <p class="muted fin-chart-note" id="finChartNote"></p>
+        <ul class="fin-holdings" id="finHoldings"></ul>
+        <div class="fin-actions">
+          <button type="button" class="btn small" id="finAddHolding">+ I own some</button>
+          <button type="button" class="btn small" id="finSetPrice" hidden>Enter a price</button>
+          <button type="button" class="btn small quiet" id="finUnfollow">Stop following</button>
+        </div>
+      </div>
+      <p class="muted fin-source" id="finSource"></p>
+    </article>
+
+    <article class="card" data-widget="astrology">
+      <header class="card-head"><h2>Astrology</h2><span class="astro-sign" id="astroSign"></span></header>
+      <div class="astro">
+        <label class="field" id="astroSetup">Your birth date, for your sun sign
+          <input class="text-input" type="date" id="astroBirth" min="1900-01-01">
+        </label>
+        <div class="astro-reading" id="astroReading" hidden>
+          <p id="astroReadingText"></p>
+          <p class="muted">From today's sky</p>
+        </div>
+        <div class="astro-moon">
+          <svg class="astro-phase" id="astroPhase" viewBox="-1 -1 2 2" aria-hidden="true"><circle r="1" class="astro-dark"/><path class="astro-lit"/></svg>
+          <div><span class="astro-moon-name" id="astroMoonName"></span><span class="muted" id="astroMoonLine"></span></div>
+        </div>
+        <ul class="astro-bodies" id="astroBodies" aria-label="Planets"></ul>
+        <h3 class="astro-head">Coming up</h3>
+        <ul class="astro-events" id="astroEvents"></ul>
+        <p class="astro-sun" id="astroSun"></p>
+        <div class="astro-locate" id="astroLocate" hidden>
+          <p class="muted" id="astroLocateText"></p>
+          <button type="button" class="btn small" id="astroLocateBtn">Use my location</button>
+        </div>
+        <button type="button" class="btn small" id="astroPlaceBtn" aria-expanded="false" aria-controls="astroPlace" hidden>Choose a place</button>
+        <div class="astro-place" id="astroPlace" hidden>
+          <label class="field">City or town<input class="text-input" type="search" id="astroPlaceQuery" maxlength="100" autocomplete="off" spellcheck="false"></label>
+          <p class="muted" id="astroPlaceStatus" role="status"></p>
+          <ul class="astro-places" id="astroPlaces" aria-label="Places found"></ul>
+          <div class="astro-place-actions">
+            <button type="button" class="btn small quiet" id="astroPlaceClear">Remove place</button>
+            <button type="button" class="btn small" id="astroPlaceCancel">Cancel</button>
+          </div>
+          <p class="muted">Places: Open-Meteo</p>
+        </div>
+      </div>
+    </article>
+
+    <article class="card" data-widget="hydration">
+      <header class="card-head"><h2>Hydration</h2><button type="button" class="btn small compact" id="hydrationEdit" aria-expanded="false" aria-controls="hydrationGoal"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><svg class="btn-icon when-open" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12 10 17 19 7"/></svg><span>Set goal</span></button></header>
+      <form class="hydration-goal" id="hydrationGoal" hidden>
+        <label class="field">Daily target (ml)<input class="text-input" type="number" id="hydrationTarget" min="100" max="10000" step="50"></label>
+        <div class="field-row">
+          <label class="field">Button 1 (ml)<input class="text-input" type="number" id="hydrationSize1" min="10" max="5000" step="10"></label>
+          <label class="field">Button 2 (ml)<input class="text-input" type="number" id="hydrationSize2" min="10" max="5000" step="10"></label>
+        </div>
+        <label class="field">Reminder
+          <select class="text-input" id="hydrationRemind">
+            <option value="0">Off</option><option value="30">Every 30 minutes</option><option value="45">Every 45 minutes</option>
+            <option value="60">Every hour</option><option value="90">Every 90 minutes</option><option value="120">Every 2 hours</option>
+          </select>
+        </label>
+        <p class="muted">Reminders come between 09:00 and 22:00, while you're under the target.</p>
+      </form>
+      <div class="hydration-today">
+        <div class="meter-row"><span class="meter-value" id="hydrationToday"></span><span class="muted" id="hydrationLeft"></span></div>
+        <div class="meter-track"><div class="meter-fill" id="hydrationFill"></div></div>
+      </div>
+      <div class="hydration-add">
+        <button type="button" class="btn primary" id="hydrationAdd1"></button>
+        <button type="button" class="btn" id="hydrationAdd2"></button>
+        <button type="button" class="btn quiet compact" id="hydrationUndo"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span>Undo</span></button>
+      </div>
+      <div class="hydration-week" id="hydrationWeek"></div>
+      <p class="muted hydration-total" id="hydrationWeekTotal"></p>
+    </article>
+
+    <article class="card" data-widget="diet">
+      <header class="card-head"><h2>Diet</h2><button type="button" class="btn small compact" id="dietGoalBtn"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><span>Set goal</span></button></header>
+      <div class="diet">
+        <div class="diet-today">
+          <div class="meter-row"><span class="meter-value" id="dietKcal"></span><span class="muted" id="dietLeft"></span></div>
+          <div class="meter-track"><div class="meter-fill" id="dietFill"></div></div>
+          <div class="diet-macros" id="dietMacros"></div>
+        </div>
+        <div class="diet-meals" id="dietMeals"></div>
+        <div class="hydration-week diet-week" id="dietWeek"></div>
+        <p class="muted diet-foot"><span id="dietAverage"></span> <span class="diet-credit">Food data: Open Food Facts</span></p>
+      </div>
     </article>
 
     <article class="card" data-widget="music">
@@ -70,20 +205,22 @@
         <h2>Music</h2>
         <span class="head-end">
           <span class="tabs" role="tablist" aria-label="Music source">
-            <button type="button" role="tab" class="tab" id="tabBrowser" aria-selected="true" aria-controls="musicBrowser">Browser</button>
+            <button type="button" role="tab" class="tab" id="tabBrowser" aria-selected="true" aria-controls="musicBrowser">Now playing</button>
             <button type="button" role="tab" class="tab" id="tabYoutube" aria-selected="false" aria-controls="musicYoutube" tabindex="-1">YouTube</button>
+            <button type="button" role="tab" class="tab" id="tabLocal" aria-selected="false" aria-controls="musicLocal" tabindex="-1">My music</button>
           </span>
         </span>
       </header>
       <div class="music-panel" id="musicBrowser" role="tabpanel" aria-labelledby="tabBrowser">
-        <p class="empty" id="musicEmpty">Nothing playing.</p>
+        <p class="empty" id="musicEmpty">Nothing playing. Start music in any player, or open the YouTube tab.</p>
         <div class="music" id="music" hidden>
           <div class="music-art"><img id="musicArt" alt="" hidden></div>
           <div class="music-info">
             <div class="music-source" id="musicApp"></div>
             <div class="music-title marquee"><span id="musicTitle"></span></div>
             <div class="music-artist marquee"><span id="musicArtist"></span></div>
-            <div class="meter-track music-track" id="musicTrack"><div class="meter-fill" id="musicFill"></div></div>
+            <input type="range" class="music-seek" id="musicSeek" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+            <div class="music-times" id="musicTimes"><span id="musicElapsed"></span><span id="musicLength"></span></div>
             <div class="music-controls">
               <button type="button" class="music-btn toggle" id="musicShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
               <button type="button" class="music-btn" id="musicPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
@@ -111,7 +248,8 @@
             <select id="ytPlaylist" class="text-input yt-playlist"></select>
             <div class="music-title marquee"><span id="ytTitle"></span></div>
             <div class="music-artist marquee"><span id="ytArtist"></span></div>
-            <div class="meter-track music-track"><div class="meter-fill" id="ytFill"></div></div>
+            <input type="range" class="music-seek" id="ytSeek" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+            <div class="music-times"><span id="ytElapsed"></span><span id="ytLength"></span></div>
             <div class="music-controls">
               <button type="button" class="music-btn toggle" id="ytShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
               <button type="button" class="music-btn" id="ytPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
@@ -127,11 +265,55 @@
           </div>
         </div>
       </div>
+      <div class="music-panel" id="musicLocal" role="tabpanel" aria-labelledby="tabLocal" hidden>
+        <div class="yt-setup" id="localSetup">
+          <p class="empty" id="localStatus" role="status"></p>
+          <button type="button" class="btn small" id="localAddFolder">Add a music folder…</button>
+        </div>
+        <div class="music" id="localPlayer" hidden>
+          <div class="music-art"><img id="localArt" alt="" hidden></div>
+          <div class="music-info">
+            <div class="music-source">
+              <button type="button" class="btn small quiet local-browse" id="localBrowse"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span>Library</span></button>
+              <span class="local-time" id="localTime"></span>
+            </div>
+            <div class="music-title marquee"><span id="localTitle"></span></div>
+            <div class="music-artist marquee"><span id="localArtist"></span></div>
+            <input type="range" class="music-seek" id="localSeek" min="0" max="1000" step="1" value="0" aria-label="Position in the song">
+            <div class="music-controls">
+              <button type="button" class="music-btn toggle" id="localShuffle" aria-label="Shuffle" aria-pressed="false"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg></button>
+              <button type="button" class="music-btn" id="localPrev" aria-label="Previous track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg></button>
+              <button type="button" class="music-btn play" id="localPlay" aria-label="Play"></button>
+              <button type="button" class="music-btn" id="localNext" aria-label="Next track"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></button>
+              <button type="button" class="music-btn toggle" id="localRepeat" aria-label="Repeat: off"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="repeat-one" aria-hidden="true">1</span></button>
+            </div>
+            <label class="music-volume">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              <span class="sr-only">My music volume</span>
+              <input type="range" id="localVolume" min="0" max="100" step="1" value="100">
+            </label>
+          </div>
+        </div>
+        <div class="local-library" id="localLibrary" hidden>
+          <div class="local-bar">
+            <button type="button" class="music-btn" id="localBack" aria-label="Back"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <label class="sr-only" for="localSearch">Search your music</label>
+            <input type="search" id="localSearch" class="text-input" placeholder="Search your music" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="local-where">
+            <select id="localMode" class="text-input local-select" aria-label="Show"></select>
+            <span id="localWhere"></span>
+            <select id="localSort" class="text-input local-select" aria-label="Sort by"></select>
+            <button type="button" class="btn small quiet compact" id="localPlayAll"><svg class="btn-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="7 4 20 12 7 20"/></svg><span>Play all</span></button>
+          </div>
+          <ul class="local-list" id="localList"></ul>
+        </div>
+      </div>
     </article>
 
     <article class="card" data-widget="photos">
       <header class="card-head"><h2>Photo album</h2><span class="muted" id="photoCount"></span></header>
-      <p class="empty" id="photoEmpty">Add a folder in Settings.</p>
+      <p class="empty" id="photoEmpty">No photos yet. Add a folder in Settings → Cards.</p>
       <div class="photo-frame" id="photoFrame" hidden>
         <div class="photo-layer"><div class="photo-blur"></div><img alt=""></div>
         <div class="photo-layer"><div class="photo-blur"></div><img alt=""></div>
@@ -161,6 +343,30 @@
 <div class="page-edge prev" hidden><button type="button" class="page-btn" aria-label="Previous page"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
 <div class="page-edge next" hidden><button type="button" class="page-btn" aria-label="Next page"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
 <nav class="page-dots" id="pageDots" aria-label="Pages" hidden></nav>
+<p class="page-hint" id="pageHint" role="status" hidden>More pages: turn them with the wheel over empty space, a sideways swipe, or the dots.</p>
+
+<!-- The voice assistant (js/assistant.js): the mic button, and the panel with what was heard, what was done and Undo. -->
+<button type="button" class="icon-btn assistant-mic" id="assistantMic" aria-label="Ask Verti" aria-pressed="false" hidden>
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+</button>
+<section class="assistant" id="assistant" aria-label="Assistant" data-state="idle" hidden>
+  <div class="assistant-head">
+    <span class="assistant-wave" id="assistantWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="assistant-status" id="assistantStatus" role="status" aria-live="polite"></span>
+    <button type="button" class="btn small" id="assistantNewChat" title="Start over: Verti forgets what was said in this chat" hidden>New chat</button>
+    <button type="button" class="icon-btn" id="assistantClose" aria-label="Close the assistant">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    </button>
+  </div>
+  <p class="assistant-heard" id="assistantHeard" hidden></p>
+  <div class="assistant-reply" id="assistantReply" aria-live="polite" hidden></div>
+  <ul class="assistant-done" id="assistantDone" aria-label="Done"></ul>
+  <button type="button" class="btn small" id="assistantUndo" hidden>Undo</button>
+  <form class="assistant-form" id="assistantForm">
+    <input id="assistantInput" class="text-input" maxlength="1000" autocomplete="off" aria-label="Type a request" placeholder="Or type: add milk to my to-dos">
+    <button type="submit" class="btn small">Send</button>
+  </form>
+</section>
 
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="settings" aria-label="Settings" hidden>
@@ -176,18 +382,26 @@
     <button type="button" role="tab" id="tab-clock" aria-controls="page-clock" aria-selected="false">Clock and date</button>
     <button type="button" role="tab" id="tab-cards" aria-controls="page-cards" aria-selected="false">Cards</button>
     <button type="button" role="tab" id="tab-layout" aria-controls="page-layout" aria-selected="false">Layout</button>
+    <button type="button" role="tab" id="tab-assistant" aria-controls="page-assistant" aria-selected="false">Assistant</button>
     <button type="button" role="tab" id="tab-general" aria-controls="page-general" aria-selected="false">General</button>
   </div>
 
   <div class="settings-page" id="page-appearance" role="tabpanel" aria-labelledby="tab-appearance">
   <section class="setting-group">
+    <h3>Theme</h3>
     <div class="pills" id="themePills">
       <button type="button" class="pill" data-theme="cream">Cream</button>
       <button type="button" class="pill" data-theme="ember">Ember</button>
-      <button type="button" class="pill" data-theme="custom">Custom…</button>
+      <button type="button" class="pill" data-theme="vice">Vice</button>
+      <!-- the owner's own themes and "+ New theme" (app.js) -->
     </div>
     <div class="theme-editor" id="themeEditor" hidden>
+      <div class="theme-name-row">
+        <label class="field theme-name">Name <input id="themeName" class="text-input" maxlength="40" autocomplete="off"></label>
+        <button type="button" class="btn small" id="deleteTheme">Delete theme</button>
+      </div>
       <div class="swatches" id="swatches"></div>
+      <div id="colorPicker" role="group" hidden></div>
       <p class="muted" id="contrastNote" role="status"></p>
     </div>
     <label class="setting-row" for="headingFont">Heading font <select id="headingFont" class="text-input font-select"></select></label>
@@ -228,34 +442,55 @@
     <label class="setting-row" for="dateFormat">Date format
       <select id="dateFormat" class="text-input"><option value="long"></option><option value="medium"></option><option value="short"></option></select>
     </label>
-    <label class="setting-row" for="userName">Your name
-      <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
-    </label>
-    <p class="muted">Move and resize the clock, date and greeting in layout mode, like the cards.</p>
+    <p class="muted">The clock is a card: in layout mode, 1 × 1 shows the time, 2 × 1 the date too, 2 × 2 also the greeting and what comes next.</p>
   </section>
   </div>
   <div class="settings-page" id="page-cards" role="tabpanel" aria-labelledby="tab-cards" hidden>
+  <section class="setting-group">
+    <h3>Calendar</h3>
+    <label class="setting-row" for="eventRemind">Event reminders
+      <select id="eventRemind" class="text-input">
+        <option value="0">Off</option><option value="5">5 minutes before</option><option value="10">10 minutes before</option>
+        <option value="15">15 minutes before</option><option value="30">30 minutes before</option><option value="60">1 hour before</option>
+      </select>
+    </label>
+    <p class="muted">All-day events are reminded of at 09:00. Earlier reminders (a day to a month before) are set on each event.</p>
+  </section>
   <section class="setting-group">
     <h3>Photo album</h3>
     <ul class="folder-list" id="photoFolders"></ul>
     <button type="button" class="btn small" id="addPhotoFolder">Add folder…</button>
   </section>
   <section class="setting-group">
+    <h3>My music</h3>
+    <ul class="folder-list" id="musicFolders"></ul>
+    <button type="button" class="btn small" id="addMusicFolder">Add folder…</button>
+  </section>
+  <section class="setting-group">
+    <h3>Astrology</h3>
+    <label class="setting-row" for="birthDate">Birth date
+      <input id="birthDate" type="date" class="text-input" min="1900-01-01">
+    </label>
+    <p class="muted">Only your sun sign is worked out from it. It goes no further than your own devices, if you sync them.</p>
+  </section>
+  <section class="setting-group">
     <h3>Home server</h3>
-    <label class="setting-row" for="serverAddress">Home server
+    <label class="setting-row" for="serverAddress">Address
       <input id="serverAddress" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.20">
     </label>
-    <label class="setting-row" for="serverPassword">Glances password
-      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if Glances asks for one">
+    <label class="setting-row" for="serverPassword">Password
+      <input id="serverPassword" type="password" class="text-input" maxlength="200" autocomplete="new-password" placeholder="Only if the server asks for one">
     </label>
     <button type="button" class="btn small" id="forgetServerPassword" hidden>Forget saved password</button>
-    <p class="muted">Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
+    <details class="muted setup-help"><summary>How to set it up</summary>
+      <p>Runs Glances in web mode (<code>glances -w</code>, port 61208). The password is for user "glances" and is kept encrypted on this PC.</p>
+    </details>
   </section>
   </div>
   <div class="settings-page" id="page-layout" role="tabpanel" aria-labelledby="tab-layout" hidden>
   <section class="setting-group">
-    <div class="setting-row">Edit layout
-      <button type="button" class="btn small" id="editLayout" aria-describedby="hotkeyText"><kbd id="hotkeyText">Win + Shift + D</kbd></button>
+    <div class="setting-row"><span>Arrange cards <kbd id="hotkeyText">Win + Shift + D</kbd></span>
+      <button type="button" class="btn small" id="editLayout" aria-describedby="hotkeyText">Edit layout</button>
     </div>
     <details class="hotkey-editor" id="hotkeyEditor">
       <summary>Change shortcut</summary>
@@ -269,11 +504,110 @@
       </div>
       <p class="form-error" id="hotkeyError" role="alert"></p>
     </details>
-    <label class="setting-row">Snap cards up to fill gaps <input type="checkbox" id="snapCards"></label>
+    <label class="setting-row">Move cards up to fill gaps <input type="checkbox" id="snapCards"></label>
     <p class="muted">Off: a card stays where you drop it.</p>
     <label class="setting-row" id="monitorRow" for="monitorSelect" hidden>Monitor <select id="monitorSelect" class="text-input"></select></label>
     <button type="button" class="btn" id="resetLayout">Reset layout</button>
   </section>
+  </div>
+  <div class="settings-page" id="page-assistant" role="tabpanel" aria-labelledby="tab-assistant" hidden>
+  <section class="setting-group">
+    <label class="setting-row">Voice assistant <input type="checkbox" id="assistantOn"></label>
+    <p class="muted">Ask in English or Turkish: "add bread to my to-dos", "what's on tomorrow?", "I drank a glass of water". Speech is understood on this PC.</p>
+  </section>
+  <div id="assistantDetails">
+  <section class="setting-group">
+    <h3>Listening</h3>
+    <div class="setting-row"><span>Talk to Verti <kbd id="assistantHotkeyText">Win + Shift + A</kbd></span></div>
+    <p class="muted">Or the microphone button at the bottom right. It stops listening when you pause.</p>
+    <details class="hotkey-editor" id="assistantHotkeyEditor">
+      <summary>Change shortcut</summary>
+      <div class="hotkey-keys">
+        <label><input type="checkbox" data-amod="8"> Win</label>
+        <label><input type="checkbox" data-amod="2"> Ctrl</label>
+        <label><input type="checkbox" data-amod="1"> Alt</label>
+        <label><input type="checkbox" data-amod="4"> Shift</label>
+        <label>Key <select id="assistantHotkeyKey" class="text-input"></select></label>
+        <button type="button" class="btn small" id="saveAssistantHotkey">Save</button>
+      </div>
+      <p class="form-error" id="assistantHotkeyError" role="alert"></p>
+    </details>
+    <label class="setting-row" for="assistantSpeech">Language you speak
+      <select id="assistantSpeech" class="text-input"><option value="auto">Either (guess)</option><option value="en">English</option><option value="tr" lang="tr">Türkçe</option></select>
+    </label>
+    <label class="setting-row" for="assistantWake">Wake word
+      <select id="assistantWake" class="text-input"><option value="off">Off</option><option value="verti">"Hey Verti"</option><option value="jarvis">"Hey Jarvis"</option><option value="custom">Own model file</option></select>
+    </label>
+    <div class="setting-row" id="assistantWakeFileRow" hidden><span class="setting-path" id="assistantWakeFile"></span>
+      <button type="button" class="btn small" id="pickWakeModel">Choose file…</button>
+    </div>
+    <p class="muted">With a wake word on, the microphone stays open and listens for it on this PC; nothing leaves it.</p>
+    <label class="setting-row">Speak the replies <input type="checkbox" id="assistantVoice"></label>
+    <div id="assistantVoiceRows">
+      <label class="setting-row" for="assistantVoiceEngine">Voice
+        <select id="assistantVoiceEngine" class="text-input"><option value="piper">Natural (downloaded)</option><option value="windows">Windows voice</option></select>
+      </label>
+      <label class="setting-row" for="assistantVoiceTr" data-voice-row>Turkish voice
+        <select id="assistantVoiceTr" class="text-input"><option value="fahrettin">Fahrettin</option><option value="fettah">Fettah</option><option value="dfki">Dfki</option></select>
+      </label>
+      <label class="setting-row" for="assistantVoiceEn" data-voice-row>English voice
+        <select id="assistantVoiceEn" class="text-input"><option value="ryan">Ryan</option><option value="amy">Amy</option><option value="lessac">Lessac</option><option value="alba">Alba (British)</option></select>
+      </label>
+      <p class="muted" data-voice-row>Piper voices, read on this PC in the reply's language: about 65 MB each, downloaded when first needed.</p>
+      <p class="muted" id="assistantWindowsVoiceNote" hidden>Windows reads Turkish only with a Turkish voice installed (Windows Settings → Time and language → Speech).</p>
+    </div>
+  </section>
+  <section class="setting-group">
+    <h3>AI model</h3>
+    <label class="setting-row" for="assistantBackend">Connect to
+      <select id="assistantBackend" class="text-input">
+        <option value="none">Not connected</option>
+        <option value="claude">Claude</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option>
+        <option value="openrouter">OpenRouter</option>
+        <option value="ollama">Ollama (on this PC)</option><option value="lmstudio">LM Studio (on this PC)</option>
+        <option value="other">Another server or agent</option>
+      </select>
+    </label>
+    <p class="muted" id="assistantNoneNote">Verti runs no AI model itself. Connect a service you have an API key for, or a server or agent of your own.</p>
+    <div id="assistantServerRow" hidden>
+      <label class="setting-row" for="assistantServerUrl">Address
+        <input id="assistantServerUrl" class="text-input" maxlength="300" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.20:11434/v1">
+      </label>
+      <label class="setting-row" for="assistantServerModel">Model name
+        <input id="assistantServerModel" class="text-input" maxlength="200" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="muted">Writing a new card is the hardest thing the assistant does. A more capable model writes better cards.</p>
+      <label class="setting-row" for="openaiKey">API key
+        <input id="openaiKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
+      </label>
+      <button type="button" class="btn small" id="openaiForgetKey" hidden>Forget saved key</button>
+      <p class="muted">Any address that speaks the OpenAI API works, an agent of your own too; the model must be able to use tools. Requests go to that address. Ollama and LM Studio need no key.</p>
+    </div>
+    <div id="assistantClaudeRow" hidden>
+      <label class="setting-row" for="assistantClaudeModel">Model
+        <input id="assistantClaudeModel" class="text-input" maxlength="100" autocomplete="off" spellcheck="false">
+      </label>
+      <p class="muted">Writing a new card is the hardest thing the assistant does. A more capable model writes better cards.</p>
+      <label class="setting-row" for="claudeKey">API key
+        <input id="claudeKey" type="password" class="text-input" maxlength="500" autocomplete="new-password">
+      </label>
+      <button type="button" class="btn small" id="claudeForgetKey" hidden>Forget saved key</button>
+      <p class="muted">A key from the Claude Console (platform.claude.com), billed per use. A Claude Pro subscription can't be used here. Requests go to Anthropic.</p>
+    </div>
+    <div id="assistantTestRow" hidden>
+      <div class="setting-row"><span class="muted" id="assistantTestResult" role="status"></span>
+        <button type="button" class="btn small" id="assistantTest">Test connection</button>
+      </div>
+      <p class="muted">Keys are kept encrypted on this PC.</p>
+    </div>
+  </section>
+  <section class="setting-group">
+    <h3>Downloads</h3>
+    <ul class="assistant-models" id="assistantModels"></ul>
+    <button type="button" class="btn small" id="assistantDownloadNow" hidden>Download now</button>
+    <p class="muted">They download the first time they're needed, into <span class="setting-path" id="assistantModelsFolder"></span></p>
+  </section>
+  </div>
   </div>
   <div class="settings-page" id="page-general" role="tabpanel" aria-labelledby="tab-general" hidden>
   <section class="setting-group" id="accountsGroup">
@@ -295,6 +629,12 @@
       </div>
     </div>
   </section>
+  <section class="setting-group" id="deviceSyncGroup">
+    <h3>Sync between devices</h3>
+    <label class="setting-row">Carry my settings and card data to my other PCs <input type="checkbox" id="deviceSyncToggle"></label>
+    <p class="muted" id="deviceSyncStatus" role="status"></p>
+    <button type="button" class="btn small" id="deviceSyncConnect" hidden>Allow Google Drive</button>
+  </section>
   <section class="setting-group">
     <h3>Animations</h3>
     <label class="setting-row">Animations <input type="checkbox" id="animToggle"></label>
@@ -302,30 +642,20 @@
     <label class="setting-row" id="pauseRow">Pause when a fullscreen app or game runs <input type="checkbox" id="pauseFullscreen"></label>
   </section>
   <section class="setting-group">
+    <label class="setting-row" for="userName">Your name
+      <input id="userName" class="text-input" maxlength="100" placeholder="Shown in the greeting">
+    </label>
     <label class="setting-row" id="startupRow">Start with Windows <input type="checkbox" id="startupToggle"></label>
     <label class="setting-row" for="languageSelect">Language
       <select id="languageSelect" class="text-input"><option value="en">English</option><option value="tr" lang="tr">Türkçe</option></select>
     </label>
+    <div class="setting-row"><span>First-run questions</span>
+      <button type="button" class="btn small" id="runSetup">Run setup again</button>
+    </div>
     <button type="button" class="btn" id="quitApp">Quit Verti</button>
   </section>
   </div>
 </aside>
-
-<dialog class="dialog" id="dayDialog" aria-labelledby="dayTitle">
-  <div class="dialog-body">
-    <h2 id="dayTitle">Day</h2>
-    <p class="empty" id="dayEmpty">Nothing planned.</p>
-    <ul class="day-events" id="dayEvents"></ul>
-    <form class="day-add" id="dayAddForm" novalidate>
-      <label class="field day-add-title">New event <input name="title" class="text-input" maxlength="200" autocomplete="off" placeholder="What are you planning?"></label>
-      <label class="field">Start <input name="start" type="time" class="text-input"></label>
-      <label class="field">End <input name="end" type="time" class="text-input"></label>
-      <button type="submit" class="btn primary">Add</button>
-    </form>
-    <p class="form-error" id="dayError" role="alert"></p>
-    <div class="dialog-actions"><button type="button" class="btn" id="closeDay">Close</button></div>
-  </div>
-</dialog>
 
 <dialog class="dialog" id="planDialog" aria-labelledby="planDialogTitle">
   <div class="dialog-body">
@@ -355,6 +685,14 @@
       <label class="field">End <input name="end" type="time" class="text-input"></label>
     </div>
     <label class="field">Note <textarea name="note" class="text-input" rows="3" maxlength="2000"></textarea></label>
+    <fieldset class="early">
+      <legend>Remind me early too</legend>
+      <label><input type="checkbox" name="early" value="1"> A day</label>
+      <label><input type="checkbox" name="early" value="2"> 2 days</label>
+      <label><input type="checkbox" name="early" value="7"> A week</label>
+      <label><input type="checkbox" name="early" value="14"> 2 weeks</label>
+      <label><input type="checkbox" name="early" value="30"> A month</label>
+    </fieldset>
     <p class="form-error" id="eventError" role="alert"></p>
     <div class="dialog-actions">
       <button type="button" class="btn" id="deleteEvent">Delete</button>
@@ -364,6 +702,354 @@
   </form>
 </dialog>
 
+<dialog class="dialog" id="remindDialog" aria-labelledby="remindTitle">
+  <form id="remindForm" novalidate>
+    <h2 id="remindTitle">Reminder</h2>
+    <p class="remind-what" id="remindWhat"></p>
+    <div class="field-row">
+      <label class="field">Date <input name="date" type="date" class="text-input"></label>
+      <label class="field">Time <input name="time" type="time" class="text-input"></label>
+    </div>
+    <label class="field">Repeat
+      <select name="repeat" class="text-input">
+        <option value="none">Once</option><option value="day">Every day</option><option value="week">Every week</option><option value="month">Every month</option>
+      </select>
+    </label>
+    <p class="form-error" id="remindError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="removeReminder">Remove reminder</button>
+      <button type="button" class="btn" id="cancelReminder">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="subDialog" aria-labelledby="subDialogTitle">
+  <form id="subForm" novalidate>
+    <h2 id="subDialogTitle">New subscription</h2>
+    <label class="field">Name <input name="name" class="text-input" maxlength="100" autocomplete="off" placeholder="Netflix, iCloud…"></label>
+    <div class="field-row">
+      <label class="field">Price <input name="price" type="number" class="text-input" min="0.01" step="0.01"></label>
+      <label class="field">Currency
+        <select name="currency" class="text-input"><option>TRY</option><option>USD</option><option>EUR</option><option>GBP</option></select>
+      </label>
+    </div>
+    <div class="field-row">
+      <label class="field">Every
+        <select name="period" class="text-input"><option value="week">Week</option><option value="month">Month</option><option value="year">Year</option></select>
+      </label>
+      <label class="field">First payment <input name="start" type="date" class="text-input"></label>
+    </div>
+    <p class="form-error" id="subError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="deleteSub">Delete</button>
+      <button type="button" class="btn" id="cancelSub">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- A custom card's recipe (custom.js): a name, one of Verti's views and what that view needs; the card is drawn beside it. -->
+<dialog class="dialog custom-dialog" id="customDialog" aria-labelledby="customDialogTitle">
+  <form id="customForm" novalidate>
+    <h2 id="customDialogTitle">New card</h2>
+    <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off" placeholder="Reading, Workout…"></label>
+    <div class="field" id="customViewField">
+      <span id="customViewsLabel">Shown as</span>
+      <div class="custom-views" id="customViews" role="group" aria-labelledby="customViewsLabel"></div>
+      <span class="muted" id="customAbout"></span>
+    </div>
+    <div class="field-row" data-for="progress">
+      <label class="field">Daily goal <input name="goal" type="number" class="text-input" min="0.01" max="1000000" step="any" value="20"></label>
+      <label class="field">Unit <input name="unit" class="text-input" maxlength="12" autocomplete="off" placeholder="pages, km…"></label>
+      <label class="field">Quick add <input name="step" type="number" class="text-input" min="0.01" max="1000000" step="any" value="5"></label>
+    </div>
+    <label class="field" data-for="chart">Unit <input name="chartUnit" class="text-input" maxlength="12" autocomplete="off" placeholder="kg, km…"></label>
+    <label class="field" data-for="countdown">Date <input name="date" type="date" class="text-input"></label>
+    <label class="field" data-for="terminal">Command <input name="command" class="text-input term-input" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="ping -t 192.168.1.1"></label>
+    <div class="field-row" data-for="terminal">
+      <label class="field">Runs
+        <select name="every" class="text-input">
+          <option value="0">Once, kept running</option>
+          <option value="5">Every 5 seconds</option>
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every minute</option>
+          <option value="300">Every 5 minutes</option>
+          <option value="3600">Every hour</option>
+        </select>
+      </label>
+      <label class="field">Shown as
+        <select name="fit" class="text-input">
+          <option value="log">Log: newest lines</option>
+          <option value="art">Picture: fits the card</option>
+        </select>
+      </label>
+    </div>
+    <label class="field" data-for="animation">Animation <select name="anim" class="text-input"></select></label>
+    <div class="field-row" data-for="terminal animation app">
+      <label class="field">Largest size: columns
+        <select name="cols" class="text-input"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+      <label class="field">Blocks
+        <select name="blocks" class="text-input"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+    </div>
+    <p class="muted" data-for="terminal">Before it runs, Verti shows you the whole command and asks. It runs as you, without administrator rights, while its card is on screen.</p>
+    <div class="custom-preview" data-for="progress streak chart countdown terminal animation"><span class="muted">Preview</span><div id="customPreview"></div></div>
+    <p class="form-error" id="customError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="customDelete">Delete</button>
+      <button type="button" class="btn" id="customCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="customSave">Add card</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- A card the assistant wrote (custom.js, my_card_build): it runs in the preview's box; the owner names it and adds it. -->
+<dialog class="dialog custom-dialog" id="buildDialog" aria-labelledby="buildTitle">
+  <form id="buildForm" novalidate>
+    <h2 id="buildTitle">New card</h2>
+    <div id="buildPreview" role="group" aria-label="Preview"></div>
+    <div class="build-notes">
+      <p class="muted build-note">The assistant wrote this card. It runs in a closed box: it cannot reach your files, the web or the rest of Verti.</p>
+      <p class="muted build-note" id="buildModel"></p>
+    </div>
+    <label class="field">Name <input name="name" class="text-input" maxlength="40" autocomplete="off"></label>
+    <p class="form-error" id="buildError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="buildCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="buildSave">Add card</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Today's number of a chart card. -->
+<dialog class="dialog" id="customLogDialog" aria-labelledby="customLogTitle">
+  <form id="customLogForm" novalidate>
+    <h2 id="customLogTitle"></h2>
+    <label class="field"><span id="customLogLabel">Today</span> <input class="text-input" type="number" id="customLogValue" min="0" max="1000000000" step="any"></label>
+    <p class="form-error" id="customLogError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="customLogCancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- The water goal of a 1-block card, which has no room for the form: the card's own form is shown here (hydration.js). -->
+<dialog class="dialog" id="hydrationDialog" aria-labelledby="hydrationDialogTitle">
+  <div class="dialog-body">
+    <h2 id="hydrationDialogTitle">Water goal</h2>
+    <div class="dialog-actions"><button type="button" class="btn primary" id="hydrationDialogDone">Done</button></div>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="dietGoalDialog" aria-labelledby="dietGoalTitle">
+  <form id="dietGoalForm" novalidate>
+    <h2 id="dietGoalTitle">Daily goal</h2>
+    <label class="field">Calories (kcal) <input name="kcal" type="number" class="text-input" min="500" max="10000" step="10"></label>
+    <div class="field-row">
+      <label class="field">Protein (g) <input name="protein" type="number" class="text-input" min="0" max="1000" placeholder="None"></label>
+      <label class="field">Carbs (g) <input name="carbs" type="number" class="text-input" min="0" max="1000" placeholder="None"></label>
+      <label class="field">Fat (g) <input name="fat" type="number" class="text-input" min="0" max="1000" placeholder="None"></label>
+    </div>
+    <p class="form-error" id="dietGoalError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="cancelDietGoal">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog diet-dialog" id="dietDialog" aria-labelledby="dietTitle">
+  <div class="dialog-body">
+    <h2 id="dietTitle"></h2>
+    <div class="diet-step" data-step="pick">
+      <label class="field">Food <input id="dietFind" type="search" class="text-input" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Your foods, or a barcode number"></label>
+      <p class="muted" id="dietFindHint">Press Enter to search Open Food Facts too.</p>
+      <ul class="diet-food-list" id="dietFoods"></ul>
+      <p class="muted" id="dietOffStatus" role="status"></p>
+      <ul class="diet-food-list" id="dietOffList"></ul>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="dietNewFood">+ New food</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+      </div>
+    </div>
+    <form class="diet-step" data-step="amount" id="dietAmountForm" novalidate hidden>
+      <p class="diet-chosen" id="dietChosen"></p>
+      <label class="field"><span id="dietAmountLabel"></span> <input name="amount" type="number" class="text-input" min="0" step="any"></label>
+      <p class="muted" id="dietPreview"></p>
+      <p class="form-error" id="dietAmountError" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn quiet" id="dietDeleteFood">Delete food</button>
+        <button type="button" class="btn" id="dietDeleteEntry">Remove</button>
+        <button type="button" class="btn" id="dietBack">Back</button>
+        <button type="submit" class="btn primary" id="dietSave">Add</button>
+      </div>
+    </form>
+    <form class="diet-step" data-step="food" id="dietFoodForm" novalidate hidden>
+      <label class="field">Name <input name="name" class="text-input" maxlength="100" autocomplete="off"></label>
+      <label class="field">Values are
+        <select name="unit" class="text-input"><option value="g">per 100 g</option><option value="portion">per portion</option></select>
+      </label>
+      <div class="field-row">
+        <label class="field">kcal <input name="kcal" type="number" class="text-input" min="0" max="5000" step="any"></label>
+        <label class="field" data-for="g">Usual portion (g) <input name="portion" type="number" class="text-input" min="1" max="5000" step="any" placeholder="Optional"></label>
+      </div>
+      <div class="field-row">
+        <label class="field">Protein (g) <input name="protein" type="number" class="text-input" min="0" max="1000" step="any" placeholder="?"></label>
+        <label class="field">Carbs (g) <input name="carbs" type="number" class="text-input" min="0" max="1000" step="any" placeholder="?"></label>
+        <label class="field">Fat (g) <input name="fat" type="number" class="text-input" min="0" max="1000" step="any" placeholder="?"></label>
+      </div>
+      <p class="form-error" id="dietFoodError" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="dietFoodBack">Back</button>
+        <button type="submit" class="btn primary">Save food</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="finFollowDialog" aria-labelledby="finFollowTitle">
+  <form id="finFollowForm" novalidate>
+    <h2 id="finFollowTitle">Follow a price</h2>
+    <label class="field">Kind
+      <select name="kind" class="text-input">
+        <option value="currency">Currency</option><option value="gold">Gold</option><option value="crypto">Crypto</option><option value="fund">Fund</option>
+      </select>
+    </label>
+    <label class="field" data-for="currency">Currency <select name="currency" class="text-input"></select></label>
+    <label class="field" data-for="gold">Gold <select name="gold" class="text-input"></select></label>
+    <div class="field" data-for="crypto">
+      <label class="field">Search <input name="query" type="search" class="text-input" autocomplete="off" spellcheck="false" placeholder="Bitcoin, ETH…"></label>
+      <p class="muted" id="finCoinStatus" role="status"></p>
+      <ul class="fin-coins" id="finCoins"></ul>
+    </div>
+    <div class="field-row" data-for="fund">
+      <label class="field">TEFAS code <input name="fund" class="text-input" maxlength="6" autocomplete="off" spellcheck="false" placeholder="TTE"></label>
+      <label class="field">Name <input name="fundName" class="text-input" maxlength="100" autocomplete="off" placeholder="Optional"></label>
+    </div>
+    <p class="muted" data-for="fund">TEFAS doesn't let other programs read its prices, so you enter them yourself.</p>
+    <p class="form-error" id="finFollowError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="cancelFinFollow">Cancel</button>
+      <button type="submit" class="btn primary">Follow</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="finHoldingDialog" aria-labelledby="finHoldingTitle">
+  <form id="finHoldingForm" novalidate>
+    <h2 id="finHoldingTitle"></h2>
+    <div class="field-row">
+      <label class="field">Amount <input name="amount" type="number" class="text-input" min="0" step="any"></label>
+      <label class="field">Paid in all (₺) <input name="cost" type="number" class="text-input" min="0" step="0.01"></label>
+    </div>
+    <label class="field">Bought on <input name="date" type="date" class="text-input"></label>
+    <p class="form-error" id="finHoldingError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="deleteHolding">Delete</button>
+      <button type="button" class="btn" id="cancelHolding">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="finPriceDialog" aria-labelledby="finPriceTitle">
+  <form id="finPriceForm" novalidate>
+    <h2 id="finPriceTitle"></h2>
+    <div class="field-row">
+      <label class="field">Price (₺) <input name="price" type="number" class="text-input" min="0" step="any"></label>
+      <label class="field">Date <input name="date" type="date" class="text-input"></label>
+    </div>
+    <p class="form-error" id="finPriceError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="cancelFinPrice">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog setup-dialog" id="setupDialog" aria-labelledby="setupTitle">
+  <form id="setupForm" novalidate>
+    <!-- Verti's wordmark: the logo's check is the V, "erti" written with the same pen (Assets/wordmark.svg). -->
+    <svg class="setup-logo" viewBox="0 30 395 172" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="12,118 66,193 159,54"/>
+      <g transform="translate(-20 0) skewX(-9) translate(30 0)">
+        <path d="M150,158 C180,158 205,150 205,133 C205,118 192,110 180,110 C160,110 148,130 148,152 C148,175 162,190 182,190 C196,190 206,184 214,176 C220,170 224,140 226,112 L226,190 M226,145 C232,122 246,111 262,111 C268,111 272,113 274,116"/>
+        <g transform="translate(10 0)">
+          <path d="M300,62 L300,168 C300,183 308,190 318,190 C324,190 328,188 332,184"/>
+          <path d="M354,112 L352,190"/>
+          <path d="M284,113 L324,108"/>
+          <circle cx="358" cy="78" r="8.25" fill="currentColor" stroke="none"/>
+        </g>
+      </g>
+    </svg>
+    <h2 id="setupTitle"></h2>
+    <section class="setup-step" data-step="language">
+      <p>Verti turns this screen into your dashboard. Answer a few questions and it sets up your first pages. You can change everything later in Settings.</p>
+      <div class="pills" id="setupLanguages" role="group" aria-label="Language">
+        <button type="button" class="pill" data-lang="en">English</button>
+        <button type="button" class="pill" data-lang="tr" lang="tr">Türkçe</button>
+      </div>
+    </section>
+    <section class="setup-step" data-step="name" hidden>
+      <label class="field">Your name <input id="setupName" class="text-input" maxlength="100" autocomplete="off" placeholder="Shown in the greeting"></label>
+    </section>
+    <section class="setup-step" data-step="theme" hidden>
+      <div class="pills" id="setupThemes" role="group" aria-label="Theme"></div>
+      <p class="muted">You can make your own theme later in Settings → Appearance.</p>
+    </section>
+    <section class="setup-step" data-step="interests" hidden>
+      <p>Pick what you care about. Next, you choose the cards for each.</p>
+      <div class="setup-checks" id="setupInterests" role="group" aria-label="Interests"></div>
+    </section>
+    <section class="setup-step" data-step="cards" hidden>
+      <p id="setupCardsNote"></p>
+      <p class="muted" id="setupNoCards">No interests picked, so only the clock.</p>
+      <div class="setup-checks" id="setupCards"></div>
+    </section>
+    <section class="setup-step" data-step="place" hidden>
+      <p>So Verti knows when the sun rises and sets where you are.</p>
+      <p class="setup-place-now" id="setupPlaceNow" role="status"></p>
+      <label class="field">City or town <input class="text-input" type="search" id="setupPlaceQuery" maxlength="100" autocomplete="off" spellcheck="false"></label>
+      <p class="muted" id="setupPlaceStatus" role="status"></p>
+      <ul class="astro-places" id="setupPlaces" aria-label="Places found"></ul>
+      <p class="muted setup-credit">Places: Open-Meteo</p>
+      <div class="field" id="setupBirthRow">
+        <label class="field">Birth date, for your sign <input id="setupBirth" type="date" class="text-input" min="1900-01-01" aria-describedby="setupBirthError"></label>
+        <p class="form-error" id="setupBirthError" role="alert"></p>
+      </div>
+    </section>
+    <section class="setup-step" data-step="extras" hidden>
+      <div class="setting-row" id="setupPhotoRow"><span>Photo album <small class="muted" id="setupPhotoNote"></small></span>
+        <button type="button" class="btn small" id="setupPhotoAdd">+ Add photo folder</button></div>
+      <div class="setting-row" id="setupMusicRow"><span>My music <small class="muted" id="setupMusicNote"></small></span>
+        <button type="button" class="btn small" id="setupMusicAdd">+ Add music folder</button></div>
+      <div class="setting-row" id="setupGoogleRow"><span>Google Calendar, Tasks and YouTube <small class="muted" id="setupGoogleNote" role="status"></small></span>
+        <button type="button" class="btn small" id="setupGoogleAdd">Add account</button></div>
+      <div id="setupServerRow">
+        <label class="setting-row">Home server <input id="setupServer" class="text-input" maxlength="200" autocomplete="off" spellcheck="false" placeholder="e.g. 192.168.1.20" aria-describedby="setupServerHint"></label>
+        <p class="muted" id="setupServerHint">It needs Glances running on the server (port 61208).</p>
+      </div>
+    </section>
+    <section class="setup-step" data-step="done" hidden>
+      <p class="setup-done" id="setupDone"></p>
+      <p>Turn pages with the mouse wheel over empty space, a sideways swipe, or the dots at the bottom.</p>
+      <p id="setupDoneMove"></p>
+    </section>
+    <p class="muted" id="setupChanges" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn quiet" id="setupSkip">Skip setup</button>
+      <span class="muted setup-count" id="setupCount" aria-live="polite"></span>
+      <button type="button" class="btn" id="setupBack">Back</button>
+      <button type="submit" class="btn primary" id="setupNext">Next</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Sample data for a browser preview (index.html?demo); does nothing inside Verti. Before app.js: it stands in for the host. -->
+<script type="module" src="js/demo.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -82,11 +82,11 @@ public sealed class HomeServerService
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
-            return new { address, online = false, error = Strings.T(_auth is null ? "Glances asks for a password. Add it in Settings." : "Glances didn't accept the password.") };
+            return new { address, online = false, error = Strings.T(_auth is null ? "The server asks for a password. Add it in Settings." : "The server didn't accept the password.") };
         }
         catch (Exception ex)
         {
-            return new { address, online = false, error = ex is HttpRequestException or TaskCanceledException ? Strings.T("Can't reach Glances at {0}.", root.Authority) : Strings.T("Glances answered something unexpected.") };
+            return new { address, online = false, error = ex is HttpRequestException or TaskCanceledException ? Strings.T("Can't reach the server at {0}.", root.Authority) : Strings.T("The server answered something unexpected. Is Glances running on it?") };
         }
         finally { _busy = false; }
     }
@@ -137,7 +137,8 @@ public sealed class HomeServerService
                 .OrderByDescending(x => x.Status == "running").ThenByDescending(x => x.Cpu).ThenBy(x => x.Name)
                 .Select(x => (object)new { name = x.Name, status = x.Status, cpu = Math.Round(x.Cpu, 1) }).ToList();
         }
-        catch (Exception ex) when (ex is HttpRequestException or JsonException) { return null; }
+        // A slow Docker answer (a timeout) too: the containers are optional, the rest of the server was read.
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException) { return null; }
     }
 
     private static string? Text(JsonElement e, string name) =>
