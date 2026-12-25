@@ -1,4 +1,4 @@
-; Verti's installer (Inno Setup 6). Made by tools/make-installer.ps1, which publishes Verti and hands this script the
+﻿; Verti's installer (Inno Setup 6). This file is UTF-8 with a byte order mark, so the Turkish texts are read right: keep it. Made by tools/make-installer.ps1, which publishes Verti and hands this script the
 ; version and the folder to pack:  ISCC /DAppVersion=2.0.0 /DSource=<publish folder> /O<output folder> Verti.iss
 ;
 ; It installs for this Windows user only, without admin rights, into %LocalAppData%\Programs\Verti: the folder
