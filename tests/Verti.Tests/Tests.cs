@@ -1926,3 +1926,37 @@ public class DesktopWallpaperTests
         Assert.Null(WallpaperHost.Misplaced([icons, windows])); // Verti not in the list: nothing to say
     }
 }
+
+public sealed class FeaturesTests
+{
+    [Fact]
+    public void Custom_cards_are_left_out_of_this_release_and_their_messages_ignored()
+    {
+        Assert.False(Features.CustomCards); // 2.0 ships without them (owner, 2026-12-25); true brings them back
+        foreach (var type in new[] { "saveCustomCard", "showCommands", "allowCommand", "runCommand", "previewCard", "saveCardData", "getCardCode", "logCustom", "deleteCustomCard", "getCustomCards" })
+            Assert.True(Features.Off(type), type);
+        foreach (var type in new[] { "ready", "saveTodo", "saveLayout", "assistantAsk" }) Assert.False(Features.Off(type), type);
+    }
+
+    [Fact]
+    public void The_guide_loses_its_custom_card_parts_only_when_they_are_left_out()
+    {
+        const string guide = "- Music\n<!-- custom-cards -->\n- Own cards (`my_card_make`)\n<!-- /custom-cards -->\n- Pages\n\n<!-- custom-cards -->\n## Building a card\nmy_card_build\n\n<!-- /custom-cards -->\n## Rules\n";
+        Assert.Equal("- Music\n- Pages\n\n## Rules\n", Features.Guide(guide, false));
+        Assert.Equal("- Music\n- Own cards (`my_card_make`)\n- Pages\n\n## Building a card\nmy_card_build\n\n## Rules\n", Features.Guide(guide, true));
+        Assert.Equal("no marks", Features.Guide("no marks", false));
+        Assert.Equal("an open mark alone ", Features.Guide("an open mark alone <!-- custom-cards -->", false));
+    }
+
+    [Fact]
+    public void The_shipped_guide_names_no_custom_card_action_when_they_are_left_out()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "assistant", "GUIDE.md");
+        Assert.True(File.Exists(file), file);
+        var guide = Features.Guide(File.ReadAllText(file), false);
+        Assert.DoesNotContain("my_card", guide);
+        Assert.DoesNotContain("custom-cards", guide);
+        Assert.Contains("## Rules", guide);
+        Assert.Contains("my_card_build", Features.Guide(File.ReadAllText(file), true));
+    }
+}

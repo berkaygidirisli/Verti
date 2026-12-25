@@ -25,6 +25,7 @@ public partial class MainWindow
         var root = doc.RootElement;
         var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
         root.TryGetProperty("data", out var data);
+        if (type is not null && Features.Off(type)) return; // a part left out of this release (custom cards)
 
         switch (type)
         {

@@ -11,7 +11,7 @@ top processes) and Home server (via Glances, with Docker containers).
 **Also:** Cream, Ember and Vice themes plus as many of your own as you like, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a clock card in three sizes (font, 12/24 h, date format), adjustable size, subtle animations (can be turned
 off, pause while a game or video runs fullscreen), two-way Google Calendar and Google Tasks sync, English or Türkçe.
 
-**New in 2.0:** pages and a card catalog, a voice assistant (speak or type, with a model you connect), cards of your own (including ones the assistant builds), sync between devices and a first-run setup. See **[docs/RELEASE-NOTES-2.0.md](docs/RELEASE-NOTES-2.0.md)**.
+**New in 2.0:** pages and a card catalog, a voice assistant (speak or type, with a model you connect), sync between devices and a first-run setup. See **[docs/RELEASE-NOTES-2.0.md](docs/RELEASE-NOTES-2.0.md)**.
 
 New to the code? Read **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**.
 
@@ -32,6 +32,10 @@ Or open `Verti.sln` in Visual Studio / Rider. For everyday use, make a release b
 ```powershell
 dotnet publish src/Verti.App -c Release -o "$env:LOCALAPPDATA\Programs\Verti"
 ```
+
+To make the installer (`artifacts\Verti-Setup-<version>.exe`, per user, no admin rights; needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php)): `powershell -ExecutionPolicy Bypass -File tools\make-installer.ps1`.
+The installed Verti needs the .NET 10 Desktop Runtime; the installer says so when it is missing.
 
 - **Layout mode** (move, resize, add and remove cards): **Win + Shift + D**, or tray icon → Edit layout. Done or the hotkey again to go back.
 - **Settings:** the gear in the top-right corner, or double-click the tray icon.

@@ -21,12 +21,13 @@ const ALL_RUNS = [
   { name: 'portrait', width: 1080, height: 1920, query: '' },
   { name: 'landscape', width: 1920, height: 1080, query: '' },
   { name: 'Turkish', width: 1080, height: 1920, query: '?lang=tr' },
+  { name: 'custom cards', width: 1080, height: 1920, query: '?custom=1' }, // the part left out of 2.0, turned on (harness.js)
 ];
 // The screen matrix (VERTI_SCREENS=1, slow): each resolution at Windows scaling 100–175% × Verti's Size 70% and 100%,
 // the page at the CSS size and pixel ratio Verti's window would have (a landscape screen less a 48 px taskbar).
 const SCREENS = [[1920, 1080], [2560, 1440], [3840, 2160], [3440, 1440], [1080, 1920]].flatMap(([w, h]) => [1, 1.25, 1.5, 1.75].flatMap((win) => [0.7, 1].map((size) => {
   const ratio = win * size;
-  return { name: `${w}×${h} at ${win * 100}% × Size ${size * 100}%`, width: Math.round(w / ratio), height: Math.round((h - (w > h ? 48 * win : 0)) / ratio), ratio, query: '?matrix=1' };
+  return { name: `${w}×${h} at ${win * 100}% × Size ${size * 100}%`, width: Math.round(w / ratio), height: Math.round((h - (w > h ? 48 * win : 0)) / ratio), ratio, query: '?matrix=1&custom=1' };
 })));
 const RUNS = (process.env.VERTI_SCREENS ? SCREENS : ALL_RUNS).filter((r) => !process.env.VERTI_RUNS || process.env.VERTI_RUNS.split(',').includes(r.name));
 const grep = process.env.VERTI_TESTS ? `grep=${encodeURIComponent(process.env.VERTI_TESTS)}` : '';

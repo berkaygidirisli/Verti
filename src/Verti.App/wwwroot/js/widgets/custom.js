@@ -12,6 +12,7 @@ import { setFill } from '../fill.js';
 import { t, num, locale } from '../i18n.js';
 import { dayKey } from './calendar.js';
 import { defineTools } from '../tools.js';
+import { customCards } from '../features.js';
 import { BRAILLE, brailleFrame } from '../braille.js';
 import { mountBox, updateBox, unmountBox } from '../box.js';
 import { assistantModel } from '../assistant.js';
@@ -372,6 +373,7 @@ const log = (item, value) => send('logCustom', { id: item.id, date: dayKey(dayAt
 
 /** Asks for the state again (a new day). */
 export function refreshCustom() {
+  if (!customCards) return;
   if (bridge.isHosted) bridge.send('getCustomCards');
   else show(local());
 }
@@ -494,6 +496,7 @@ function showView() {
 }
 
 export function initCustom() {
+  if (!customCards) return; // left out of this release: no cards, no form, nothing asked of the host
   document.querySelector('.grid').addEventListener('click', press);
   document.addEventListener('verti-new-card', () => openForm());
   document.addEventListener('verti-edit-card', (e) => {
@@ -617,7 +620,7 @@ const codeAsked = new Map(); // card id → the answer's resolver (`cardCode`)
 // The cards' own buttons: + (progress), the tick (streak) and today's number (chart), each through `log`.
 
 const find = (name) => items.find((i) => i.name.toLocaleLowerCase(locale) === String(name).trim().toLocaleLowerCase(locale));
-defineTools('custom', [
+if (customCards) defineTools('custom', [
   {
     name: 'my_cards',
     description: "The owner's own cards (habits, goals, logged numbers, countdowns): each one's name, kind and where it stands today.",

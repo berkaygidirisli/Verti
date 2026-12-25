@@ -309,7 +309,7 @@ public sealed class AssistantService : IDisposable
     private static string SystemPrompt(string context)
     {
         string guide;
-        try { guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assistant", "GUIDE.md")); }
+        try { guide = Features.Guide(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "assistant", "GUIDE.md")), Features.CustomCards); }
         catch (IOException) { guide = "You are Verti's assistant. Use the actions to do what the owner asks."; }
         var now = DateTime.Now;
         return $"{guide}\n\n## Now\nIt is {now:dddd, yyyy-MM-dd HH:mm} (local time; weeks start on Monday). The owner's language: {(Strings.Language == "tr" ? "Turkish" : "English")}.\n{context}";
