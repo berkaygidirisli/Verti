@@ -418,4 +418,4 @@ Turkish texts, `SIZES` and default spots in `js/layout.js`, and page tests in `t
 
 ## Git
 
-Private repo: https://github.com/berkaygidirisli/Verti (`main`; releases tagged `v1.0`, `v1.0.1`). License: PolyForm Noncommercial 1.0.0. Never commit secrets (Google client file, tokens, passwords). The owner's daily copy is a Release build in `%LOCALAPPDATA%\Programs\Verti` (`dotnet publish -c Release`); running a Debug build re-points start with Windows at it.
+Private repo: https://github.com/berkaygidirisli/Verti (`main`; releases tagged `v1.0`, `v1.0.1`, `v1.1`, `v2.0`; the version is `<Version>` in `Verti.App.csproj`, the notes are `docs/RELEASE-NOTES-2.0.md`). License: PolyForm Noncommercial 1.0.0. Never commit secrets (Google client file, tokens, passwords). The owner's daily copy is a Release build in `%LOCALAPPDATA%\Programs\Verti` (`dotnet publish -c Release`); running a Debug build re-points start with Windows at it.

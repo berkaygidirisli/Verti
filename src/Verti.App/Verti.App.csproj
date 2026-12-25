@@ -13,6 +13,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Verti</AssemblyName>
     <RootNamespace>Verti</RootNamespace>
+    <!-- The release this build belongs to (docs/RELEASE-NOTES-*.md); shown in the exe's file properties. -->
+    <Version>2.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Verti's logo (the V as a check mark), drawn by tools/make-icon.ps1. Also the windows' icon: WPF falls back to it. -->
     <ApplicationIcon>Assets\verti.ico</ApplicationIcon>

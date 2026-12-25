@@ -5,11 +5,13 @@ desktop icons and stays usable there: click, scroll and type into it without lif
 Built for a vertical (portrait) monitor first; landscape screens get their own wide layout.
 
 **Widgets:** clock (the time, the date, a greeting and what comes next), month calendar, today's agenda, this week, to-do list (with reminders), plans with milestones,
-hydration (daily target, this week, a reminder to drink water), subscriptions (monthly total, what renews next, a reminder the day before), music (now playing from any player, plus your YouTube playlists), photo album, This PC (CPU, GPU, RAM, disks,
+hydration (daily target, this week, a reminder to drink water), subscriptions (monthly total, what renews next, a reminder the day before), finance (currencies, gold, crypto and funds in TRY), diet (calories and macros by meal), astrology (the sky worked out on this PC), music (now playing from any player, your YouTube playlists and your own music folders), photo album, This PC (CPU, GPU, RAM, disks,
 top processes) and Home server (via Glances, with Docker containers).
 
 **Also:** Cream, Ember and Vice themes plus as many of your own as you like, Ember after sunset, your Windows wallpaper or a picture behind see-through cards, fonts of your choice, a clock card in three sizes (font, 12/24 h, date format), adjustable size, subtle animations (can be turned
 off, pause while a game or video runs fullscreen), two-way Google Calendar and Google Tasks sync, English or Türkçe.
+
+**New in 2.0:** pages and a card catalog, a voice assistant (speak or type, with a model you connect), cards of your own (including ones the assistant builds), sync between devices and a first-run setup. See **[docs/RELEASE-NOTES-2.0.md](docs/RELEASE-NOTES-2.0.md)**.
 
 New to the code? Read **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**.
 
