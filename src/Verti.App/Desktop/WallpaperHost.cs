@@ -73,6 +73,54 @@ internal static class WallpaperHost
         return ready;
     }
 
+    /// <summary>One of the desktop window's children, for <see cref="Misplaced"/>.</summary>
+    internal readonly record struct Layer(string Class, bool Visible, Win32.RECT Rect, bool IsVerti = false);
+
+    /// <summary>
+    /// Why the attached wallpaper can't be seen, or null when it is in its place. Having a parent is not enough:
+    /// at login and when a monitor comes back on, Explorer lays the desktop out again, and can show its own
+    /// wallpaper layer (or another wallpaper program's) above Verti, or leave Verti hidden.
+    /// </summary>
+    public static string? Lost(IntPtr hwnd)
+    {
+        if (!Win32.IsWindowVisible(hwnd)) return "hidden"; // false too when the window it sits in is hidden
+        var parent = Win32.GetParent(hwnd);
+        if (ClassOf(parent) != "Progman") return null; // classic: alone in its WorkerW
+        var layers = new List<Layer>();
+        for (var w = Win32.GetWindow(parent, Win32.GW_CHILD); w != IntPtr.Zero && layers.Count < 1000; w = Win32.GetWindow(w, Win32.GW_HWNDNEXT))
+        {
+            Win32.GetWindowRect(w, out var rect);
+            layers.Add(new Layer(ClassOf(w), Win32.IsWindowVisible(w), rect, w == hwnd));
+        }
+        return Misplaced(layers);
+    }
+
+    /// <summary>
+    /// Progman's children from top to bottom: Verti belongs below the icons, with nothing that shows over it in
+    /// between. Null when that holds (or Verti isn't among them: the list changed while it was read).
+    /// </summary>
+    internal static string? Misplaced(IReadOnlyList<Layer> topToBottom)
+    {
+        var verti = -1;
+        var icons = -1;
+        for (var i = 0; i < topToBottom.Count; i++)
+        {
+            if (topToBottom[i].IsVerti) verti = i;
+            else if (icons < 0 && topToBottom[i].Class == "SHELLDLL_DefView") icons = i;
+        }
+        if (verti < 0) return null;
+        if (icons < 0) return "the icons moved to another window";
+        if (icons > verti) return "above the icons";
+        var own = topToBottom[verti].Rect;
+        for (var i = 0; i < verti; i++)
+        {
+            var (name, visible, r, _) = topToBottom[i];
+            if (i != icons && visible && r.Left < own.Right && r.Right > own.Left && r.Top < own.Bottom && r.Bottom > own.Top)
+                return $"under a {name} window";
+        }
+        return null;
+    }
+
     private static (IntPtr Hwnd, Win32.RECT Client, IntPtr? InsertAfter)? _reparenting;
 
     /// <summary>

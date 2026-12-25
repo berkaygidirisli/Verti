@@ -194,7 +194,12 @@ public partial class MainWindow : Window
         var parent = Win32.GetParent(_hwnd);
         if (parent != IntPtr.Zero && Win32.IsWindow(parent))
         {
-            KeepOnMonitor();
+            if (WallpaperHost.Lost(_hwnd) is { } why) PutBack(why);
+            else
+            {
+                _putBacks = 0;
+                KeepOnMonitor();
+            }
             return;
         }
         if (!WallpaperHost.DesktopReady()) return;
@@ -205,6 +210,24 @@ public partial class MainWindow : Window
             return;
         }
         DebugLog.Write($"wallpaper not attached ({_attachMethod}); attaching again");
+        EnterWallpaperMode();
+    }
+
+    private int _putBacks; // in a row, without Verti having been in its place in between
+    private DateTime _lastPutBack;
+
+    /// <summary>
+    /// Attached, but not showing (hidden, or under another layer of the desktop): takes its place below the icons
+    /// again. If something keeps taking it back (another wallpaper program), tries once a minute, not every tick.
+    /// </summary>
+    private void PutBack(string why)
+    {
+        var now = DateTime.UtcNow;
+        if (_putBacks >= 5 && now - _lastPutBack < TimeSpan.FromMinutes(1)) return;
+        // In every build, once per time it happens: it says afterwards what had covered Verti.
+        if (_putBacks == 0) ErrorLog.Write($"wallpaper not showing ({why}, {_attachMethod}); attaching again");
+        _putBacks++;
+        _lastPutBack = now;
         EnterWallpaperMode();
     }
 
