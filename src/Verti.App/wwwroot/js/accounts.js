@@ -82,7 +82,7 @@ export function initAccounts() {
 
   bridge.on('google', renderGoogle);
   // A second press right after the first is the same press (a double click), not a Cancel of the sign-in it started.
-  let pressed = 0;
+  let pressed = -Infinity;
   const signIn = () => {
     if (performance.now() - pressed < 1000) return;
     pressed = performance.now();
