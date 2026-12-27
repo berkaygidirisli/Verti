@@ -16,6 +16,31 @@ test('Themes: Ember and Cream colour the page, Ember after sunset only at night'
   eq([token('bg'), token('accent')], ['#F4EFE4', '#7A5E37'], 'Cream');
 }, once);
 
+// 2026-12-27: with an account in use the status said "Syncing…" during a sign-in and the button turned into Cancel,
+// so a second press ended the sign-in that the first had started: "nothing happened".
+test('Google account: an expired sign-in offers Sign in again, and says to look in the browser', async () => {
+  const google = { configured: true, accounts: [{ key: 'k1', email: 'me@example.com' }], active: 'k1', busy: false, signingIn: false, needsSignIn: false, status: '', lastSync: null };
+  host('google', google);
+  ok($('googleAgain').hidden, 'Sign in again shown for a working account');
+  host('google', { ...google, needsSignIn: true, status: 'Google sign-in expired. Sign in again.' });
+  ok(!$('googleAgain').hidden && $('googleAgain').textContent === 'Sign in again', 'no Sign in again button');
+  eq($('googleStatus').textContent, 'Google sign-in expired. Sign in again.', 'status');
+  const count = sent.length;
+  $('googleAgain').click();
+  $('googleAgain').click(); // a double click
+  host('google', { ...google, needsSignIn: true, busy: true, signingIn: true, status: 'Finish signing in in your browser…' });
+  $('googleAdd').click(); // and one more, on the button that now says Cancel
+  eq(sent.slice(count).map((m) => m.type), ['googleAddAccount'], 'presses within a second');
+  eq($('googleStatus').textContent, 'Finish signing in in your browser…', 'status while signing in');
+  ok($('googleAgain').hidden && $('googleAdd').textContent === 'Cancel sign-in' && !$('googleAdd').disabled, 'buttons while signing in');
+  await wait(1050);
+  $('googleAdd').click();
+  eq(sent.at(-1).type, 'googleCancelSignIn', 'Cancel after a moment');
+  host('google', { ...google, lastSync: new Date().toISOString() });
+  ok($('googleAgain').hidden, 'Sign in again left after signing in');
+  eq($('googleStatus').textContent, 'Calendar and Tasks syncing · last sync just now', 'status after');
+}, once);
+
 test('Themes: Vice, and any number of own themes: new, colour, rename, delete', () => {
   host('settings', { theme: 'vice', customThemes: [] });
   eq([token('bg'), token('accent'), token('clock')], ['#1B1035', '#FF5FA8', '#FF5FA8'], 'Vice');

@@ -39,8 +39,8 @@ test('Custom cards: recipes wait in My cards; +, Undo, the tick and a logged num
   card('read').querySelector('[data-act="undo"]').click();
   eq(lastSent('logCustom'), { id: 'read', date: day(), value: 20 }, 'undone: back to what it was');
 
-  // Not ticked today yet: the run up to yesterday still stands. The longest run is the four days before it.
-  eq([is('gym', 'line'), is('gym', 'best')], [`${[1, 2, 3].filter((n) => n <= (new Date().getDay() + 6) % 7).length} this week · 3 in a row`, '4 days'], 'streak');
+  // Not ticked today yet: the run up to yesterday still stands. The longest run is the four days before it. On a Sunday the tick six days back is this week's Monday.
+  eq([is('gym', 'line'), is('gym', 'best')], [`${[1, 2, 3, 6].filter((n) => n <= (new Date().getDay() + 6) % 7).length} this week · 3 in a row`, '4 days'], 'streak');
   card('gym').querySelector('[data-act="tick"]').click();
   eq(lastSent('logCustom'), { id: 'gym', date: day(), value: 1 }, 'ticked');
   host('customCards', { items: RECIPES.map((r) => (r.id === 'gym' ? { ...r, days: { ...r.days, [day()]: 1 } } : r)) });

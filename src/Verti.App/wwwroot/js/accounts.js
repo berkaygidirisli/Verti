@@ -20,7 +20,8 @@ export function renderGoogle(s) {
   $('googleName').textContent = active ? `Google · ${active.email}` : 'Google';
   $('googleAvatar').textContent = (active?.email ?? 'G')[0].toUpperCase();
   $('googleStatus').textContent =
-    s.busy ? (active ? t('Syncing…') : s.status || t('Signing in…')) :
+    s.signingIn ? s.status || t('Signing in…') : // where to look: the browser
+    s.busy ? t('Syncing…') :
     s.status ? s.status :
     !s.configured ? t('Not set up in this build: it was built without google-client.json.') :
     !active ? t('Not connected. Calendar and to-dos stay on this PC.') :
@@ -31,6 +32,9 @@ export function renderGoogle(s) {
   $('googleSignOut').hidden = !active;
   for (const id of ['googleSyncNow', 'googleSignOut', 'googleSwitch']) $(id).disabled = s.busy;
   // While the browser sign-in is open, Add becomes Cancel (e.g. the tab was closed).
+  // An account whose sign-in Google no longer accepts gets the button that puts it right.
+  $('googleAgain').hidden = !active || !s.needsSignIn || s.signingIn;
+  $('googleAgain').disabled = s.busy;
   $('googleAdd').textContent = s.signingIn ? t('Cancel sign-in') : t('Add account');
   $('googleAdd').disabled = s.busy && !s.signingIn;
 
@@ -77,7 +81,15 @@ export function initAccounts() {
   if (!bridge.isHosted) return;
 
   bridge.on('google', renderGoogle);
-  $('googleAdd').addEventListener('click', () => bridge.send(state?.signingIn ? 'googleCancelSignIn' : 'googleAddAccount'));
+  // A second press right after the first is the same press (a double click), not a Cancel of the sign-in it started.
+  let pressed = -Infinity;
+  const signIn = () => {
+    if (performance.now() - pressed < 1000) return;
+    pressed = performance.now();
+    bridge.send(state?.signingIn ? 'googleCancelSignIn' : 'googleAddAccount');
+  };
+  $('googleAdd').addEventListener('click', signIn);
+  $('googleAgain').addEventListener('click', signIn);
   $('googleSyncNow').addEventListener('click', () => bridge.send('googleSync'));
   $('googleSwitch').addEventListener('click', () => showOthers($('googleOthers').hidden));
 

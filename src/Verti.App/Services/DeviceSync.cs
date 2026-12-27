@@ -116,6 +116,12 @@ public sealed class DeviceSync
                 _lastSync = DateTimeOffset.Now;
             }
         }
+        catch (Google.Apis.Auth.OAuth2.Responses.TokenResponseException ex)
+        {
+            // Google no longer accepts the saved permission: Settings shows "Allow Google Drive" again.
+            _connected = false;
+            DebugLog.Write($"drive token: {ex.Message}");
+        }
         catch (Exception ex)
         {
             _error = ex is HttpRequestException or TaskCanceledException ? Strings.T("Can't reach Google Drive.") : Strings.T("Sync failed: {0}", ex.Message);
