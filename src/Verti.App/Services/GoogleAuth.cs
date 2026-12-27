@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Flows;
+using Google.Apis.Auth.OAuth2.Responses;
 using Google.Apis.Calendar.v3;
 using Google.Apis.Json;
 using Google.Apis.Tasks.v1;
@@ -53,16 +54,34 @@ public static class GoogleAuth
         return new GoogleAccount(key, EmailFrom(cred.Token.IdToken) ?? "Google account");
     }
 
+    /// <summary>
+    /// A sign-in made again for an account already here takes the account's key, so its YouTube and Drive permissions
+    /// stay. Nothing is revoked at Google: that could end the sign-in just made, and the account's on other devices.
+    /// </summary>
+    public static async Task KeepKeyAsync(string newKey, string oldKey)
+    {
+        await Store.StoreAsync(oldKey, await Store.GetAsync<TokenResponse>(newKey));
+        await Store.DeleteAsync<TokenResponse>(newKey);
+    }
+
     /// <summary>Opens the browser to let Verti read this account's YouTube playlists.</summary>
-    public static Task ConnectYouTubeAsync(string key, CancellationToken ct) =>
-        GoogleWebAuthorizationBroker.AuthorizeAsync(Secrets(), YouTubeScopes, YouTubeKey(key), ct, Store);
+    public static Task ConnectYouTubeAsync(string key, CancellationToken ct) => AskAsync(YouTubeKey(key), YouTubeScopes, ct);
+
+    /// <summary>
+    /// Asks in the browser. A saved permission is forgotten first: Google's broker opens no browser while one is
+    /// saved, also one Google no longer accepts, and the button would do nothing.
+    /// </summary>
+    private static async Task AskAsync(string key, string[] scopes, CancellationToken ct)
+    {
+        await Store.DeleteAsync<TokenResponse>(key);
+        await GoogleWebAuthorizationBroker.AuthorizeAsync(Secrets(), scopes, key, ct, Store);
+    }
 
     /// <summary>The saved YouTube permission, without opening a browser. Null = not connected.</summary>
     public static Task<UserCredential?> LoadYouTubeAsync(string key, CancellationToken ct) => LoadAsync(YouTubeKey(key), YouTubeScopes, ct);
 
     /// <summary>Opens the browser to let Verti keep its sync file in this account's Drive (app folder only).</summary>
-    public static Task ConnectDriveAsync(string key, CancellationToken ct) =>
-        GoogleWebAuthorizationBroker.AuthorizeAsync(Secrets(), DriveScopes, DriveKey(key), ct, Store);
+    public static Task ConnectDriveAsync(string key, CancellationToken ct) => AskAsync(DriveKey(key), DriveScopes, ct);
 
     /// <summary>The saved Drive permission, without opening a browser. Null = not connected.</summary>
     public static Task<UserCredential?> LoadDriveAsync(string key, CancellationToken ct) => LoadAsync(DriveKey(key), DriveScopes, ct);
@@ -99,7 +118,7 @@ public static class GoogleAuth
         {
             DebugLog.Write($"google revoke failed: {ex.Message}");
         }
-        await Store.DeleteAsync<Google.Apis.Auth.OAuth2.Responses.TokenResponse>(key);
+        await Store.DeleteAsync<TokenResponse>(key);
     }
 
     // The id token comes straight from Google's token endpoint over TLS, so reading it without checking the signature is fine (OpenID Connect 3.1.3.7).

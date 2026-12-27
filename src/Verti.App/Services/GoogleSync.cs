@@ -31,6 +31,7 @@ public sealed class GoogleSync
     private bool _running, _again;
     private CancellationTokenSource? _signIn;
     private bool _cancelled;
+    private bool _needsSignIn;                           // Google no longer accepts the active account's saved sign-in
     private string _status = "";
     private int _refused;                                // changes Google wouldn't take in this run
     private readonly HashSet<string> _logged = [];       // the refused items already in error.log
@@ -53,6 +54,7 @@ public sealed class GoogleSync
         active = Active?.Key,
         busy = _running || _signIn is not null,
         signingIn = _signIn is not null,
+        needsSignIn = _needsSignIn,
         status = _status,
         lastSync = _lastSync,
     };
@@ -77,16 +79,17 @@ public sealed class GoogleSync
         try
         {
             var account = await GoogleAuth.SignInAsync(_signIn.Token);
-            // The same Google account again replaces the old sign-in.
-            foreach (var old in _settings.GoogleAccounts.Where(a => a.Email == account.Email).ToList())
+            // The same Google account again: its saved sign-in is replaced and the account stays as it is.
+            if (_settings.GoogleAccounts.FirstOrDefault(a => a.Email == account.Email) is { } old)
             {
-                await GoogleAuth.SignOutAsync(old.Key);
-                _settings.GoogleAccounts.Remove(old);
+                await GoogleAuth.KeepKeyAsync(account.Key, old.Key);
+                account = old;
             }
-            _settings.GoogleAccounts.Add(account);
+            else _settings.GoogleAccounts.Add(account);
             _settings.GoogleActive = account.Key;
             SettingsStore.Save(_settings);
             _status = "";
+            _needsSignIn = false;
         }
         catch (OperationCanceledException) { _status = _cancelled ? "" : Strings.T("Sign-in timed out. Try again."); }
         catch (Exception ex)
@@ -116,6 +119,7 @@ public sealed class GoogleSync
         _settings.GoogleActive = key;
         SettingsStore.Save(_settings);
         _lastSync = null;
+        _needsSignIn = false;
         SetStatus("");
         SyncNow();
     }
@@ -129,6 +133,7 @@ public sealed class GoogleSync
         if (_settings.GoogleActive == key) _settings.GoogleActive = _settings.GoogleAccounts.FirstOrDefault()?.Key;
         SettingsStore.Save(_settings);
         _lastSync = null;
+        _needsSignIn = false;
         SetStatus("");
         SyncNow();
     }
@@ -147,7 +152,7 @@ public sealed class GoogleSync
             {
                 _again = false;
                 var cred = await GoogleAuth.LoadAsync(account.Key, CancellationToken.None);
-                if (cred is null) { _status = Strings.T("Signed out at Google. Sign in again."); break; }
+                if (cred is null) { _status = Strings.T("Signed out at Google. Sign in again."); _needsSignIn = true; break; }
                 var init = new BaseClientService.Initializer { HttpClientInitializer = cred, ApplicationName = "Verti" };
                 using var calendar = new CalendarService(init);
                 using var tasks = new TasksService(init);
@@ -155,6 +160,7 @@ public sealed class GoogleSync
                 await SyncEvents(calendar, account.Email);
                 await SyncTodos(tasks, account.Email);
                 _lastSync = DateTimeOffset.Now;
+                _needsSignIn = false;
                 _status = _refused == 0 ? "" : Strings.T("Google didn't accept {0} of your changes. They stay on this device.", _refused);
                 _onData();
             } while (_again && Active?.Key == account.Key);
@@ -162,7 +168,8 @@ public sealed class GoogleSync
         catch (TokenResponseException ex)
         {
             DebugLog.Write($"google token: {ex.Message}");
-            _status = Strings.T("Google sign-in expired. Add the account again.");
+            _status = Strings.T("Google sign-in expired. Sign in again.");
+            _needsSignIn = true;
         }
         catch (Exception ex)
         {
